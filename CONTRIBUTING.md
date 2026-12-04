@@ -192,6 +192,13 @@ All five apply to a change on either side. The binary embeds the UI bundle, so a
 frontend change that fails to build is a Go build failure; and a Go change can
 break the API contract the frontend tests assert against.
 
+CI runs them again on every pull request into `main`, as the check **Build,
+lint and test** (`.github/workflows/ci.yml`), and a little more: the Go suite
+under `-race`, `govulncheck`, and the layout measurement at a phone and a desk
+width. It runs with a read-only token and no secrets, and the release job never
+runs for a pull request. A red check there is reproducible locally with
+`task ci`; nothing in it exists only in CI.
+
 What passing looks like today:
 
 - `golangci-lint run` reports `0 issues.` and exits 0. `.golangci.yml` sets

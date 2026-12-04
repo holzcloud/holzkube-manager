@@ -74,6 +74,9 @@ just said, nothing cached or guessed.
   notes of the new version, one tab per release; Settings, About opens it again.
 - **Around it:** a wall view for an office screen, a phone-friendly interface,
   Prometheus `/metrics`, a support bundle and the `holzkubectl` command line.
+- **Verifiable releases:** every archive comes with an SBOM and a signed build
+  provenance; `gh attestation verify` shows it was built here
+  ([guide](docs/guide.md#checking-a-download)).
 
 ## A look around
 
