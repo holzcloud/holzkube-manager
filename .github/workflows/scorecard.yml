@@ -1,0 +1,59 @@
+# OpenSSF Scorecard: an outside measure of how this repository is run -- pinned
+# actions, token permissions, branch protection, signed releases, a security
+# policy and the rest -- published to api.scorecard.dev, where the README badge
+# reads it, and uploaded to the repository's code scanning alerts, where each
+# finding says what to change.
+#
+# It reads the repository and writes nothing to it. A low score is not a broken
+# build; it is a list of things somebody outside can see and we can fix.
+name: Scorecard
+
+on:
+  # Branch protection is one of the things it scores, so a change to it is a
+  # reason to measure again rather than wait for the week.
+  branch_protection_rule:
+  schedule:
+    # Weekly, on a day neither the Talos upstream check (Monday) nor the Image
+    # Factory drift check (Thursday) uses.
+    - cron: '41 4 * * 6'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Nothing at the workflow level, and no env or defaults either: publishing the
+# results is refused for a workflow with write permissions or variables at this
+# level, because the API has to trust that the job below measured unaided.
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    # Publishing restricts this job to a short list of actions and no `run:`
+    # steps, which is why there are none.
+    permissions:
+      # Uploading the SARIF results to code scanning.
+      security-events: write
+      # Signing the published results, so api.scorecard.dev can tell they came
+      # from this repository's own workflow.
+      id-token: write
+      # Reading the repository being measured. A job that names any permission
+      # gets only the ones it names, so this one has to be said.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing after this step pushes, so the token is not left behind in
+          # .git/config for the steps that follow.
+          persist-credentials: false
+
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # The README badge and api.scorecard.dev read the published result.
+          publish_results: true
+
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif

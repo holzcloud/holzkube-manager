@@ -23,15 +23,22 @@ versions. Breaking changes are called out in the release notes.
 
 ## Reporting a vulnerability
 
-**Do not open a public issue for a security bug.**
+**Do not open a public issue or a Discussions thread for a security bug.** Both
+are public the moment they are posted.
 
-Report it through GitHub private security advisories:
+Report it through GitHub's private vulnerability reporting:
 
 > [github.com/holzcloud/holzkube-manager → Security → Report a vulnerability](https://github.com/holzcloud/holzkube-manager/security/advisories/new)
 
 That channel is private to you and the maintainer, it keeps the discussion, the
 patch and the eventual advisory in one place, and it needs no address for either
 side to publish or verify.
+
+Questions that are not reports -- how a control works, whether a setup is
+sensible, what the security model below means for yours -- are welcome in
+[Discussions](https://github.com/holzcloud/holzkube-manager/discussions), as
+long as they describe no working attack. When in doubt, report privately; a
+report that turns out to be a question is answered all the same.
 
 
 ### What to include
@@ -279,6 +286,7 @@ get this section as the answer.
    becomes a report.
 5. **Features holzkube-manager does not have yet.** A missing feature is not a
    vulnerability. Design concerns about planned features are welcome, and
-   belong in a public issue.
+   belong in a public issue or in
+   [Discussions](https://github.com/holzcloud/holzkube-manager/discussions).
 6. **Self-XSS, social engineering, physical access, and denial of service by the
    one operator against their own instance.**

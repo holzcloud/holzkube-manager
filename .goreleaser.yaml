@@ -116,6 +116,28 @@ archives:
       - src: internal/httpapi/dist/THIRD_PARTY_NOTICES.txt
         strip_parent: true
 
+# A software bill of materials for every archive, as SPDX JSON: what syft finds
+# in it, which for a Go binary means the modules and their versions recorded in
+# its build information. It lets somebody holding an archive ask whether a newly
+# published vulnerability concerns it without building it first. (The web
+# bundle's npm packages are not visible in a compiled binary; they are listed
+# in THIRD_PARTY_NOTICES.txt.)
+#
+# The name is the archive's name plus .sbom.json, so it never ends in .tar.gz:
+# the update script picks the daemon archive by its prefix and that suffix, and
+# an SBOM beside it must not look like a second candidate. verify-release.py
+# requires one per archive under exactly this name.
+#
+# syft is not vendored; the release job installs a pinned version before
+# goreleaser runs.
+sboms:
+  - id: archives
+    artifacts: archive
+    documents:
+      - "{{ .ArtifactName }}.sbom.json"
+
+# The SBOMs are listed in checksums.txt too, so one file still covers every
+# asset an operator downloads.
 checksum:
   name_template: checksums.txt
   algorithm: sha256

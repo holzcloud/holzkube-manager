@@ -6,6 +6,7 @@
   <img src="https://img.shields.io/badge/status-alpha-ec8272?style=flat-square&labelColor=150e08" alt="Status: alpha">
   <a href="https://github.com/holzcloud/holzkube-manager/releases"><img src="https://img.shields.io/github/v/release/holzcloud/holzkube-manager?include_prereleases&style=flat-square&color=ef7a4d&labelColor=150e08" alt="Latest release"></a>
   <a href="https://github.com/holzcloud/holzkube-manager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/holzcloud/holzkube-manager/ci.yml?branch=main&style=flat-square&labelColor=150e08&label=CI" alt="CI"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/holzcloud/holzkube-manager"><img src="https://api.scorecard.dev/projects/github.com/holzcloud/holzkube-manager/badge" alt="OpenSSF Scorecard"></a>
   <img src="https://img.shields.io/badge/Talos-v1.12%20–%20v1.14-ef7a4d?style=flat-square&labelColor=150e08" alt="Talos v1.12 to v1.14">
   <img src="https://img.shields.io/badge/Raspberry%20Pi%205-linux%2Farm64-ef7a4d?style=flat-square&labelColor=150e08" alt="Raspberry Pi 5, linux/arm64">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/holzcloud/holzkube-manager?style=flat-square&color=ef7a4d&labelColor=150e08" alt="AGPL-3.0"></a>
@@ -74,6 +75,9 @@ just said, nothing cached or guessed.
   notes of the new version, one tab per release; Settings, About opens it again.
 - **Around it:** a wall view for an office screen, a phone-friendly interface,
   Prometheus `/metrics`, a support bundle and the `holzkubectl` command line.
+- **Verifiable releases:** every archive comes with an SBOM and a signed build
+  provenance; `gh attestation verify` shows it was built here
+  ([guide](docs/guide.md#checking-a-download)).
 
 ## A look around
 
