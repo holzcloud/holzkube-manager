@@ -6,9 +6,16 @@ side of a change. And the data directory is equivalent to root on every managed
 node, so the permission guard and the certificate fingerprint below are not
 ceremony.
 
-Do not open an issue for anything that looks like a vulnerability. Report it
-privately through the repository's Security tab; see [`SECURITY.md`](SECURITY.md).
-A public report is a working attack against every running instance.
+Questions, ideas and "how do I" belong in
+[Discussions](https://github.com/holzcloud/holzkube-manager/discussions). An
+issue is for something that is broken or a change that is wanted, and the issue
+forms ask for what that takes.
+
+Do not open an issue or a discussion for anything that looks like a
+vulnerability. Report it privately through [GitHub's private vulnerability
+reporting](https://github.com/holzcloud/holzkube-manager/security/advisories/new);
+see [`SECURITY.md`](SECURITY.md). A public report is a working attack against
+every running instance.
 
 ## Prerequisites
 
