@@ -1,0 +1,28 @@
+# Is there a newer Talos than the one this repository is built against?
+#
+# It is a schedule and not a CI step because nothing in a build looks outside
+# the repository, and it is a schedule rather than an opt-in test because this
+# project has already had two of those — a drift watcher that existed, was
+# never scheduled, and therefore never watched anything.
+#
+# A newer stable release fails the run, and the failure is the notification.
+name: Talos upstream
+
+on:
+  schedule:
+    # Weekly. Talos does not ship daily, and a check that fires more often than
+    # the thing it watches changes is a check people learn to dismiss.
+    - cron: '17 6 * * 1'
+  # So it can be asked on demand rather than waited for.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pin:
+    name: Is the machinery pin current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 .github/check-talos-upstream.py
