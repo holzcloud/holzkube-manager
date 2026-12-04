@@ -1,0 +1,109 @@
+# holzkube-manager-update-check.service -- sieht nach, ob es ein neueres
+# Release gibt, als root, und installiert nichts.
+#
+# Das ist nur das Nachsehen: das Update-Skript mit --check vergleicht die
+# installierte Version mit dem neuesten Release, haelt das Ergebnis in
+# /var/lib/holzkube-manager-update/status.json fest und endet, bevor irgendetwas
+# heruntergeladen oder installiert wird. Die Host-Seite liest genau diese
+# Datei (internal/host/updatestatus).
+#
+# Gestartet nur von holzkube-manager-host.service, fuer einen Auftrag
+# "check-update"; das Skript (deploy/holzkube-manager-host.sh) wartet, bis diese
+# Unit fertig ist.
+#
+# Installiert wird sie von niemandem ausser dem Betreiber, von Hand, zusammen
+# mit dem Helfer, aus dem Release-Archiv: deploy/HOST-HELPER.md. Das
+# Update-Skript liefert sie nicht aus und nennt sie nicht.
+#
+# Warum die Zeilen so sind, wie sie sind:
+#
+#   - Kein [Install]: nur der Helfer startet sie, fuer einen Auftrag.
+#     Aktiviert, liefe sie bei jedem Booten einmal, ohne dass jemand fragte.
+#   - Kein RemainAfterExit=: ein oneshot, der danach "active" bliebe, wuerde
+#     nie ein zweites Mal gestartet, und die zweite Suche liefe nie.
+#   - Als root: das Statusverzeichnis gehoert root, und das Skript schreibt als
+#     root nur in ein Verzeichnis, das root allein gehoert. Das Token fuer die
+#     Release-Liste (/etc/holzkube-manager/github-token) kann nur root lesen.
+#   - RestrictAddressFamilies= mit AF_INET und AF_INET6: das Skript fragt
+#     GitHub nach der Release-Liste. AF_UNIX und AF_NETLINK braucht die
+#     Namensaufloesung.
+#   - TimeoutStartSec=2min und TimeoutStopSec=10s: ein oneshot hat sonst
+#     keine Startgrenze. Laeuft sie ab, geht systemd durch SIGTERM, SIGKILL,
+#     ein letztes SIGTERM und ein letztes SIGKILL und wartet vor jedem
+#     naechsten Schritt TimeoutStopSec (sonst 90 s); erst danach endet der
+#     Start, auf den der Helfer wartet. Endet das Skript mit SIGTERM oder
+#     SIGKILL, ist es nach 2min oder 2min10s vorbei; ueberlebt ein Prozess
+#     jedes Signal (haengt etwa im Kernel auf der SD-Karte), nach
+#     2min + 4 x 10s = 2min40s. Das bleibt unter der Grenze des Helfers
+#     (3min), damit er noch "failed" festhalten kann, wenn diese Unit
+#     abgebrochen wird. Darum steht hier auch kein TimeoutSec=,
+#     SendSIGKILL=, FinalKillSignal=, TimeoutStartFailureMode= und keine
+#     Ordnung (After=): jede davon aendert diese Rechnung. curl im Skript hat
+#     ohnehin --max-time 30, und vorher wartet das Skript mit --check
+#     hoechstens 60 s auf einen anderen Lauf, der die Sperre
+#     /var/lib/holzkube-manager-update/.lock haelt (der stuendliche Lauf):
+#     zusammen bleibt beides unter TimeoutStartSec=2min. Der stuendliche Lauf
+#     wartet seinerseits auf das Nachsehen. Bleibt die Sperre laenger
+#     gehalten, endet das Skript mit 1 und haelt nichts fest.
+#   - Im [Unit]-Teil nur Beschreibung und Dokumentation: kein OnSuccess=,
+#     OnFailure=, Wants=, Requires=. holzkube-manager-update.service ist das
+#     ganze Update als root; diese Unit startet nichts anderes.
+#   - CapabilityBoundingSet= leer: alles, was das Nachsehen liest oder
+#     schreibt, gehoert root; keine Capability ist noetig.
+#   - StateDirectory= mit 0755 und UMask=0022: status.json muss der Daemon
+#     lesen koennen, der als anderer Benutzer laeuft. Das Verzeichnis ist das,
+#     in das das Update-Skript immer schreibt; ProtectSystem=strict laesst nur
+#     es beschreibbar.
+#   - Kein Environment=, kein EnvironmentFile=: was das Skript an Einstellungen
+#     kennt, liest es selbst aus /etc/holzkube-manager/update.conf, wie beim
+#     stuendlichen Lauf.
+#   - SystemCallFilter=@system-service mit SystemCallErrorNumber=EPERM: das
+#     Nachsehen (bash, flock, curl, python3, awk, install, mktemp, chmod, mv,
+#     readlink, uname und holzkube-managerd --version) brauchte, mit strace
+#     gemessen, 78 verschiedene Systemaufrufe, alle in dieser Gruppe.
+# Der Helfer hat keinen Filter, weil logind und
+#     reboot ihn braeuchten; das gilt hier nicht.
+#   - ProtectProc=invisible und ProcSubset=pid: das Nachsehen liest aus /proc
+#     nur /proc/self (Go: auxv, cgroup, mountinfo, maps); /proc/sys und
+#     /proc/filesystems, die glibc und coreutils versuchen, fehlen dann, und
+#     beide kommen ohne aus. PrivateIPC=true: keine IPC-Objekte, nirgends.
+#   - Kein RemoveIPC=: wirkt nicht fuer root. Kein IPAddressDeny= fuer LAN-
+#     oder Link-Local-Bereiche: der Resolver aus /etc/resolv.conf liegt oft
+#     genau dort (auf der Referenzinstallation in einem RFC-1918-Netz), und
+#     ohne Namensaufloesung findet curl GitHub nicht.
+[Unit]
+Description=holzkube-manager - nach einem neueren Release sehen, nichts installieren
+Documentation=https://github.com/holzcloud/holzkube-manager/blob/main/deploy/HOST-HELPER.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/holzkube-manager-update --check
+TimeoutStartSec=2min
+TimeoutStopSec=10s
+StateDirectory=holzkube-manager-update
+StateDirectoryMode=0755
+UMask=0022
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+ProcSubset=pid
+PrivateIPC=true

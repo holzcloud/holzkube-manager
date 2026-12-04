@@ -1,0 +1,20 @@
+{
+  "order": null,
+  "result": {
+    "readable": false,
+    "reason": {
+      "code": "host-action.no-result",
+      "message": "The holzkube-manager-host helper has not recorded an order on this machine."
+    }
+  },
+  "available": true,
+  "missing": [],
+  "outdated": [],
+  "update_script": [],
+  "busy": false,
+  "install_commands": [],
+  "update_script_install_commands": [],
+  "update_unit": [],
+  "update_timer": [],
+  "update_unit_install_commands": []
+}
