@@ -11,25 +11,40 @@ So this asks the API for the release that now exists and checks the things
 the update path depends on. Every one of them can be false while goreleaser is
 green, which is the only reason to check them at all:
 
-  - both linux architectures are there. "x86 und arm" is the requirement; a
-    release missing one is a release that installs on half the fleet and says
-    nothing about the other half.
+  - every required linux architecture is there (linux/arm64 alone for now); a
+    release missing one installs on part of the fleet and says nothing about
+    the rest.
   - exactly one daemon archive per architecture, because the script's selector
     would otherwise be choosing between two and could not say why.
-  - checksums.txt, without which the script downloads and installs unverified,
-    warns once into a log nobody reads, and carries on.
+  - checksums.txt, without which the script refuses to install anything.
+  - an SBOM beside every archive (<archive>.sbom.json), because the release
+    page promises one and nothing else would notice it missing.
   - not a draft, because the update script skips drafts and a release nothing
     can see is not a release; and a prerelease, because every release of this
     alpha is one.
   - the notes are the changelog entry and not goreleaser's commit list.
 
+And then it downloads what an operator downloads -- the daemon archive and
+checksums.txt, from GitHub rather than from dist/ -- and checks two things
+about the bytes themselves:
+
+  - checksums.txt names the archive with the sha256 it actually has, which is
+    the comparison the update script makes before it installs.
+  - `gh attestation verify` accepts the archive and checksums.txt: a build
+    provenance attestation exists for exactly these bytes, signed for this
+    repository by this workflow on a GitHub-hosted runner. That is the check
+    docs/guide.md tells operators to run, run here first.
+
 Usage: verify-release.py <repo> <tag>   (GITHUB_TOKEN in the environment)
 """
 
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 
@@ -41,6 +56,13 @@ import urllib.request
 REQUIRED_LINUX_ARCHES = ("arm64",)
 
 DAEMON_PREFIX = "holzkube-manager_"
+
+# goreleaser's `sboms:` names each document after its archive (.goreleaser.yaml).
+SBOM_SUFFIX = ".sbom.json"
+
+# The workflow whose release job signs the attestation. An attestation signed by
+# any other workflow of the repository is not one this release produced.
+SIGNER_WORKFLOW = ".github/workflows/ci.yml"
 
 
 def fetch(repo: str, tag: str) -> dict:
@@ -68,6 +90,70 @@ def fetch(repo: str, tag: str) -> dict:
                 f"release have come apart."
             )
         raise
+
+
+def download(repo: str, tag: str, name: str, into: str) -> str:
+    """Fetches one asset the way an operator would get it: from the release
+    GitHub serves, through gh, which handles the redirect to the storage host
+    and the token."""
+    subprocess.run(
+        ["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", into],
+        check=True,
+    )
+    return os.path.join(into, name)
+
+
+def check_bytes(repo: str, tag: str, archive: str) -> list:
+    """Downloads the daemon archive and checksums.txt and checks the bytes: the
+    checksum the update script compares, and the provenance attestation."""
+    problems = []
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            archive_path = download(repo, tag, archive, tmp)
+            sums_path = download(repo, tag, "checksums.txt", tmp)
+        except (subprocess.CalledProcessError, OSError) as err:
+            return [f"could not download {archive} and checksums.txt from {tag}: {err}"]
+
+        with open(archive_path, "rb") as f:
+            actual = hashlib.sha256(f.read()).hexdigest()
+        listed = None
+        with open(sums_path) as f:
+            for line in f:
+                fields = line.split()
+                if len(fields) == 2 and fields[1].lstrip("*") == archive:
+                    listed = fields[0]
+        if listed is None:
+            problems.append(
+                f"checksums.txt does not name {archive}; the update script would refuse it"
+            )
+        elif listed != actual:
+            problems.append(
+                f"checksums.txt gives {archive} as {listed}, the served bytes are {actual}; "
+                f"the update script would refuse it"
+            )
+
+        # gh reads GITHUB_TOKEN from the environment. --signer-workflow and
+        # --deny-self-hosted-runners narrow "some workflow of this repository"
+        # to the release job this repository actually runs.
+        for path in (archive_path, sums_path):
+            result = subprocess.run(
+                [
+                    "gh", "attestation", "verify", path,
+                    "--repo", repo,
+                    "--signer-workflow", f"{repo}/{SIGNER_WORKFLOW}",
+                    "--deny-self-hosted-runners",
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                detail = (result.stderr or result.stdout).strip().splitlines()
+                problems.append(
+                    f"gh attestation verify refuses {os.path.basename(path)}: "
+                    f"{detail[-1] if detail else 'exit ' + str(result.returncode)}; "
+                    f"an operator following the guide would be told the same"
+                )
+    return problems
 
 
 def main() -> int:
@@ -100,9 +186,15 @@ def main() -> int:
 
     if "checksums.txt" not in names:
         problems.append(
-            "no checksums.txt; the update script would install an unverified archive "
-            "after one warning line"
+            "no checksums.txt; the update script refuses to install from this release"
         )
+
+    # One SBOM per archive, daemon and holzkubectl alike.
+    for name in names:
+        if name.endswith(".tar.gz") and f"{name}{SBOM_SUFFIX}" not in names:
+            problems.append(f"no {name}{SBOM_SUFFIX}: the archive has no SBOM beside it")
+    if not any(n.endswith(SBOM_SUFFIX) for n in names):
+        problems.append(f"no *{SBOM_SUFFIX} at all: the release carries no SBOM")
 
     # The version in the asset names is the tag without its v, and a mismatch
     # means goreleaser released something other than what was asked for.
@@ -128,13 +220,21 @@ def main() -> int:
     for name in sorted(names):
         print(f"  {name}")
 
+    # The bytes are only worth checking once the release has the shape above;
+    # a missing archive or checksums.txt is already reported.
+    if not problems:
+        for arch in REQUIRED_LINUX_ARCHES:
+            archive = f"{DAEMON_PREFIX}{version}_linux_{arch}.tar.gz"
+            problems.extend(check_bytes(repo, tag, archive))
+
     if problems:
         for problem in problems:
             print(f"::error::{problem}")
         return 1
 
     print(f"::notice::{tag} carries linux/{' and linux/'.join(REQUIRED_LINUX_ARCHES)}, "
-          f"checksums and its changelog, and is a published prerelease")
+          f"checksums, SBOMs and its changelog, is a published prerelease, and its "
+          f"archive matches checksums.txt and carries a verified build provenance")
     return 0
 
 
