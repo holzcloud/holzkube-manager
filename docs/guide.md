@@ -83,6 +83,40 @@ certificate authority: it cannot sign anything else.
 There is no private CA and nothing is installed into your system trust store.
 To use your own certificate instead, pass `--tls-cert` and `--tls-key`.
 
+### Checking a download
+
+Every release archive comes with two things beside it that say what it is.
+
+**Where it was built.** Each archive, its SBOM and `checksums.txt` carry a
+signed [build provenance
+attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
+a statement, signed through Sigstore while the release workflow ran, that names
+this repository, the workflow, the commit and the GitHub-hosted runner that
+built exactly these bytes. Check it with the [GitHub CLI](https://cli.github.com)
+before you install:
+
+```sh
+gh attestation verify holzkube-manager_*_linux_arm64.tar.gz --repo holzcloud/holzkube-manager
+```
+
+It answers `Verification succeeded!` and names the workflow and the commit, or
+it fails and the archive did not come from this repository's release workflow
+-- do not install it. `gh` needs to be logged in (`gh auth login`) to fetch the
+attestation; the check runs on any machine, so it can be done on a laptop before
+the archive is copied to the Pi. The release workflow runs the same check on
+every release it publishes, against the archive GitHub serves.
+
+**What is in it.** Beside each archive is `<archive>.sbom.json`, a software bill
+of materials in SPDX JSON: the Go modules and versions the binary was built
+from, as read from the binary itself. Feed it to a scanner such as
+[grype](https://github.com/anchore/grype) to ask whether a newly published
+vulnerability concerns the version you run, without building anything. The npm
+packages of the web interface are compiled into the binary and do not show up
+there; `THIRD_PARTY_NOTICES.txt` in the archive lists them.
+
+`checksums.txt` lists the SBOMs as well as the archives, so `sha256sum -c
+--ignore-missing checksums.txt` checks whichever of them you downloaded.
+
 ### Running it as a service
 
 On a machine that keeps holzkube-manager running -- a Raspberry Pi beside the
@@ -171,11 +205,15 @@ remembered as well.
 
 **What the checksum proves, and what it does not.** `checksums.txt` comes from
 the same GitHub release as the archive. It catches a download that broke on the
-way; it does not prove who built the release. Releases are not signed yet --
-the operator has postponed that -- so an update is exactly as trustworthy as
-GitHub and this repository's release workflow: whoever could publish a release
-there could publish a matching checksum with it, and every installation that
-updates hourly would install it within the hour.
+way; it does not prove who built the release. The release does carry that proof
+-- a signed build provenance, see [Checking a download](#checking-a-download)
+-- but the hourly update does not check it: that takes `gh` and a GitHub
+login, which the update deliberately does not need. So an update is exactly as
+trustworthy as GitHub and this repository's release workflow: whoever could
+publish a release there could publish a matching checksum with it, and every
+installation that updates hourly would install it within the hour. Checking the
+provenance of the archive you installed by hand is how you know the first one
+came from here.
 
 **An update waits for a running job.** The restart an update ends with
 interrupts whatever the daemon is doing, so before it downloads anything the

@@ -104,6 +104,7 @@ func newScriptEnv(t *testing.T, installed string, checksumOK bool) *scriptEnv {
 
 	e.setRelease(fakeDaemon(fakeRelease), checksumOK)
 	e.write(filepath.Join(dir, "fixtures", "releases.json"), `[{"tag_name":"v`+fakeRelease+`","draft":false,"prerelease":true,"assets":[`+
+		otherAssets(fakeRelease)+
 		`{"id":11,"name":"holzkube-manager_`+fakeRelease+`_linux_arm64.tar.gz"},`+
 		`{"id":12,"name":"holzkube-manager_`+fakeRelease+`_linux_amd64.tar.gz"},`+
 		`{"id":13,"name":"checksums.txt"}]}]`, 0o644)
@@ -118,6 +119,18 @@ func newScriptEnv(t *testing.T, installed string, checksumOK bool) *scriptEnv {
 		e.write(filepath.Join(e.stubs, "flock"), flockStub, 0o755)
 	}
 	return e
+}
+
+// otherAssets is what a real release carries besides the daemon archives and
+// checksums.txt: an SBOM beside every archive, and holzkubectl's archive. They
+// come first in the list, so a selector that took the first asset whose name
+// merely contained "linux_<arch>.tar.gz" would pick one of them. The curl stub
+// serves none of these ids, so a run that downloads one of them fails.
+func otherAssets(version string) string {
+	return `{"id":21,"name":"holzkube-manager_` + version + `_linux_arm64.tar.gz.sbom.json"},` +
+		`{"id":22,"name":"holzkube-manager_` + version + `_linux_amd64.tar.gz.sbom.json"},` +
+		`{"id":23,"name":"holzkubectl_` + version + `_linux_arm64.tar.gz"},` +
+		`{"id":24,"name":"holzkubectl_` + version + `_linux_arm64.tar.gz.sbom.json"},`
 }
 
 // setRelease puts daemon into the release archive the curl stub serves. The
@@ -158,6 +171,7 @@ func (e *scriptEnv) setReleases(tags ...string) {
 		}
 		v := strings.TrimPrefix(tag, "v")
 		parts = append(parts, `{"tag_name":"`+tag+`","draft":`+draft+`,"prerelease":true,"assets":[`+
+			otherAssets(v)+
 			`{"id":11,"name":"holzkube-manager_`+v+`_linux_arm64.tar.gz"},`+
 			`{"id":12,"name":"holzkube-manager_`+v+`_linux_amd64.tar.gz"},`+
 			`{"id":13,"name":"checksums.txt"}]}`)

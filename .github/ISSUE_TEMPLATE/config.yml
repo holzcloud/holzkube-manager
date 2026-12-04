@@ -1,9 +1,16 @@
 # Blank issues are off so that every report arrives with the fields triage needs.
 # The two forms are short; the missing version and log excerpt in a free-form
-# issue cost more round trips than the form costs to fill in.
+# issue cost more round trips than the form costs to fill in. A question that
+# fits neither form has Discussions, linked below, so turning blank issues off
+# leaves nobody without a place to write.
 blank_issues_enabled: false
 
 contact_links:
+  - name: Questions and ideas
+    url: https://github.com/holzcloud/holzkube-manager/discussions
+    about: >-
+      How do I, would it make sense to, has anybody tried: ask in Discussions. An
+      issue is for something that is broken or a change that is wanted.
   - name: Report a security vulnerability
     url: https://github.com/holzcloud/holzkube-manager/security/advisories/new
     about: >-

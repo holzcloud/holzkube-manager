@@ -20,6 +20,9 @@ Run against this change, not against an earlier build:
 All five run for a change on either side. The binary embeds the UI bundle, so a
 frontend change that fails to build is a Go build failure, and a Go change can
 break the API contract the frontend tests assert against.
+CI runs them again on this pull request (**Build, lint and test**), plus the Go
+suite under `-race`, `govulncheck` and the layout check; `task ci` runs
+the same chain locally.
 
 - [ ] Documentation updated, or nothing user-visible changed
 - [ ] No credentials, kubeconfigs, talosconfigs or private keys in the diff,

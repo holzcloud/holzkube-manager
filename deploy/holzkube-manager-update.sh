@@ -732,6 +732,12 @@ json.dump(max(published, key=key), sys.stdout)
 # Uebereinstimmung ist ein Fehler und keine Auswahl: lieber abbrechen und den
 # Grund nennen, als sich fuer eines von zweien zu entscheiden, ohne sagen zu
 # koennen warum.
+#
+# Neben jedem Archiv liegt ausserdem eine SBOM, <archiv>.tar.gz.sbom.json. Ihr
+# Name beginnt mit demselben Praefix, endet aber nicht auf .tar.gz; dass die
+# Auswahl auf das Ende des Namens prueft und nicht bloss auf ein Vorkommen darin,
+# ist darum keine Zierde (die Tests unter internal/host/updatestatus fuehren
+# SBOMs vor dem Archiv auf).
 read -r TAG ASSET_ID ASSET_NAME SUMS_ID < <(printf '%s' "$LATEST_JSON" | python3 -I -c "
 import json,sys
 r = json.load(sys.stdin)

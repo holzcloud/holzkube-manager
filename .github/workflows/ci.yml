@@ -4,12 +4,20 @@
 name: CI
 
 on:
-  # Not on every push to main and not on pull requests: since 2026-09-28 the
-  # operator's Actions minutes are used up, and a run per push spends them on
-  # commits nobody releases. The gates run on the Pi before a push instead
-  # (`./bin/task ci`), and here only when a release is asked for -- either way
-  # below, and each runs the gates on the commit it releases before the
-  # `release` job may start.
+  # Every pull request into main runs the gates below, and only them. A pull
+  # request runs with the read-only token GitHub hands to that event and with
+  # no secrets, which is all the `ci` job needs; the `release` job refuses the
+  # event outright (see its `if:`), so nothing a pull request contains can
+  # create a tag, a release or an attestation.
+  #
+  # Not on every push to main: a merge has already run these gates as a pull
+  # request, and a run per push would repeat them on commits nobody releases.
+  # The gates also run before a push (`./bin/task ci`), and here once more when
+  # a release is asked for -- either way below, and each runs the gates on the
+  # commit it releases before the `release` job may start.
+  pull_request:
+    branches: [main]
+
   push:
     # A pushed tag is built here, so that a release cannot be cut from a commit
     # that fails the gates below. See the `release` job.
@@ -47,8 +55,11 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Only a dispatch has inputs. On a pull request or a tag push `inputs.tag`
+      # is empty, and naming the event keeps that from resting on how an
+      # expression compares a missing input with ''.
       - name: A release is only cut from main
-        if: inputs.tag != '' && github.ref != 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.tag != '' && github.ref != 'refs/heads/main'
         run: |
           echo "::error::a release tag is created from main only; this run is on ${GITHUB_REF}"
           exit 1
@@ -163,12 +174,27 @@ jobs:
     #
     # A dispatch that asks for a tag only releases from main: any branch a writer
     # can push would otherwise reach the Pi through the hourly update timer.
-    if: startsWith(github.ref, 'refs/tags/v') || (inputs.tag != '' && github.ref == 'refs/heads/main')
+    #
+    # A pull request never releases. Its ref is refs/pull/N/merge and it has no
+    # inputs, so neither half below could be true for it anyway; the event is
+    # named first so that this does not depend on that, because this job holds
+    # a token that writes the repository and signs attestations.
+    if: >-
+      github.event_name != 'pull_request' && (
+        startsWith(github.ref, 'refs/tags/v') ||
+        (github.event_name == 'workflow_dispatch' && inputs.tag != '' && github.ref == 'refs/heads/main')
+      )
     runs-on: ubuntu-latest
     permissions:
-      # Creating the draft release and uploading the archives to it. Nothing
-      # else: this workflow does not publish packages or write to pull requests.
+      # Creating the release and uploading the archives to it. Nothing else:
+      # this workflow does not publish packages or write to pull requests.
       contents: write
+      # The build provenance below: id-token lets the job prove to Sigstore
+      # which workflow, commit and runner built the archives, and attestations
+      # stores the signed statement with the repository. Here and nowhere else,
+      # because only this job has something worth attesting.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -271,6 +297,14 @@ jobs:
           python3 .github/release-notes.py "$TAG" /tmp/tag-annotation > /tmp/release-notes.md
           cat /tmp/release-notes.md
 
+      # goreleaser writes a software bill of materials beside every archive
+      # (`sboms:` in .goreleaser.yaml) and runs syft to do it, so syft has to be
+      # on PATH before goreleaser starts. This puts it there, at a pinned
+      # version, through the installer of that same release tag.
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.57.2
+
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
@@ -279,10 +313,24 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # A signed statement of where the release came from: this repository, this
+      # workflow, this commit, a GitHub-hosted runner. An operator checks it
+      # with `gh attestation verify <archive> --repo holzcloud/holzkube-manager`
+      # (docs/guide.md), and verify-release.py below checks it on the archive
+      # GitHub serves. checksums.txt is attested as well, because it is what
+      # the update script trusts; the SBOMs, because they describe the rest.
+      - name: Attest the build provenance of the release files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.sbom.json
+            dist/checksums.txt
+
       # goreleaser being green means it uploaded what it built. It does not mean
       # the release carries what an operator downloads, and the two have already
-      # come apart once -- see .github/verify-release.py, which says which four
-      # things it checks and why each of them can be false while everything here
+      # come apart once -- see .github/verify-release.py, which says what it
+      # checks and why each of those things can be false while everything here
       # reports success.
       #
       # It runs against the API rather than against dist/, because the artifact
