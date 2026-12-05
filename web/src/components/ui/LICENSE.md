@@ -1,10 +1,11 @@
 <!--
+SPDX-FileCopyrightText: 2023 shadcn
 SPDX-FileCopyrightText: 2026 holzcloud.ch
-SPDX-License-Identifier: AGPL-3.0-only
+SPDX-License-Identifier: AGPL-3.0-only AND MIT
 -->
 # Licence of the shadcn/ui components
 
-The components in this folder and `web/src/lib/utils.ts` started as output of
+The components in this folder (not their tests) and `web/src/lib/utils.ts` started as output of
 the shadcn/ui registry (https://github.com/shadcn-ui/ui) and were changed for
 holzkube-manager afterwards. shadcn/ui is released under the MIT licence below,
 whose notice travels with those parts. The changes, like the rest of this

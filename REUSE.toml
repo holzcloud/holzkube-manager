@@ -11,12 +11,26 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 holzcloud.ch"
 SPDX-License-Identifier = "AGPL-3.0-only"
 
+# The licence text of react-remove-scroll-bar, which ships none in its package.
+[[annotations]]
+path = "internal/thirdparty/overrides/react-remove-scroll-bar.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2025 Anton Korzunov"
+SPDX-License-Identifier = "MIT"
+
+# A recorded Image Factory answer. The extension descriptions in it come from
+# siderolabs/extensions.
+[[annotations]]
+path = "internal/imagefactory/testdata/extensions-v1.13.9.json"
+precedence = "override"
+SPDX-FileCopyrightText = ["Sidero Labs and the siderolabs/extensions authors", "2026 holzcloud.ch"]
+SPDX-License-Identifier = "MPL-2.0"
+
 # The name and the mark are not under the AGPL, see TRADEMARKS.md. The list is
 # brandFiles in tools/headers; its tests hold these paths to it.
 [[annotations]]
 path = [
   "docs/brand/holzkube-mark.svg",
-  "docs/brand/banner.png",
   "docs/brand/social.png",
   "web/public/favicon.svg",
   "web/public/apple-touch-icon.png",
@@ -27,15 +41,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 holzcloud.ch"
 SPDX-License-Identifier = "LicenseRef-holzcloud-Brand"
 
-# Screenshots under the AGPL with the mark inside them.
+# The banner and screenshots: the interface under the AGPL, the mark inside it.
 [[annotations]]
 path = [
+  "docs/brand/banner.png",
   "docs/screenshots/clusters.png",
   "docs/screenshots/dashboard.png",
   "docs/screenshots/node-hardware.png",
-  "docs/screenshots/phone.png",
   "docs/screenshots/showcase.png",
-  "docs/screenshots/wall.png",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 holzcloud.ch"

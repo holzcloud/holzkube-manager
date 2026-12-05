@@ -48,28 +48,26 @@ also as a service:
 
 You may say truthfully that your program is "based on holzkube-manager".
 
-Files that are only the mark (`LicenseRef-holzcloud-Brand`):
+Files that are the mark or a card made of mark and name (`LicenseRef-holzcloud-Brand`):
 
 | File | What it is |
 |---|---|
 | `docs/brand/holzkube-mark.svg` | the mark |
-| `docs/brand/banner.png` | the README banner |
 | `docs/brand/social.png` | the social preview card |
 | `web/public/favicon.svg` | the app icon, also shown inside the interface |
 | `web/public/apple-touch-icon.png` | home-screen icon |
 | `web/public/icon-192.png` | home-screen icon |
 | `web/public/icon-512.png` | home-screen icon |
 
-Screenshots with the mark in them (`AGPL-3.0-only AND LicenseRef-holzcloud-Brand`):
+Pictures of the interface with the mark in them (`AGPL-3.0-only AND LicenseRef-holzcloud-Brand`):
 
 | File |
 |---|
+| `docs/brand/banner.png` |
 | `docs/screenshots/clusters.png` |
 | `docs/screenshots/dashboard.png` |
 | `docs/screenshots/node-hardware.png` |
-| `docs/screenshots/phone.png` |
 | `docs/screenshots/showcase.png` |
-| `docs/screenshots/wall.png` |
 
 ## What may stay
 

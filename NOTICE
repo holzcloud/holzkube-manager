@@ -52,6 +52,30 @@ shadcn/ui output (MIT, web/src/components/ui/LICENSE.md). CODE_OF_CONDUCT.md is
 the Contributor Covenant (CC BY 4.0).
 
 
+Code taken from others
+----------------------
+
+internal/imagefactory/schematicid.go contains code transcribed from go-yaml
+(gopkg.in/yaml.v3), Copyright (c) 2011-2019 Canonical Ltd (Apache-2.0) and
+Copyright (c) 2006-2010 Kirill Simonov (MIT, from libyaml). go-yaml's NOTICE
+reads: Copyright 2011-2016 Canonical Ltd.
+
+
+Ideas from
+----------
+
+These projects were models for behaviour, formats or wording of features. They
+are named to give credit; their authors do not endorse this program.
+
+- Sidero Omni (Sidero Labs): the product this is an alternative to, including
+  cluster templates, machine labels and disk encryption.
+- Talos Linux and talosctl (Sidero Labs): the order of Kubernetes upgrade and
+  certificate authority rotation steps, retry and apply-mode behaviour, the
+  support matrix.
+- image-factory (Sidero Labs): the schematic format and installer image names.
+- kubectl (The Kubernetes Authors): drain, rollout status and top behaviour.
+
+
 Names of others
 ---------------
 

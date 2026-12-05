@@ -43,31 +43,33 @@ const (
 // header) have to follow it; the tests beside this file hold them to it.
 var brandFiles = map[string]string{
 	"docs/brand/holzkube-mark.svg":    brandOnly,
-	"docs/brand/banner.png":           brandOnly,
+	"docs/brand/banner.png":           brandMixed,
 	"docs/brand/social.png":           brandOnly,
 	"web/public/favicon.svg":          brandOnly,
 	"web/public/apple-touch-icon.png": brandOnly,
 	"web/public/icon-192.png":         brandOnly,
 	"web/public/icon-512.png":         brandOnly,
 
-	// Screenshots of the interface show the mark in it.
+	// The banner and these screenshots show the interface with the mark in it.
 	"docs/screenshots/clusters.png":      brandMixed,
 	"docs/screenshots/dashboard.png":     brandMixed,
 	"docs/screenshots/node-hardware.png": brandMixed,
-	"docs/screenshots/phone.png":         brandMixed,
 	"docs/screenshots/showcase.png":      brandMixed,
-	"docs/screenshots/wall.png":          brandMixed,
 }
 
 // shadcn reports whether a file started as output of the shadcn/ui registry,
 // whose MIT notice (web/src/components/ui/LICENSE.md) travels with it.
 func shadcn(p string) bool {
-	if p == "web/src/lib/utils.ts" {
+	if p == "web/src/lib/utils.ts" || p == "web/src/components/ui/LICENSE.md" {
 		return true
 	}
 	return path.Dir(p) == "web/src/components/ui" && path.Ext(p) == ".tsx" &&
 		!strings.HasSuffix(p, ".test.tsx")
 }
+
+// goyaml is the file that carries code transcribed from gopkg.in/yaml.v3; the
+// file itself says which parts.
+const goyaml = "internal/imagefactory/schematicid.go"
 
 // expression is the licence a file's header has to name.
 func expression(p string) string {
@@ -75,6 +77,8 @@ func expression(p string) string {
 		return e
 	}
 	switch {
+	case p == goyaml:
+		return agpl + " AND Apache-2.0 AND MIT"
 	case shadcn(p):
 		return agpl + " AND MIT"
 	case p == "CODE_OF_CONDUCT.md":
@@ -86,6 +90,8 @@ func expression(p string) string {
 // holders are the copyright lines of a file.
 func holders(p string) []string {
 	switch {
+	case p == goyaml:
+		return []string{"2011-2019 Canonical Ltd", "2006-2010 Kirill Simonov", own}
 	case shadcn(p):
 		return []string{"2023 shadcn", own}
 	case p == "CODE_OF_CONDUCT.md":
