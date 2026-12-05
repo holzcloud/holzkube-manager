@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it } from 'vitest'

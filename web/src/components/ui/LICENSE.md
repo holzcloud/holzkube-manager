@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Licence of the shadcn/ui components
 
 The components in this folder and `web/src/lib/utils.ts` started as output of

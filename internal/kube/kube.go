@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package kube is this product's client for the Kubernetes API.
 //
 // It exists because the operator asked for Kubernetes and pod management on

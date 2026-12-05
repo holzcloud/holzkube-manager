@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package imagefactory speaks to the Talos Image Factory at factory.talos.dev.
 //
 // Two rules govern everything here, and both exist because the upstream is

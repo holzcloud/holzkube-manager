@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # holzkube-manager-update.service -- das ganze Update, als root: nachsehen,
 # herunterladen, pruefen, installieren, den Dienst neu starten, nachsehen, ob
 # er gesund ist, und sonst auf die vorige Version zurueck.

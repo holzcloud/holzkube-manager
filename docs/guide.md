@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # holzkube-manager — the guide
 
 Everything about building, running and operating holzkube-manager, in depth.

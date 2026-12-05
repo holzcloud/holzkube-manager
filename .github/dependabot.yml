@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Actions are pinned to commit SHAs (a moving tag is whatever its owner pushes
 # next, and the release job builds the binary that lands on a Pi as root). A
 # pinned SHA does not move, so this is what brings a fixed version in.

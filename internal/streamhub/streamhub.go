@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package streamhub is the fan-out substrate between something that produces a
 // stream and the browsers watching it.
 //

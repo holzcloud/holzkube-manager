@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package power is one model for switching three kinds of thing off and on
 // again: a whole cluster, one node, and one app (2026-09-26).
 //

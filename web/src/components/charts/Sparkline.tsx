@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { segments } from '@/components/charts/LiveChart'
 import type { Point } from '@/hooks/useLiveSeries'
 

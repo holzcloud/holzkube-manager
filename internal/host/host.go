@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package host reads the machine holzkube-manager itself runs on: what it is,
 // and how it is doing right now.
 //

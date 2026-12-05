@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { Button } from '@/components/ui/button'
 import { CHART_RANGES, type ChartRange } from '@/hooks/useChartRange'
 

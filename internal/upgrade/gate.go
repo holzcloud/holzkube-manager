@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package upgrade rolls a cluster forward, one node at a time, behind a gate
 // that would rather refuse than strand it.
 //

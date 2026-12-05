@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package internal holds no code. It exists so that the module boundary between
 // the product binary and the sandbox can be asserted by a test that actually
 // runs, rather than by a note in a document.

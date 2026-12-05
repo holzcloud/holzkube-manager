@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Security policy
 
 holzkube-manager runs outside the cluster and holds the credential that guards it. Its

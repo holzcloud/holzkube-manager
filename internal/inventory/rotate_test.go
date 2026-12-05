@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package inventory_test
 
 // Renewing the certificate holzkube-manager dials a cluster with.

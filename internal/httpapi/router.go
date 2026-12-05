@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package httpapi is holzkube-manager's HTTP surface: the route table, the RFC 9457
 // error taxonomy, the middleware wiring and the embedded UI.
 package httpapi

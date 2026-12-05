@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package diskencryption decides how a node's system volumes are encrypted,
 // and produces the configuration documents that say so.
 //

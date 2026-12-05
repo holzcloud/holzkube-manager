@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { routeTree } from '@/routeTree'
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # holzkube-manager.service -- holzkube-managerd selbst, als systemd-Dienst.
 #
 # Das ist der Aufbau, fuer den das Release gebaut ist und den das stuendliche

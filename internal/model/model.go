@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package model holds the record types shared across holzkube-manager.
 //
 // UserID, ClusterID and MachineID are distinct named types on purpose. Making

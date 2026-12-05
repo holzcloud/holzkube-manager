@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package publicrepo holds no code. Its test keeps the identifiers of the one
 // real installation out of a repository anybody can read.
 //

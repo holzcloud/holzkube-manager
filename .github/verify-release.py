@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 """Hold a published release against what an operator actually downloads.
 
 goreleaser reporting success means it uploaded what it built. It does not mean

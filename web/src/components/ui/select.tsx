@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2023 shadcn
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+
 'use client'
 
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'

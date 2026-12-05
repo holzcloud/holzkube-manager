@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package oidc speaks OpenID Connect to an external identity provider on behalf
 // of holzkube-manager. It knows nothing about HTTP handlers, sessions or the
 // store: it turns configuration into an authorisation URL, and an authorisation

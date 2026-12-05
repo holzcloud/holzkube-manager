@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package machineconfig is holzkube-manager's config domain: viewing, patching,
 // diffing and applying a node's machine configuration.
 //

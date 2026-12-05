@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package metrics is holzkube-manager's Prometheus export.
 //
 // The boundary is the one the backlog drew and it is not negotiable here:

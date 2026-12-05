@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { createRoute } from '@tanstack/react-router'
 import { ClusterNetwork } from '@/components/ClusterNetwork'
 import { KubernetesShell, useClusterSelection } from '@/components/KubernetesSection'

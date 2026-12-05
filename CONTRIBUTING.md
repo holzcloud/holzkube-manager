@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # Contributing to holzkube-manager
 
 Two facts shape most of what follows. The web UI is compiled into the binary,
@@ -290,10 +294,16 @@ statement of the [Developer Certificate of Origin](https://developercertificate.
 under this licence. Use your real name and an address that reaches you; the
 sign-off is a record, not a formality.
 
-No commit in the history carries the trailer yet and no bot enforces it today,
-so if you are one of the first contributors you will be adding the first ones.
-Amend with `git commit --amend -s` if you forget, or `git rebase --signoff` for a
+CI checks every commit of a pull request for the line. Amend with `git commit --amend -s` if you forget, or `git rebase --signoff` for a
 branch.
+
+Every file names its copyright and licence in two
+[SPDX](https://reuse.software) lines; `go run ./tools/headers` adds them to a new
+file, and CI fails without them. Files that cannot carry a comment are covered by
+[`REUSE.toml`](REUSE.toml), and the licence texts are in [`LICENSES/`](LICENSES/).
+The name and the mark are not under the AGPL, see
+[`TRADEMARKS.md`](TRADEMARKS.md). Do not include code from elsewhere without
+saying where it comes from and under which licence.
 
 ## Map of the codebase
 
