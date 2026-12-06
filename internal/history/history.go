@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package history is the last twenty-four hours of what the gauges showed: a
 // node's CPU, memory, throughput, cores, temperatures and fans, and an app's CPU
 // and memory, kept so a chart can open on the past rather than start drawing at

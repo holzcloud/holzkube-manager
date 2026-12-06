@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package model
 
 // Machine labels and the selectors over them.

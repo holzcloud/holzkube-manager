@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package httpapi_test
 
 // A bad request body is a contracted response, not a place to paste Go's

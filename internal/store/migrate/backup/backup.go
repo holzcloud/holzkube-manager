@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package backup writes the pre-migration tarball.
 //
 // It is deliberately its own package rather than a file inside migrate: the

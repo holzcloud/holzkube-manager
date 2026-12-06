@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package scale answers one question about a cluster: what would changing its
 // size mean, and which of the changes on offer are refused.
 //

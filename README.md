@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 <p align="center">
   <img src="docs/brand/banner.png" alt="holzkube-manager — self-hosted management for Talos Linux and Kubernetes">
 </p>
@@ -115,7 +119,8 @@ build`), follow the [guide](docs/guide.md).
 
 Free software under the [GNU Affero General Public License v3](LICENSE) (AGPL-3.0).
 Running it on your own cluster obliges you to nothing; if you offer a modified
-version to other people over a network, they are entitled to your changes.
+version to other people over a network, they are entitled to your changes. The
+name and the mark are not under the AGPL, see [TRADEMARKS.md](TRADEMARKS.md).
 
 Everything it is built from is free software too. The notices of every
 third-party component the binaries contain travel with them: as

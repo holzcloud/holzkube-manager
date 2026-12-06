@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # CI runs the same gates that pass on a developer machine, in the same order
 # and with the same pinned tool versions. A check that only exists here is a
 # check nobody can reproduce or fix without pushing a commit, so there are none.
@@ -49,6 +51,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Developer Certificate of Origin, see CONTRIBUTING.md. Merge commits are
+  # exempt: they carry no change of their own. Dependabot is exempt too: it signs
+  # its commits off itself, and its rebases must not depend on that.
+  signoff:
+    name: Sign-off
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Every commit is signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            if ! git log -1 --format='%(trailers:key=Signed-off-by)' "$c" | grep -q .; then
+              echo "Not signed off: $(git log -1 --format='%h %s' "$c")"
+              missing=1
+            fi
+          done
+          exit $missing
+
   ci:
     name: Build, lint and test
     runs-on: ubuntu-latest
@@ -143,6 +172,11 @@ jobs:
       # macOS runner this workflow no longer has). The limit is for a hang.
       - name: Test Go
         run: go test ./... -count=1 -race -timeout 20m
+
+      # Every file says who holds it and under which licence (REUSE.toml for
+      # those that cannot say it themselves).
+      - name: Every file carries its copyright header
+        run: go run ./tools/headers -check
 
       # Reachable known vulnerabilities in the Go code and its modules. Pinned
       # like the linter; Taskfile.yml's GOVULNCHECK_VERSION is the other copy.

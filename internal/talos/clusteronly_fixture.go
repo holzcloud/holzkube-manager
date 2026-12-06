@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 //go:build talos_compile_fail
 
 // This file exists in order to fail to compile, and it is excluded from every

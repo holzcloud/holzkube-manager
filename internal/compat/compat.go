@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package compat holds the Talos-to-Kubernetes compatibility matrix.
 //
 // It is a curated table compiled into the binary, reviewable in git and

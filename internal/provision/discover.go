@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package provision turns a blank machine into a cluster node.
 //
 // It is the core value, and it is also the part of this product that can

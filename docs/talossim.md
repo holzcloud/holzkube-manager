@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # `talossim` — the in-process Talos node
 
 `internal/talossim` is not an interface stub. It is a real gRPC server serving

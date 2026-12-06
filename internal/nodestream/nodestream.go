@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package nodestream turns a node's log and dmesg output into hub topics.
 //
 // It owns the half of streaming that is about a Talos node rather than about a

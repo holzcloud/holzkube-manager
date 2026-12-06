@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: LicenseRef-holzcloud-Brand
+-->
 <!-- The app icon: the mark on its dark tile (#140806) - the tab icon and the
      mark inside the app. The home-screen PNGs are the bare mark on the same
      colour, rendered by web/scripts/readme-images.mjs. -->

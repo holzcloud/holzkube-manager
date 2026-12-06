@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command notices writes THIRD_PARTY_NOTICES.txt into the web bundle
 // directory, where go:embed takes it into holzkube-managerd (served at
 // /THIRD_PARTY_NOTICES.txt) and .goreleaser.yaml takes it into both release

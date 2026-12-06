@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # Has factory.talos.dev moved away from what this repository records?
 #
 # internal/imagefactory tests against recorded fixtures: a version list, an

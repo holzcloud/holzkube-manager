@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Contributor Covenant contributors (https://www.contributor-covenant.org)
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: CC-BY-4.0
+-->
 # Contributor Covenant Code of Conduct
 
 ## Our Pledge

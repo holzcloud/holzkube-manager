@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useQuery } from '@tanstack/react-query'
 import { api, type Capacity, type NodeCapacity } from '@/api'
 import { DataTable } from '@/components/DataTable'

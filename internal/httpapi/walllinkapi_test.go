@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package httpapi_test
 
 // What a wall link can reach, measured through the real chain (2026-09-20).

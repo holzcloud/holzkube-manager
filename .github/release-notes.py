@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 """Write a release's notes from its changelog entry.
 
 Every release carries its changelog on the release page (the operator's rule of

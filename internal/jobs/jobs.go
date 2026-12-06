@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package jobs runs long-running, dangerous operations as persisted records.
 //
 // The whole design follows from one sentence: **a kill -9 in the middle of a

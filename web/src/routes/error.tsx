@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { Link } from '@tanstack/react-router'
 import { ProblemError } from '@/api'
 import { Button } from '@/components/ui/button'
