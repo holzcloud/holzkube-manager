@@ -1,3 +1,7 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # holzkube-manager API contract
 
 **This document is binding.** Server, web client and holzkubectl are written

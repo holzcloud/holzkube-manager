@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package kubesim is an in-process Kubernetes API server, enough of one to
 // hold this product's use of it to account.
 //

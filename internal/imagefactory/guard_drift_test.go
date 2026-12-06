@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package imagefactory
 
 // This file is deliberately in package imagefactory and not imagefactory_test.

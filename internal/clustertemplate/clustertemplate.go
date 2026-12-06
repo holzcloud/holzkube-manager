@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package clustertemplate turns a written description of a cluster into a
 // statement about what it would mean for the fleet as it is now.
 //

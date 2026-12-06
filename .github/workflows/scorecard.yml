@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # OpenSSF Scorecard: an outside measure of how this repository is run -- pinned
 # actions, token permissions, branch protection, signed releases, a security
 # policy and the rest -- published to api.scorecard.dev, where the README badge

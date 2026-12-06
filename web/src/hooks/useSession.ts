@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Me, type SystemStatus } from '@/api'
 import { ProblemError } from '@/lib/problem'

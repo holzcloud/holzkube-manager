@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { createRoute, Outlet } from '@tanstack/react-router'
 import { validateKubernetesSearch } from '@/components/KubernetesSection'
 import { authenticatedRoute } from '@/routes/__root'

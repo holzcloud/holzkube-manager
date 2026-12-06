@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # goreleaser v2 configuration.
 #
 # The dependency tree stays pure Go: CGO_ENABLED=0 is what makes one `goreleaser
@@ -69,6 +71,9 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
+      - NOTICE
+      - TRADEMARKS.md
+      - LICENSES/LicenseRef-holzcloud-Brand.txt
       # MIT, BSD, ISC and Apache-2.0 ask that their notices travel with every
       # binary copy; before 2026-11-30 they did not (internal/thirdparty).
       - src: internal/httpapi/dist/THIRD_PARTY_NOTICES.txt
@@ -112,6 +117,9 @@ archives:
     name_template: "holzkubectl_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
+      - NOTICE
+      - TRADEMARKS.md
+      - LICENSES/LicenseRef-holzcloud-Brand.txt
       # One file for both binaries: it lists what either of them links.
       - src: internal/httpapi/dist/THIRD_PARTY_NOTICES.txt
         strip_parent: true

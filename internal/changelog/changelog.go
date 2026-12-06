@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package changelog is what the version number in the sidebar opens.
 //
 // It is a curated file and not a rendering of git history, and that is the

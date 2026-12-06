@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 /**
  * Small pure rules behind the What's New screen, kept out of the component so
  * they can be tested without rendering one.

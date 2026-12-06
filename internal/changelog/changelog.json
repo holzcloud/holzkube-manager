@@ -1,5 +1,23 @@
 [
   {
+    "version": "v0.11.6",
+    "date": "2026-12-05",
+    "changes": [
+      {
+        "icon": "📜",
+        "text": "Every file now says who holds it and under which licence. The program stays free software under the AGPL, version 3."
+      },
+      {
+        "icon": "🪵",
+        "text": "The name holzkube-manager and its logo are no longer part of that licence: unchanged copies may carry them, a changed version published by someone else needs its own. TRADEMARKS.md says what that means. Running it on your own cluster changes nothing."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. The product is alpha and breaking changes are possible in any release. The program itself works the same as v0.11.5."
+      }
+    ]
+  },
+  {
     "version": "v0.11.5",
     "date": "2026-12-04",
     "changes": [

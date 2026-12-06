@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # golangci-lint v2 configuration schema. A v1 file is not read by v2, so the
 # version line is load-bearing rather than decorative.
 version: "2"

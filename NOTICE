@@ -1,0 +1,85 @@
+holzkube-manager
+
+Copyright (C) 2026 holzcloud.ch
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License, version 3, as published by
+the Free Software Foundation.
+
+The program's identifier is `AGPL-3.0-only`. Every file names its copyright
+holder and its licence in its SPDX header or, where it cannot carry one, through
+REUSE.toml (https://reuse.software).
+
+The licence text is in LICENSE beside this file. LICENSE begins with the
+copyright line; the licence text below it is unchanged, the same as
+LICENSES/AGPL-3.0-only.txt. The program is licensed under version 3 of it only,
+with the additional terms below, and that licence does not cover the name and
+the mark.
+
+
+Additional terms under section 7 of the GNU AGPL
+------------------------------------------------
+
+holzcloud.ch adds these terms for the material it holds the rights to:
+
+(c) A modified version must not misrepresent its origin, and it must be marked
+    in reasonable ways as different from this version, in particular by another
+    name in the places where the program names itself.
+
+(d) The names holzcloud.ch and holzkube-manager and the names of the authors
+    must not be used to publicise a modified version without written permission.
+
+(e) No rights under trademark law are granted for the names holzcloud,
+    holzkube-manager and holzcloud.ch, or for the mark.
+
+
+Name and mark
+-------------
+
+The mark and the files that draw it are not under the AGPL. They are under
+LicenseRef-holzcloud-Brand (LICENSES/LicenseRef-holzcloud-Brand.txt).
+TRADEMARKS.md explains in plain words what that means for the name and the mark,
+and lists the files.
+
+
+What this program carries from others
+-------------------------------------
+
+The notices of every third-party component the binaries contain are generated at
+build time into THIRD_PARTY_NOTICES.txt: it is in each release archive and
+behind the "Licences" link in the interface. The interface components started as
+shadcn/ui output (MIT, web/src/components/ui/LICENSE.md). CODE_OF_CONDUCT.md is
+the Contributor Covenant (CC BY 4.0).
+
+
+Code taken from others
+----------------------
+
+internal/imagefactory/schematicid.go contains code transcribed from go-yaml
+(gopkg.in/yaml.v3), Copyright (c) 2011-2019 Canonical Ltd (Apache-2.0) and
+Copyright (c) 2006-2010 Kirill Simonov (MIT, from libyaml). go-yaml's NOTICE
+reads: Copyright 2011-2016 Canonical Ltd.
+
+
+Ideas from
+----------
+
+These projects were models for behaviour, formats or wording of features. They
+are named to give credit; their authors do not endorse this program.
+
+- Sidero Omni (Sidero Labs): the product this is an alternative to, including
+  cluster templates, machine labels and disk encryption.
+- Talos Linux and talosctl (Sidero Labs): the order of Kubernetes upgrade and
+  certificate authority rotation steps, retry and apply-mode behaviour, the
+  support matrix.
+- image-factory (Sidero Labs): the schematic format and installer image names.
+- kubectl (The Kubernetes Authors): drain, rollout status and top behaviour.
+
+
+Names of others
+---------------
+
+The names of other products and projects that appear here (Talos Linux,
+Kubernetes, Raspberry Pi, Omni and others) belong to their owners. This project
+is not connected with any of them. They are named because a description that
+left them out would not say what this program works with.

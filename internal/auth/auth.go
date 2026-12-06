@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package auth owns password verification, the session lifecycle, the sudo-mode
 // window and the login rate limit. It knows nothing about Talos and nothing
 // about HTTP.

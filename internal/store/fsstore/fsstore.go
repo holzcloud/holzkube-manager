@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package fsstore implements store.Store over 0600 files on disk.
 //
 // It is the only package in holzkube-manager permitted to know filesystem paths for

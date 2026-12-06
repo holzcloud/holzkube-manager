@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package support writes a support bundle: one archive with everything
 // somebody debugging this cluster would otherwise collect by hand.
 //

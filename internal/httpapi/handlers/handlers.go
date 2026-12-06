@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package handlers holds the HTTP handlers, one file per resource.
 //
 // Handlers are thin by rule: decode, call a service, encode. A loop or a

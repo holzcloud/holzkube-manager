@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package talossim is an in-process Talos node.
 //
 // It is not an interface stub. It is a real gRPC server serving the real

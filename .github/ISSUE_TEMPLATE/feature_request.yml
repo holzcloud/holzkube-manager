@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 name: Feature request
 description: Something holzkube-manager should do that it does not do.
 labels: ["enhancement"]

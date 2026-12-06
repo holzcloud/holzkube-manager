@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # What must not reach the build context.
 #
 # The first two entries are the ones that matter: a .git directory in a build

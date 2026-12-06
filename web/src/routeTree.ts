@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { authenticatedRoute, rootRoute } from '@/routes/__root'
 import { auditRoute } from '@/routes/audit'
 import { clustersRoute } from '@/routes/clusters'
