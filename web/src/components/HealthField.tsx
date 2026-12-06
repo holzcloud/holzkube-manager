@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { ReactNode } from 'react'
 import type { Field, Stage } from '@/api'
 import { Badge } from '@/components/ui/badge'

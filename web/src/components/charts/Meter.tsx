@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { AlertTriangle, Flame } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'

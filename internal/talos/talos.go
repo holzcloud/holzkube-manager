@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package talos defines holzkube-manager's transport seam to Talos machines.
 //
 // The interface is deliberately identity-shaped and never address-shaped:

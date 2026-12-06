@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package certwatch reads the certificates a cluster's control-plane nodes hold
 // and says how long they have left.
 //

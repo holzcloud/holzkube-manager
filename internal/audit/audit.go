@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package audit is holzkube-manager's append-only JSONL log with a hash chain.
 //
 // It is called by middleware; it never reads an HTTP request. The format is

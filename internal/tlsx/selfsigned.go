@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package tlsx supplies the server certificate.
 //
 // HTTPS is the default, not an option: a session cookie that grants access to
@@ -106,6 +109,10 @@ func Fingerprint(der []byte) string {
 	return b.String()
 }
 
+// generate follows the idiom of the Go standard library's crypto/tls
+// generate_cert.go (BSD-3-Clause, Copyright The Go Authors): a random 128-bit
+// serial, a self-signed leaf, PEM blocks of the usual types. The names,
+// the leaf-only choice and the rest are this project's own.
 func generate(hostname string, extra ...string) (certPEM, keyPEM, der []byte, err error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

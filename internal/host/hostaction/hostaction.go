@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package hostaction is the daemon's half of the host actions:
 // restart the host, shut it down, restart holzkube-manager, run the update the
 // hourly timer runs, and only look whether a newer release exists.

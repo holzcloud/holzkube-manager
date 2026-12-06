@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # holzkube-manager as a container.
 #
 # Two things about this image are load-bearing rather than conventional, and
@@ -119,6 +121,10 @@ FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # The certificate list is Mozilla's, under MPL-2.0; its notice travels with it.
 COPY --from=build /usr/share/doc/ca-certificates/NOTICE.txt /usr/share/doc/ca-certificates/NOTICE.txt
+
+# The licence, the additional terms and what they say about the name and mark.
+COPY LICENSE NOTICE TRADEMARKS.md /usr/share/doc/holzkube-manager/
+COPY LICENSES/LicenseRef-holzcloud-Brand.txt /usr/share/doc/holzkube-manager/
 
 COPY --from=build /etc/passwd /etc/passwd
 COPY --chown=65532:65532 --from=build /holzkube-managerd /holzkube-managerd

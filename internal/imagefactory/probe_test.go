@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // The tables in this file and their mirror in installer_test.go are one
 // assertion split across two call sites: for every status the live Factory has
 // been observed returning, ProbeBuildable and resolveInstallerRepo must reach

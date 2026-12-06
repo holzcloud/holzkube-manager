@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Command holzkube-managerd is the holzkube-manager server: one binary that serves the embedded
 // web UI over HTTPS and talks to Talos.
 package main

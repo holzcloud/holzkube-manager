@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package config resolves holzkube-manager's runtime configuration.
 //
 // There is deliberately no configuration file, no search path and no schema:

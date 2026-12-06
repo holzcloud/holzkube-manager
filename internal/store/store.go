@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package store defines holzkube-manager's persistence seam.
 //
 // The interface is deliberately entity-shaped and never path-shaped:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package health holds the read-model vocabulary the inventory answers in:
 // what a fact is worth, where it came from, and how old it is.
 //

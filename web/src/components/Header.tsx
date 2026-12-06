@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { useNavigate } from '@tanstack/react-router'
 import { LogOut, Menu } from 'lucide-react'
 import { ThemeToggle } from '@/components/ThemeToggle'

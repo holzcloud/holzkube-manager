@@ -1,0 +1,62 @@
+holzcloud Brand Licence
+Copyright (C) 2026 holzcloud.ch
+
+
+1. What this covers
+
+The "Brand Assets" are the drawings of the holzkube-manager mark (the node cube
+on the wooden plank) wherever it is drawn, and the files, or parts of files,
+that are marked LicenseRef-holzcloud-Brand in their header or in REUSE.toml.
+TRADEMARKS.md lists those files. Where a file is marked
+"AGPL-3.0-only AND LicenseRef-holzcloud-Brand", this licence covers the mark
+inside it, and the GNU Affero General Public License covers the rest of the
+file.
+
+The Brand Assets are not licensed under the GNU Affero General Public License.
+Everything else in holzkube-manager is licensed as its header or REUSE.toml says.
+
+
+2. What you may do without asking
+
+(a) Copy, show and pass on the Brand Assets unchanged as part of unchanged
+    copies of holzkube-manager as holzcloud.ch publishes it: the source code, a
+    clone or mirror of the repository, the program, the container image and the
+    release files. This includes a program built unchanged from the published
+    source and a distribution package, as long as no file of the program is
+    changed.
+
+(b) Run such a copy and show the Brand Assets while it runs, in its
+    interface. Settings you make in the program are
+    configuration, not a change.
+
+(c) Run your own installation, changed or not, for your own clusters and those
+    of the people you look after, without passing it on. Where the GNU Affero
+    General Public License obliges you to offer the users of that installation
+    its source code, the Brand Assets may stay in it, unchanged.
+
+(d) Write about holzkube-manager, show it and link to it, with the Brand Assets
+    unchanged and without suggesting that holzcloud.ch endorses you or what you
+    offer.
+
+(e) Keep a copy, also a public one on a code hosting service, to prepare changes
+    that you send back to holzcloud.ch, such as a fork used for pull requests.
+
+
+3. Changed versions
+
+Apart from what section 2 (c) and (e) allow: if you pass on a changed version of
+holzkube-manager, or offer one to others under your own name (a fork, also as a
+service), you must remove or replace the Brand Assets, and you must not call it
+holzkube-manager. You may say truthfully that it is "based on holzkube-manager".
+
+
+4. No altering
+
+Do not change the Brand Assets themselves in colour, shape or arrangement.
+Scaling them evenly is not a change.
+
+
+5. Nothing else
+
+No other rights are granted, and in particular none under trademark law. The
+Brand Assets are provided as they are, without any warranty.

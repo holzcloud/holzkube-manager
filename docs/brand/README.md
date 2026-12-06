@@ -1,4 +1,10 @@
+<!--
+SPDX-FileCopyrightText: 2026 holzcloud.ch
+SPDX-License-Identifier: AGPL-3.0-only
+-->
 # The mark
+
+The mark is not under the AGPL; see [TRADEMARKS.md](../../TRADEMARKS.md).
 
 **Wood plus element** — the Holzcloud family: a wooden plank carries each
 project's element. For holzkube-manager the element is the node, an isometric

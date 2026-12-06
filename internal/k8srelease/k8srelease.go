@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package k8srelease names the newest stable Kubernetes patch of a minor.
 //
 // The Kubernetes upgrade chain passes through every minor between the cluster

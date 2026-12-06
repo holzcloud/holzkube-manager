@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package configdrift reads the configuration of every node of every cluster,
 // remembers what it first saw as the baseline, and says when a node no longer
 // matches it.

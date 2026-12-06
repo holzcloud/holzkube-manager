@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package migrate advances a data directory's schema version.
 //
 // Migrations run in one direction only. There is no reverse path and none is

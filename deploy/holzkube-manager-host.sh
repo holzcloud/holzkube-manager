@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Fuehrt genau einen Host-Auftrag aus, den holzkube-managerd abgelegt hat.
 #

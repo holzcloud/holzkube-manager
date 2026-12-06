@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package thirdparty builds THIRD_PARTY_NOTICES.txt, the notices of every
 // third-party component the release binaries contain, and refuses to build it
 // when a component's licence is unknown or not one this project may ship.

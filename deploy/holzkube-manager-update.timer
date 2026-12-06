@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 # holzkube-manager-update.timer -- startet holzkube-manager-update.service,
 # das ganze Update, stuendlich.
 #

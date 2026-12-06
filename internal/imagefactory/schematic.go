@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package imagefactory
 
 // The schematic wire shapes, copied rather than imported.
 //
-// These mirror siderolabs/image-factory's pkg/schematic. The Factory rejects a
+// These mirror the type and field names of siderolabs/image-factory's
+// pkg/schematic (https://github.com/siderolabs/image-factory, MPL-2.0). The Factory rejects a
 // document carrying a field it does not know -- it answers 400 with
 // "field <name> not found in type schematic.Schematic" -- so this struct set is
 // the contract, not a convenience. A field added here that upstream does not

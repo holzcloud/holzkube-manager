@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 // Package middleware holds the HTTP middleware chain, one link per file.
 //
 // The split is not cosmetic. Each link grows on its own; keeping them in

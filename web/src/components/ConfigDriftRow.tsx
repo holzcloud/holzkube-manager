@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 holzcloud.ch
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { Cluster } from '@/api'
 import { STATE_LABEL } from '@/components/NodeConfigDrift'
 import { formatDateTime } from '@/lib/format'

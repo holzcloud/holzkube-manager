@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
 """Is there a newer stable Talos machinery than the one this repository pins?
 
 The operator updates Talos as soon as a release lands, so a pin that lags is not
