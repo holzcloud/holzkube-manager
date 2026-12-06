@@ -11,7 +11,7 @@
 // out loud on every screen that offers this.
 //
 // **Talos encrypts a system volume only when the volume is empty.** The
-// documented behaviour is "before mounting the partition, format and encrypt
+// Talos documentation (https://www.talos.dev/, disk encryption) says "before mounting the partition, format and encrypt
 // it -- this occurs only if the partition is empty and has no filesystem". So
 // handing this configuration to a node that is already installed does not
 // encrypt what is on it, does not fail, and does not warn: the node keeps

@@ -388,7 +388,8 @@ func New(creds Creds) (*Client, error) {
 		// this route accepts would have spent the route's whole budget waiting
 		// on a queue inside this process, then reported the CLUSTER as slow.
 		//
-		// The numbers are kubectl's own. The limit is not removed, because a
+		// 50 requests a second is the rate kubectl allows its discovery client; the
+		// burst is chosen here. The limit is not removed, because a
 		// bug in a loop here must not become a denial of service against
 		// somebody's API server.
 		QPS:   50,
