@@ -104,7 +104,7 @@ jobs:
           # Caches the module and build caches, keyed on go.sum.
           cache-dependency-path: go.sum
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -244,7 +244,7 @@ jobs:
       # .goreleaser.yaml runs `npm --prefix web ci` and `npm --prefix web run
       # build` in its before hooks, for the same go:embed reason as the Taskfile.
       # The release job therefore needs Node exactly as much as the build does.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
