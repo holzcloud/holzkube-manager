@@ -27,8 +27,8 @@ These are the versions the project is developed and tested against, on
 the Raspberry Pi 5 (linux/arm64) it is released for. Others may work; these
 are the ones known to.
 
-- **Go 1.26.11.** `go.mod` declares `go 1.26.6` with `toolchain go1.26.11`, so a machine
-  whose Go predates 1.26.11 fetches the pinned toolchain by itself.
+- **Go 1.27.4.** `go.mod` declares `go 1.27.0` with `toolchain go1.27.4`, so a machine
+  whose Go predates 1.27.4 fetches the pinned toolchain by itself.
 - **Node 22** with **npm 10**.
 - **go-task 3.54.0**, **golangci-lint 2.15.0**, **goreleaser 2.20.3**.
 

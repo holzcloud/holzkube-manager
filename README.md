@@ -105,7 +105,7 @@ tar xzf holzkube-manager_*_linux_arm64.tar.gz
 Open `https://<host>:8443` and create the first account in the browser. The
 certificate is self-signed; compare the fingerprint in your browser with the
 `sha256_fingerprint` line in the log before accepting it. To run it as a service
-with hourly updates, a container, or from source (Go 1.26 and Node, `task
+with hourly updates, a container, or from source (Go 1.27 and Node, `task
 build`), follow the [guide](docs/guide.md).
 
 ## Documentation
