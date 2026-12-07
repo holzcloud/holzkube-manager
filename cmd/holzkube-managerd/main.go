@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/alerting"
 	"github.com/holzcloud/holzkube-manager/internal/audit"
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 	"github.com/holzcloud/holzkube-manager/internal/auth/oidc"
@@ -726,6 +727,36 @@ func run(args []string) error {
 		Actions:          hostActions,
 	})
 
+	// Alerting: one webhook, told when something starts or stops needing
+	// attention. It reads what the screens and the exporter read, and asks no
+	// node itself. The setting lives on the settings record, what was told in
+	// a file of its own in the data directory, both written through the store.
+	// In --dry-run it is built and run like always and sends nothing.
+	alerts := alerting.New(alerting.Deps{
+		Machines: inv.Machines,
+		Clusters: inv.Clusters,
+		Records: func(ctx context.Context) (alerting.Records, error) {
+			machines, err := st.Machines().List(ctx)
+			if err != nil {
+				return alerting.Records{}, err
+			}
+			clusters, err := st.Clusters().List(ctx)
+			if err != nil {
+				return alerting.Records{}, err
+			}
+			return alerting.Records{Machines: machines, Clusters: clusters}, nil
+		},
+		Jobs:      engine.List,
+		Host:      hostCollector.Latest,
+		Config:    alerting.NewSettingsConfig(st.Settings(), time.Now),
+		StatePath: alerting.StatePath(cfg.DataDir),
+		Read:      fsstore.ReadFile,
+		Write:     fsstore.WriteFileAtomic,
+		Sender:    alerting.NewSender(),
+		DryRun:    cfg.DryRun,
+		Log:       logger,
+	})
+
 	deps := httpapi.Deps{
 		Store:      st,
 		Audit:      auditLog,
@@ -751,6 +782,8 @@ func run(args []string) error {
 		Confirmer:   confirmer,
 		Config:      configSvc,
 		Drift:       drift,
+		// Inside the literal like the rest: see above.
+		Alerting:    alerts,
 		Provision:   provisionSvc,
 		Upgrade:     upgradeSvc,
 		Power:       powerSvc,
@@ -818,8 +851,15 @@ func run(args []string) error {
 			}
 			return machines, clusters, nil
 		},
-		Hardware: inv.Hardware,
-		Host:     hostCollector.Sample,
+		// The one reader of a node's temperatures and disks. Alerting only
+		// listens to what was read for the charts; a second reader would ask
+		// every node twice for the same figures.
+		Hardware: func(ctx context.Context, id model.MachineID) (inventory.HardwareView, error) {
+			view, err := inv.Hardware(ctx, id)
+			alerts.ObserveHardware(id, view, err)
+			return view, err
+		},
+		Host: hostCollector.Sample,
 		Apps: history.KubeApps(func(ctx context.Context, cluster model.ClusterID) (*kube.Client, error) {
 			return inv.KubeClient(ctx, cluster)
 		}, time.Now),
@@ -849,6 +889,14 @@ func run(args []string) error {
 	driftCtx, stopDrift := context.WithCancel(context.Background())
 	defer stopDrift()
 	go drift.Run(driftCtx, time.Minute)
+
+	// The alerts, a first pass a minute after start so that the supervisors
+	// have looked once. Same rule for the context as above: no deadline and no
+	// request behind it. Every delivery attempt gets its own deadline in the
+	// sender. TestTheDaemonWiresAlerting holds this.
+	alertCtx, stopAlerts := context.WithCancel(context.Background())
+	defer stopAlerts()
+	go alerts.Run(alertCtx, time.Minute)
 
 	// The keeper of disabled nodes: one that comes up anyway is cordoned and
 	// said so in the log. Not in --dry-run, which promises to change nothing
