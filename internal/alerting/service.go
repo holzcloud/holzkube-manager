@@ -231,7 +231,7 @@ func (s *Service) persist() {
 		s.log.Warn("alerting: the state could not be encoded")
 		return
 	}
-	if bytes.Equal(data, s.written) {
+	if s.deps.DryRun || bytes.Equal(data, s.written) {
 		return
 	}
 	if err := s.deps.Write(s.deps.StatePath, data); err != nil {
