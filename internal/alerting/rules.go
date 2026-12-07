@@ -3,7 +3,11 @@
 
 package alerting
 
-import "time"
+import (
+	"time"
+
+	"github.com/holzcloud/holzkube-manager/internal/history"
+)
 
 // Every threshold, hold and hysteresis is in this file. Each one says where it
 // comes from: "chosen by the operator", or "our own judgement" for a number
@@ -23,6 +27,57 @@ const (
 func nodeUnreachableHold() Hold {
 	return Hold{ForWarning: NodeDownFor, ForCritical: NodeDownFor, Clear: NodeDownClear}
 }
+
+const (
+	// TemperatureCriticalFor is how long a sensor has to be past its red line.
+	// Chosen by the operator. The lines themselves are the sensor's own, the
+	// ones the screens use.
+	TemperatureCriticalFor = 5 * time.Minute
+
+	// TemperatureWarningFor is how long it has to be past its amber line.
+	// Chosen by the operator.
+	TemperatureWarningFor = 30 * time.Minute
+
+	// TemperatureClear is how long it has to stay below before the recovery.
+	// Our own judgement.
+	TemperatureClear = 5 * time.Minute
+
+	// TemperatureHysteresisC is how far below its warning line a firing sensor
+	// has to fall to be fine again. Chosen by the operator.
+	TemperatureHysteresisC = 3
+)
+
+func temperatureHold() Hold {
+	return Hold{ForWarning: TemperatureWarningFor, ForCritical: TemperatureCriticalFor, Clear: TemperatureClear}
+}
+
+const (
+	// DiskWarnPercent is where a filesystem is a warning: where the screens
+	// turn amber. Chosen by the operator.
+	DiskWarnPercent = 80
+
+	// DiskDangerPercent is where it is critical: where the screens turn red.
+	// Chosen by the operator.
+	DiskDangerPercent = 90
+
+	// DiskClearPercent is below what a firing filesystem has to fall to be
+	// fine again. Chosen by the operator.
+	DiskClearPercent = 75
+
+	// DiskFor is how long a filesystem has to be past its line. Chosen by the
+	// operator.
+	DiskFor = 15 * time.Minute
+
+	// DiskClear is how long it has to stay below before the recovery. Our own
+	// judgement.
+	DiskClear = 5 * time.Minute
+)
+
+func diskHold() Hold { return Hold{ForWarning: DiskFor, ForCritical: DiskFor, Clear: DiskClear} }
+
+// HardwareFreshFor is how old a hardware or host reading may be: three missed
+// passes of the sampler, after which the wall turns grey too.
+const HardwareFreshFor = 3 * history.FineStep
 
 // noHold is for sources that are discrete already, or have a rule of their own:
 // a certificate stands on a rung, a snapshot is overdue after twice its

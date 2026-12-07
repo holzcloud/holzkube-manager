@@ -109,6 +109,7 @@ func Assess(in Input) Assessment {
 			p.machine(v, rec)
 		}
 	}
+	p.host()
 
 	slices.SortFunc(p.out.Conditions, func(a, b Condition) int { return strings.Compare(a.Key, b.Key) })
 	return p.out
@@ -126,20 +127,29 @@ func (p *pass) cluster(v inventory.ClusterView, rec model.Cluster) {
 // machine adds the conditions of one node.
 func (p *pass) machine(v inventory.MachineView, rec model.Machine) {
 	unreachable := Scope{Kind: KindNodeUnreachable, Subject: string(v.ID)}
+	// lookedAll is for a node that is not watched: whatever was remembered
+	// about it goes quietly.
+	lookedAll := func() {
+		p.out.Looked[unreachable] = true
+		p.out.Looked[Scope{Kind: KindNodeTemperature, Subject: string(v.ID)}] = true
+		p.out.Looked[Scope{Kind: KindNodeDisk, Subject: string(v.ID)}] = true
+	}
 
 	// Only the nodes of a cluster are watched.
 	if v.Cluster == "" {
-		p.out.Looked[unreachable] = true
+		lookedAll()
 		return
 	}
 	cluster, known := p.clusters[v.Cluster]
 	if !known {
 		return
 	}
-	p.out.Looked[unreachable] = true
 	if rec.Disabled || cluster.Disabled {
+		lookedAll()
 		return
 	}
+	p.nodeHardware(rec, cluster)
+	p.out.Looked[unreachable] = true
 
 	c := Condition{
 		Key:     string(KindNodeUnreachable) + "/" + string(v.ID),
