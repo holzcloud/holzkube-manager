@@ -73,6 +73,21 @@ type Talosconfig struct {
 	key []byte
 }
 
+// readTalosconfig is clientconfig.FromBytes with its panic turned into an error.
+//
+// The library dereferences every entry under `contexts:` while it upgrades an
+// old file, so a context that is present but empty (`contexts:\n 0:`) takes the
+// goroutine down with a nil pointer. The bytes come from an upload, which makes
+// that a request anybody who can reach the page can send; found by fuzzing.
+func readTalosconfig(raw []byte) (cfg *clientconfig.Config, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			cfg, err = nil, fmt.Errorf("the file could not be read as a talosconfig (%v)", r)
+		}
+	}()
+	return clientconfig.FromBytes(raw)
+}
+
 // ParseTalosconfig reads a talosconfig's current context.
 //
 // The bytes arrive from an upload or a paste and never from a path on the
@@ -84,7 +99,7 @@ func ParseTalosconfig(raw []byte) (*Talosconfig, error) {
 		return nil, fmt.Errorf("%w: %s", ErrTalosconfigInvalid, machineConfigInsteadOfTalosconfig)
 	}
 
-	cfg, err := clientconfig.FromBytes(raw)
+	cfg, err := readTalosconfig(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrTalosconfigInvalid, err)
 	}
