@@ -18,14 +18,15 @@ import (
 // revealers names every source file that may take a secret out of its type,
 // with the reason it has to. Paths are relative to the module root and use "/".
 //
-// It is empty while nothing calls Reveal. The files that will have to enter
-// themselves are known: the alert sender, where the webhook address goes onto
-// the wire; the check of that address's shape; and the place the alerting
-// setting is written into its record and read back from it.
+// The file that will still have to enter itself is known: the place the
+// alerting setting is written into its record and read back from it.
 //
 // Adding a line is meant to be an argument: every file here holds a plain
 // string that a log call or an error text could pick up.
-var revealers = map[string]string{}
+var revealers = map[string]string{
+	"internal/alerting/sender.go": "the address goes on the wire here",
+	"internal/alerting/target.go": "the address is checked for its shape here",
+}
 
 // revealUses returns the lines on which file gets hold of a method named
 // Reveal: a call without arguments, the method taken as a value, or the method
@@ -146,8 +147,8 @@ func TestRevealIsCalledOnlyWhereItIsMeant(t *testing.T) {
 	}
 }
 
-// With an empty list, a search that finds nothing would pass the guard above for
-// ever. This shows that it does find what it is for.
+// A search that finds nothing would show up above only as stale entries, and
+// with an empty list not at all. This shows that it does find what it is for.
 func TestTheGuardSeesACall(t *testing.T) {
 	for name, c := range map[string]struct {
 		body string
