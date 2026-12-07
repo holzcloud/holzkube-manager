@@ -247,6 +247,42 @@ problem the change solves, and confirm that no credential,
 kubeconfig, talosconfig or private key is in the diff — including in test
 fixtures.
 
+## Where the code comes from
+
+**Write it here.** Build from what a program does -- its documentation, a
+specification, the behaviour you observe -- and not from its source. This is the
+default for everything, and without exception for source whose licence does not
+allow it here (Business Source License, SSPL, non-commercial terms, no licence
+at all).
+
+**Taking code is the exception**, and needs all of these before the commit:
+
+- the licence read in its real text, not in package metadata, and compatible
+  with AGPL-3.0-only. If that is not certain, it stays out;
+- the original copyright and licence kept in the file, and an entry under "Code
+  taken from others" in [`NOTICE`](NOTICE).
+
+**Credit ideas.** A feature, format, order of steps or wording modelled on
+another project is named under "Ideas from" in [`NOTICE`](NOTICE), in the same
+pull request.
+
+**Prefer own code over a new dependency.** A new library needs a reason, and its
+licence checked as above; `internal/thirdparty` refuses to build the notices for
+one it does not recognise.
+
+Machine-written code is held to the same rules, and the person who signs off
+answers for it.
+
+## Before the first push
+
+```sh
+git config core.hooksPath tools/hooks
+```
+
+Once per checkout. It runs `internal/publicrepo` before every push: no private
+file, no older history and no identifier of a real installation leaves the
+machine unnoticed.
+
 ## Commit messages
 
 The convention is conventional-commit style:
