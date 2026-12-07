@@ -29,7 +29,7 @@
 #
 # Built first and separately, because it changes for different reasons than the
 # Go code and because `go build` needs its output embedded before it runs.
-FROM node:22-alpine AS web
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
 
 # /src/web, not /src, because vite.config.ts writes its bundle to
 # `../internal/httpapi/dist` -- the path go:embed reads. The web stage therefore
@@ -51,7 +51,7 @@ RUN npm run build
 
 
 # --- the binary -----------------------------------------------------------
-FROM golang:1.27-alpine AS build
+FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 
 WORKDIR /src
 

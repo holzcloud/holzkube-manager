@@ -44,6 +44,12 @@ on:
         required: false
         type: string
 
+# Read-only unless a job says otherwise: every job below names the permissions
+# it needs, so a job added later starts with no write access rather than the
+# repository default.
+permissions:
+  contents: read
+
 # A superseded pull request run is cancelled; a run on main or on a tag is not.
 # Cancelling a release halfway through leaves a partly uploaded draft.
 concurrency:
