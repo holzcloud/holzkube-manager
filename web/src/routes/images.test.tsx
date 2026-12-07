@@ -485,7 +485,7 @@ describe('ImagesView — the authoring half', () => {
 
     const warning = await screen.findByRole('alert', { name: 'Schematic warnings' })
     expect(warning).toHaveTextContent('schematic.installer-ignores-kernel-args')
-    expect(warning).toHaveTextContent(/installer and initramfs images honour system extensions/)
+    expect(warning).toMatchTextContent(/installer and initramfs images honour system extensions/)
 
     // The warning fires while authoring: it is on screen and nothing has been
     // created. A warning that only arrives with the 201 arrives too late.
@@ -550,7 +550,7 @@ describe('ImagesView — the authoring half', () => {
     })
 
     const alert = await screen.findByRole('alert', { name: 'Kernel argument 1 is not usable' })
-    expect(alert).toHaveTextContent(/control character/i)
+    expect(alert).toMatchTextContent(/control character/i)
     expect(screen.getByRole('button', { name: 'Create schematic' })).toBeDisabled()
 
     // The button being disabled is not the claim; the claim is that nothing was
@@ -600,7 +600,7 @@ describe('ImagesView — the authoring half', () => {
     })
 
     const alert = await screen.findByRole('alert', { name: 'META value 1 is not usable' })
-    expect(alert).toHaveTextContent(/control character/i)
+    expect(alert).toMatchTextContent(/control character/i)
     expect(screen.getByRole('button', { name: 'Create schematic' })).toBeDisabled()
     expect(bodiesPostedTo(fetchMock, '/api/v1/schematics')).toHaveLength(0)
   })
@@ -625,7 +625,7 @@ describe('ImagesView — the authoring half', () => {
     fireEvent.change(screen.getByLabelText('META key 1'), { target: { value: '' } })
 
     const alert = await screen.findByRole('alert', { name: 'META key 1 is not usable' })
-    expect(alert).toHaveTextContent(/0 to 255/)
+    expect(alert).toMatchTextContent(/0 to 255/)
     expect(screen.getByRole('button', { name: 'Create schematic' })).toBeDisabled()
     expect(bodiesPostedTo(fetchMock, '/api/v1/schematics')).toHaveLength(0)
   })
@@ -776,7 +776,7 @@ describe('ImagesView — the authoring half', () => {
     })
 
     const alert = await screen.findByRole('alert', { name: 'Name is not usable' })
-    expect(alert).toHaveTextContent(/control character/i)
+    expect(alert).toMatchTextContent(/control character/i)
     expect(screen.getByRole('button', { name: 'Create schematic' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Create schematic' }))
@@ -1331,8 +1331,8 @@ describe('ImagesView — the saved schematics', () => {
     // The sentence is the server's, not a third one written here.
     expect(reason).toHaveTextContent(UNAVAILABLE_DETAIL)
     // ... and the remedy is the retryable one.
-    expect(reason).toHaveTextContent(/again/i)
-    expect(reason).not.toHaveTextContent(/no installer/i)
+    expect(reason).toMatchTextContent(/again/i)
+    expect(reason).not.toMatchTextContent(/no installer/i)
   })
 
   it('separates a refused installer from a registry that did not answer', async () => {
@@ -1351,8 +1351,8 @@ describe('ImagesView — the saved schematics', () => {
     expect(reason).toHaveTextContent(REJECTED_DETAIL)
     // The two remedies are opposite, so the two sentences must be too. A refusal
     // is a verdict about this version: asking again reproduces it exactly.
-    expect(reason).toHaveTextContent(/no installer/i)
-    expect(reason).not.toHaveTextContent(/asking again may/i)
+    expect(reason).toMatchTextContent(/no installer/i)
+    expect(reason).not.toMatchTextContent(/asking again may/i)
   })
 
   it('names SecureBoot, and what unticking it would ask instead, only when it was ticked', async () => {
@@ -1823,7 +1823,7 @@ describe('ImagesView — the saved schematics', () => {
 
     const detail = await openDetail(user, USABLE)
 
-    expect(await detail.findByRole('alert')).toHaveTextContent(/no longer stored/i)
+    expect(await detail.findByRole('alert')).toMatchTextContent(/no longer stored/i)
     // The id is only recoverable from a stored record; the Factory will not
     // enumerate schematics. The dialog has to say so.
     expect(detail.getByText(/will not list schematics back/i)).toBeInTheDocument()
@@ -1851,7 +1851,7 @@ describe('ImagesView — the saved schematics', () => {
 
     const detail = await openDetail(user, USABLE)
 
-    expect(await detail.findByRole('alert')).toHaveTextContent(/could not be loaded/i)
+    expect(await detail.findByRole('alert')).toMatchTextContent(/could not be loaded/i)
     // Explicitly not the deletion sentence: a transport or store failure says
     // nothing about whether the record still exists.
     expect(detail.queryByText(/no longer stored/i)).not.toBeInTheDocument()

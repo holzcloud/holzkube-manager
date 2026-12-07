@@ -116,6 +116,6 @@ describe('a node’s scheduling actions', () => {
     await userEvent.click(screen.getByRole('button', { name: /drain this node/i }))
 
     await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument())
-    expect(screen.getByRole('status')).toHaveTextContent(/runs as a job/i)
+    expect(screen.getByRole('status')).toMatchTextContent(/runs as a job/i)
   })
 })

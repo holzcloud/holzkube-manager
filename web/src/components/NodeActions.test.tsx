@@ -329,7 +329,7 @@ describe('following the removal job', () => {
     vi.spyOn(api.jobs, 'get').mockResolvedValue(failed)
     const { onRemoved } = await submitRemoval(failed)
 
-    expect(await screen.findByText(/stopped at/i)).toHaveTextContent(/nothing was wiped/i)
+    expect(await screen.findByText(/stopped at/i)).toMatchTextContent(/nothing was wiped/i)
     expect(screen.getByText('only 1 of 3 voting members answer')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     // The record is still there: leaving the node's page would be wrong.
@@ -353,9 +353,9 @@ describe('following the removal job', () => {
     const { onRemoved } = await submitRemoval(failed)
 
     const stopped = await screen.findByText(/stopped at/i)
-    expect(stopped).toHaveTextContent(/delete the Kubernetes node object/i)
-    expect(stopped).toHaveTextContent(/wiped/i)
-    expect(stopped).not.toHaveTextContent(/nothing was wiped/i)
+    expect(stopped).toMatchTextContent(/delete the Kubernetes node object/i)
+    expect(stopped).toMatchTextContent(/wiped/i)
+    expect(stopped).not.toMatchTextContent(/nothing was wiped/i)
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(onRemoved).not.toHaveBeenCalled()
   })
