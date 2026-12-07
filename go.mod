@@ -12,7 +12,7 @@ require (
 	github.com/alexedwards/scs/v2 v2.9.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/cosi-project/runtime v1.16.3
-	github.com/siderolabs/crypto v0.7.0
+	github.com/siderolabs/crypto v0.7.1
 	github.com/siderolabs/talos/pkg/machinery v1.14.7
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0

@@ -169,8 +169,8 @@ github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57Hu
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/sasha-s/go-deadlock v0.3.9 h1:fiaT9rB7g5sr5ddNZvlwheclN9IP86eFW9WgqlEQV+w=
 github.com/sasha-s/go-deadlock v0.3.9/go.mod h1:KuZj51ZFmx42q/mPaYbRk0P1xcwe697zsJKE03vD4/Y=
-github.com/siderolabs/crypto v0.7.0 h1:Z8nPWYraNCOzLidnab0cRjysLG5pklIKj9RYIHK5VM8=
-github.com/siderolabs/crypto v0.7.0/go.mod h1:p7HL2hZ+5yv2dcc/mA+mAbG7tq2pQLWmQ7dBAHiopEg=
+github.com/siderolabs/crypto v0.7.1 h1:ljvJasIc3WRS3Qbgjkzp0X7mdQpyqfQ+6M8hkHnDYlY=
+github.com/siderolabs/crypto v0.7.1/go.mod h1:p7HL2hZ+5yv2dcc/mA+mAbG7tq2pQLWmQ7dBAHiopEg=
 github.com/siderolabs/gen v0.8.8 h1:wDDlHAT7q4JYr1nD6I8iJml2jUgMKKuCpd05W5UoM+A=
 github.com/siderolabs/gen v0.8.8/go.mod h1:iOCzLzCgiHas+4KIJ0KaLJUjIXL/SVH1ZXZUXBt04tc=
 github.com/siderolabs/go-api-signature v0.3.13 h1:1u3vOWpn4PJJcQZCQXXXxeZk+HcoRdXCpvojE3q5Q9k=
