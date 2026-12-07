@@ -264,6 +264,8 @@ func (s *Service) prepareTest(ctx context.Context) (Delivery, outgoing, error) {
 
 // ChannelStat is the standing of the channel, for the metrics.
 type ChannelStat struct {
+	// Active says documents go out: there is an address, the channel is on and
+	// this is not a dry run.
 	Active bool
 
 	// Open is the number of open conditions of every kind, zeros included.
@@ -289,7 +291,7 @@ func (s *Service) ChannelStat(now time.Time) ChannelStat {
 	// A setting that cannot be read is not a channel that is on. The read is of
 	// a local file and has nobody to wait for.
 	if cfg, err := s.deps.Config.Load(context.Background()); err == nil {
-		stat.Active = cfg.Active()
+		stat.Active = cfg.Active() && !s.deps.DryRun
 	}
 	if !s.st.LastDeliveredAt.IsZero() {
 		stat.LastDeliveryAge = max(0, now.Sub(s.st.LastDeliveredAt))

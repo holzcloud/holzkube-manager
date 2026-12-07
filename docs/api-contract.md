@@ -1205,6 +1205,10 @@ The four configuration drift series are the one exception, and it is stated:
 host name as `node`, as `holzkube_node_certificate_seconds` does, and so grow with
 the fleet. See "Configuration drift".
 
+The four `holzkube_alerting_*` series carry one label at most, `kind`, from a
+fixed list: no node, no cluster and nothing about where alerts go. See
+"Alerting".
+
 `holzkube_cluster_client_certificate_seconds` may be **negative**. An expired
 certificate is a named state, not a missing metric: the failure it describes
 takes every node in the cluster down in the same second, so a series that
@@ -4555,6 +4559,238 @@ scrape time, so a value is up to one pass (three hours) old:
 `holzkube_node_certificate_seconds` makes. What the daemon does not see (a field
 that `Redact` does not cover, a rotated secret value) and what a read-only
 reading costs a node are in `docs/guide.md`.
+
+## Alerting
+
+holzkube-manager looks at what it already knows every 30 seconds and tells one
+webhook when something **starts** needing attention, becomes worse, or is fine
+again. It reports transitions, not states: a condition that stays is not sent
+again. There is no heartbeat, so silence from the channel does not say that all
+is well; if the machine holzkube-manager runs on is down, nothing is sent.
+
+Asking a node is not part of it. It reads what the screens and `/metrics` read,
+and the temperatures and disks the history sampler reads for the charts.
+
+### Routes
+
+All three are an administrator's, the read too.
+
+| Method | Path | Role | Destructive | Action | Notes |
+|---|---|---|---|---|---|
+| `GET` | `/api/v1/alerting` | **admin** | no | — | the setting and what became of it; never the address |
+| `PUT` | `/api/v1/alerting` | **admin** | **yes** | `alerting.configure` | `{ "url"?, "enabled"?, "disabled_kinds"? }`; `200` with the same view as the `GET` |
+| `POST` | `/api/v1/alerting/test` | **admin** | no | `alerting.test` | one test message to the stored address; the body is not read |
+
+**The webhook address goes in and never comes out.** It may carry a token. No
+answer of these routes holds it, the one to the `PUT` included, and no error
+repeats what was sent. What is shown of it is the scheme, the host and the port.
+
+In the `PUT`, a field left out or `null` stays as it is. An empty `url` removes
+the address. A first address with `enabled` left out switches the channel on.
+`disabled_kinds` replaces the list of switched-off kinds. `<redacted>` as `url`
+is refused, so that an answer or a record sent back does not replace the stored
+address with the placeholder.
+
+A new address, or switching the channel on, is confirmed by one message of kind
+`test`. Switching it on records what is open at that moment and names it there,
+instead of reporting each as new.
+
+### The view
+
+```json
+{
+  "state": "on",
+  "configured": true, "enabled": true, "dry_run": false,
+  "target": { "display": "https://ntfy.example.com", "scheme": "https",
+              "host": "ntfy.example.com", "port": "", "plain": false, "loopback": false },
+  "kinds": [{ "kind": "node-unreachable", "label": "Node not reachable", "enabled": true }],
+  "changed_at": "…",
+  "delivering": { "at": "…", "attempts": 1, "next_attempt_at": "…", "class": "timeout" },
+  "last_delivery": { "at": "…", "ok": true, "class": "ok", "status": 204, "attempts": 1 },
+  "last_test": null,
+  "open": [{ "kind": "node-unreachable", "severity": "critical",
+             "sentence": "cp-1 (homelab) is not reachable.", "since": "…", "announced": true }],
+  "events": [{ "id": "e_…", "at": "…", "kind": "node-unreachable", "transition": "attention",
+               "severity": "critical", "sentence": "…", "delivery": "delivered" }]
+}
+```
+
+Lists are never `null`. `target`, `delivering`, `last_delivery` and `last_test`
+are `null` when there is nothing to say. `kinds` holds all eight. `events` is the
+newest first, at most 50; `delivery` is `pending`, `delivered`, `failed` or
+`not-sent`, and one entry with the transition `baseline` stands for what was
+open when watching began. `plain` marks `http://`, where the token travels
+unencrypted; `loopback` marks an address that does not leave the machine.
+
+| `state` | what it says |
+|---|---|
+| `not-set-up` | no address is stored |
+| `paused` | there is an address and the channel is off |
+| `dry-run` | the channel is on and the process runs with `--dry-run`: nothing is sent |
+| `on` | changes are sent |
+
+The test message answers `200` also when the receiver did not take it, because
+the route made its attempt:
+
+```json
+{ "at": "…", "ok": false, "class": "refused-by-endpoint", "status": 401 }
+```
+
+### The document
+
+The body of the `POST` to the webhook, `Content-Type: application/json`. It is a
+published interface, version 1: keys may be added and the version stays;
+renaming or removing one, or changing what one means, needs a new version.
+
+```json
+{
+  "version": 1,
+  "kind": "attention",
+  "delivery_id": "d_3f9c0a6e51b24f08",
+  "created_at": "2026-10-16T08:05:00Z",
+  "source": "holzkube-manager",
+  "title": "1 thing needs attention, 1 recovered",
+  "message": "cp-1 (R&D) is not reachable.\nThe etcd snapshots of R&D are on schedule again.\n…and 3 more",
+  "text": "1 thing needs attention, 1 recovered\ncp-1 (R&D) is not reachable.\nThe etcd snapshots of R&D are on schedule again.\n…and 3 more",
+  "open": 2,
+  "events": [
+    { "id": "e_91b2c4d0a7e35f61", "condition": "node-unreachable", "key": "node-unreachable/m1",
+      "transition": "attention", "severity": "critical",
+      "cluster": { "id": "c1", "name": "R&D" }, "node": { "id": "m1", "name": "cp-1" },
+      "since": "2026-10-16T08:00:00Z", "sentence": "cp-1 (R&D) is not reachable." }
+  ],
+  "more": 3
+}
+```
+
+| key | what it holds |
+|---|---|
+| `version` | `1`; read it first |
+| `kind` | `attention`, or `test` for the test message and the confirmation of a new address |
+| `delivery_id` | the same for every retry of one document |
+| `created_at` | when the document was put together, UTC in whole seconds |
+| `source` | `holzkube-manager` |
+| `title`, `message`, `text` | the same news as prose, for receivers that know nothing of this document and look for one of these keys; `text` is the title and the message |
+| `open` | how many conditions are open, whether this document names them or not |
+| `events` | what happened, at most 20; empty, never `null`, in a `test` document |
+| `more` | how many events did not fit; they follow in the next document |
+
+| key of an event | what it holds |
+|---|---|
+| `id` | of this event |
+| `condition` | the kind of condition, below |
+| `key` | stable for one thing from document to document; treat it as opaque |
+| `transition` | what happened, below |
+| `severity` | `warning` or `critical`; on a recovery, what had been reported |
+| `cluster`, `node` | `{ "id", "name" }` of the stored record; left out where it does not apply |
+| `since` | when it started; left out when not known |
+| `sentence` | one line saying it, at most 300 characters |
+
+`message` and `text` are at most 3500 characters.
+
+| `condition` | what it is about |
+|---|---|
+| `node-unreachable` | a node of a cluster stopped answering |
+| `node-temperature` | a sensor of a node is past its line |
+| `node-disk` | a filesystem of a node is filling up |
+| `host` | temperature or disk of the machine holzkube-manager runs on |
+| `backup-overdue` | scheduled etcd snapshots of a cluster stopped |
+| `client-certificate` | the certificate this installation talks to a cluster with is running out |
+| `cluster-certificate` | a certificate on the control-plane nodes is running out |
+| `config-drift` | a node has differed from its baseline for more than a day |
+
+| `transition` | what it says |
+|---|---|
+| `attention` | it started to need attention |
+| `worsened` | it was reported as `warning` and is `critical` now |
+| `recovered` | it is fine again; only for something that was reported |
+
+| `severity` | what it says |
+|---|---|
+| `warning` | needs looking at |
+| `critical` | needs looking at now |
+
+**Delivery is at least once.** A retry has the same `delivery_id` and the same
+bytes; a receiver drops repetitions by it.
+
+**What is in it:** the names the operator gave to clusters and nodes, sensor
+names, and for `node-disk` the mountpoint of the node's filesystem, a volume
+somebody named themselves included (`/var/mnt/<name>`). A filesystem of the
+`host` is named by its role, not by its path. **What is never in it:** the
+webhook address, an error text of a node, a network address of a node or of a
+cluster endpoint, the subject of a certificate, a digest, a path of the
+holzkube-manager installation.
+
+### Delivery
+
+One attempt has 10 seconds. A redirect is not followed. The TLS certificate is
+always verified and that cannot be switched off; `http://` is allowed. The proxy
+variables of the environment apply. At most 4 KiB of the answer are read and
+thrown away. There are at least 30 seconds between two documents.
+
+| `class` | when | retried |
+|---|---|---|
+| `ok` | a 2xx answer | — |
+| `timeout` | no answer within the attempt's time | yes |
+| `unreachable` | no connection, or one that broke | yes |
+| `rate-limited` | `425` or `429` | yes |
+| `server-error` | `408`, `5xx` or another odd status | yes |
+| `tls` | a certificate that is not trusted, or no TLS at all | no |
+| `refused-by-endpoint` | any other `4xx` | no |
+| `redirect` | a `3xx` | no |
+| `bad-address` | no request could be made from the stored address | no |
+| `dry-run` | not sent because of `--dry-run`; no attempt is made | no |
+
+A failed attempt that is retried is tried again 1, 5 and 30 minutes after the
+failure, four attempts in all. `Retry-After` on `425`, `429` and `503` is waited
+for, up to 5 minutes, when it is longer than the step. After a document was
+given up, what has still not been told goes into a new one an hour later, and so
+on while it stays. The confirmation of a new address is not sent
+again once given up.
+
+The test message is one attempt with no retry, at most one every 10 seconds. It
+goes to the stored address, also while the channel is paused.
+
+### Errors
+
+| answer | when |
+|---|---|
+| `502` `upstream.alerting-unavailable` | this instance was started without alerting; all three routes |
+| `400` `validation.failed` | `errors[]` names `url` or `disabled_kinds` with a fixed reason, never with the input |
+| `409` `store.conflict` | the settings were written by something else at the same time, several times over; nothing was saved |
+| `409` `conflict.alerting-not-configured` | a test message with no stored address |
+| `403` `forbidden.dry-run` | a test message in a dry run |
+| `429` `ratelimit.delayed` | a test message within 10 seconds of the last one; `Retry-After` is set |
+
+A `PUT` in a dry run is stored: the setting is the operator's own act. Nothing
+is sent, and what was told is kept in memory only. This is the one place
+`--dry-run` reaches further than the Talos wire (see "Dry-run").
+
+### Audit
+
+`alerting.configure` records `enabled` and `disabled_kinds` in clear and the
+address as `<redacted>`: the record says that one was sent and never what it was.
+`url` is in no allowlist. `alerting.test` records nothing of the request.
+
+### Budget
+
+The `GET` and the `PUT` wait for nothing outside this process: saving an address
+sends nothing while the request is open. The test message waits for one attempt,
+10 seconds, under a route deadline of 15.
+
+### Metrics
+
+Four series in `/metrics` (see "`/metrics`: the one route outside the versioned
+API"), so that something outside can notice when the channel has gone quiet. Their
+only label is `kind`; they name no node, no cluster and no address.
+
+- `holzkube_alerting_enabled`: `1` when alerts go out (an address, switched on,
+  not a dry run).
+- `holzkube_alerting_conditions_firing`: open conditions by `kind`, all eight
+  written, zeros included.
+- `holzkube_alerting_last_delivery_age_seconds`: seconds since a document was
+  last delivered; absent when none ever was. It grows in quiet times too.
+- `holzkube_alerting_delivery_failing`: `1` when the last document was given up.
 
 ## Provisioning
 

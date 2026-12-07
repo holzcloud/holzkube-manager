@@ -4,14 +4,18 @@
 package main
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/holzcloud/holzkube-manager/internal/alerting"
 )
 
 // TestTheDaemonWiresAlerting holds the pieces of main.go that alerting needs
@@ -36,6 +40,7 @@ func TestTheDaemonWiresAlerting(t *testing.T) {
 	histPkg := importName(t, f, module+"history", file)
 	storePkg := importName(t, f, module+"store/fsstore", file)
 	ctxPkg := importName(t, f, "context", file)
+	metricsPkg := importName(t, f, module+"metrics", file)
 
 	var news []*ast.CallExpr
 	svc := ""
@@ -136,6 +141,104 @@ func TestTheDaemonWiresAlerting(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("routeTable does not call %s.AlertingRoutes: the setting could not be reached, 404", handlerPkg)
+	}
+
+	// Piece 6: the exporter is told how the channel stands.
+	if got := literalFields(f, metricsPkg, "Deps", "Alerting"); len(got) != 1 {
+		t.Errorf("the %s.Deps literal sets Alerting %d times, want once: "+
+			"without it /metrics never says whether anybody would be told", metricsPkg, len(got))
+	} else if fn, ok := got[0].(*ast.FuncLit); !ok || !slices.ContainsFunc(callsIn(fn), func(c *ast.CallExpr) bool {
+		return isSelectorCall(c, svc, "ChannelStat")
+	}) {
+		t.Errorf("Alerting in the %s.Deps literal is not a function that asks %s.ChannelStat", metricsPkg, svc)
+	}
+}
+
+// callsIn is every call inside n.
+func callsIn(n ast.Node) []*ast.CallExpr {
+	var out []*ast.CallExpr
+	ast.Inspect(n, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			out = append(out, call)
+		}
+		return true
+	})
+	return out
+}
+
+// TestTheContractNamesEveryWordOfTheDocument: a receiver is written against
+// docs/api-contract.md. A word the daemon can send and the contract does not
+// have is one that script has never heard of.
+func TestTheContractNamesEveryWordOfTheDocument(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "api-contract.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(raw), "\n## Alerting\n")
+	if !found {
+		t.Fatal("docs/api-contract.md has no section \"## Alerting\"")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+
+	golden, err := os.ReadFile(filepath.Join("..", "..", "internal", "alerting", "testdata", "document-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(golden, &document); err != nil {
+		t.Fatal(err)
+	}
+	events, ok := document["events"].([]any)
+	if !ok || len(events) == 0 {
+		t.Fatal("the golden document has no events to take the keys from")
+	}
+
+	words := []string{
+		"/api/v1/alerting", "/api/v1/alerting/test",
+		"holzkube_alerting_enabled", "holzkube_alerting_conditions_firing",
+		"holzkube_alerting_last_delivery_age_seconds", "holzkube_alerting_delivery_failing",
+		"conflict.alerting-not-configured", "upstream.alerting-unavailable",
+	}
+	for key := range document {
+		words = append(words, key)
+	}
+	for _, e := range events {
+		event, ok := e.(map[string]any)
+		if !ok {
+			t.Fatal("an event of the golden document is no object")
+		}
+		for key := range event {
+			words = append(words, key)
+		}
+	}
+	for _, k := range alerting.Kinds() {
+		words = append(words, string(k))
+	}
+	for _, tr := range []alerting.Transition{
+		alerting.TransitionAttention, alerting.TransitionWorsened, alerting.TransitionRecovered,
+	} {
+		words = append(words, string(tr))
+	}
+	for _, s := range []alerting.Severity{alerting.SeverityWarning, alerting.SeverityCritical} {
+		words = append(words, string(s))
+	}
+	// Without ClassCancelled, which is never stored, logged or shown.
+	for _, c := range []alerting.Class{
+		alerting.ClassOK, alerting.ClassTimeout, alerting.ClassUnreachable, alerting.ClassTLS,
+		alerting.ClassRefused, alerting.ClassRateLimited, alerting.ClassServer, alerting.ClassRedirect,
+		alerting.ClassBadAddress, alerting.ClassDryRun,
+	} {
+		words = append(words, string(c))
+	}
+
+	// In code marks: "ok" or "host" somewhere in a sentence is not the contract
+	// naming it.
+	for _, w := range words {
+		if !strings.Contains(section, "`"+w+"`") {
+			t.Errorf("the Alerting section of docs/api-contract.md does not name `%s`", w)
+		}
 	}
 }
 

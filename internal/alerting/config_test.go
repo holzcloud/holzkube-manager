@@ -815,3 +815,12 @@ func TestTheTokenAppearsNowhereButTheWireAndTheSettingsFile(t *testing.T) {
 		t.Errorf("the token is in %v, want settings.json alone", holding)
 	}
 }
+
+// A dry run sends nothing, so it is not a channel that is on, whatever the
+// setting says.
+func TestChannelStatIsNotActiveInADryRun(t *testing.T) {
+	r := newRig(t, func(r *rig) { r.dryRun = true })
+	if r.svc.ChannelStat(r.now()).Active {
+		t.Error("a dry run reports an active channel")
+	}
+}

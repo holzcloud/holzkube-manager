@@ -633,37 +633,6 @@ func run(args []string) error {
 		},
 	})
 
-	// The Prometheus export. It reads the same read model the API
-	// serves rather than a second one of its own: a metric that disagreed with
-	// the screen would send an operator looking for a fault in the cluster
-	// that was actually a fault here.
-	//
-	// chainOK is captured by value on purpose. It is the startup verification
-	// verdict, and that is the point: a break found at startup has to
-	// stay reported, not stop being reported because nothing re-checked.
-	metricsExporter := metrics.New(metrics.Deps{
-		Machines: inv.Machines,
-		Clusters: inv.Clusters,
-		Jobs:     engine.List,
-		Backups: func(ctx context.Context) ([]metrics.BackupStat, error) {
-			clusters, err := st.Clusters().List(ctx)
-			if err != nil {
-				return nil, err
-			}
-			now := time.Now()
-			out := make([]metrics.BackupStat, 0, len(clusters))
-			for _, c := range clusters {
-				h := upgradeSvc.BackupHealthFor(c, now)
-				if h == nil {
-					continue
-				}
-				out = append(out, metrics.BackupStatFrom(c.ID, *h))
-			}
-			return out, nil
-		},
-		AuditChainIntact: func() bool { return chainOK },
-	})
-
 	// The identity provider, if one is configured. New performs no network I/O:
 	// discovery happens on first use, so that a provider which is down -- quite
 	// possibly because it runs on the cluster this tool exists to repair --
@@ -755,6 +724,56 @@ func run(args []string) error {
 		Sender:    alerting.NewSender(),
 		DryRun:    cfg.DryRun,
 		Log:       logger,
+	})
+
+	// The Prometheus export. It reads the same read model the API
+	// serves rather than a second one of its own: a metric that disagreed with
+	// the screen would send an operator looking for a fault in the cluster
+	// that was actually a fault here.
+	//
+	// chainOK is captured by value on purpose. It is the startup verification
+	// verdict, and that is the point: a break found at startup has to
+	// stay reported, not stop being reported because nothing re-checked.
+	metricsExporter := metrics.New(metrics.Deps{
+		Machines: inv.Machines,
+		Clusters: inv.Clusters,
+		Jobs:     engine.List,
+		Backups: func(ctx context.Context) ([]metrics.BackupStat, error) {
+			clusters, err := st.Clusters().List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			now := time.Now()
+			out := make([]metrics.BackupStat, 0, len(clusters))
+			for _, c := range clusters {
+				h := upgradeSvc.BackupHealthFor(c, now)
+				if h == nil {
+					continue
+				}
+				out = append(out, metrics.BackupStatFrom(c.ID, *h))
+			}
+			return out, nil
+		},
+		AuditChainIntact: func() bool { return chainOK },
+		// How the alerting channel stands, by kind and without a single name:
+		// this page needs no session.
+		Alerting: func() (metrics.ChannelStat, bool) {
+			stat := alerts.ChannelStat(time.Now())
+			open := make(map[string]int, len(stat.Open))
+			for kind, n := range stat.Open {
+				open[string(kind)] = n
+			}
+			age := -1.0
+			if stat.LastDeliveryAge >= 0 {
+				age = stat.LastDeliveryAge.Seconds()
+			}
+			return metrics.ChannelStat{
+				Active:                 stat.Active,
+				Open:                   open,
+				LastDeliveryAgeSeconds: age,
+				Failing:                stat.Failing,
+			}, true
+		},
 	})
 
 	deps := httpapi.Deps{
