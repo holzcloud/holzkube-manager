@@ -1060,6 +1060,7 @@ func routeTable(deps httpapi.Deps) []httpapi.Route {
 		handlers.JobRoutes(deps),
 		handlers.ConfigRoutes(deps),
 		handlers.ConfigDriftRoutes(deps),
+		handlers.AlertingRoutes(deps),
 		handlers.ProvisionRoutes(deps),
 		handlers.UpgradeRoutes(deps),
 		handlers.PowerRoutes(deps),

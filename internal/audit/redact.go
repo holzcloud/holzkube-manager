@@ -578,6 +578,15 @@ var allowlist = map[string][]string{
 	// writes it from the path (MachineFromPath), after this redaction.
 	"config.drift-confirm": {"digest"},
 
+	// The alerting channel. The webhook address is NOT listed and must never
+	// be: it carries a token, and this archive is never deleted. The default
+	// branch writes it as the marker, so the record says that an address was
+	// sent and never what it was. The kinds are words from a fixed list.
+	"alerting.configure": {"enabled", "disabled_kinds[]"},
+	// The test message goes to the stored address and takes nothing from the
+	// request.
+	"alerting.test": {},
+
 	// A restore, and the most consequential entry in this table. The node is
 	// in the path; what is worth keeping in clear is whether the operator
 	// turned off the snapshot's integrity check, because a restore from a
