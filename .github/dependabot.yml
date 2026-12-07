@@ -14,6 +14,13 @@ updates:
     schedule:
       interval: weekly
 
+  # The two base images in the Dockerfile are pinned by digest; this is what
+  # moves the digest when the tag does.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
   # The SPA. One PR for everything that is not a major; majors arrive one by
   # one, because each is a migration of its own.
   - package-ecosystem: npm
