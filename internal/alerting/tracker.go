@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"time"
 )
@@ -29,6 +30,16 @@ type Open struct {
 	Since     time.Time
 	Announced bool
 }
+
+// Baselined is what already stood when the baseline was laid.
+type Baselined struct {
+	Count int
+
+	// Lines are at most maxBaselineLines of their sentences, critical first.
+	Lines []string
+}
+
+const maxBaselineLines = 10
 
 // Tracker turns what the passes observe into transitions, each of which is told
 // once. It has no clock, no file and no network, and it is not safe for
@@ -372,6 +383,78 @@ func (t *Tracker) settle(ev Event, now time.Time) {
 		e.AnnouncedSeverity = ev.Severity
 	}
 	e.Attempted = false
+}
+
+// Baseline records everything that is firing as announced without announcing
+// it, also what is still inside its hold. It is what a first start, and a state
+// that could not be used, begin with. What is not firing is left alone.
+func (t *Tracker) Baseline(now time.Time) Baselined {
+	var keys []string
+	for key, e := range t.st.Entries {
+		if e.Firing {
+			keys = append(keys, key)
+		}
+	}
+	t.sortBySeverity(keys)
+
+	b := Baselined{Count: len(keys)}
+	for _, key := range keys {
+		e := t.st.Entries[key]
+		if len(b.Lines) < maxBaselineLines {
+			b.Lines = append(b.Lines, t.sentence(key))
+		}
+		// Empty when nothing could be read: the first reading fills it in.
+		e.AnnouncedSeverity = t.severity(key)
+		if !e.Announced {
+			e.Announced, e.AnnouncedAt = true, now
+		}
+		e.Attempted = false
+	}
+
+	t.st.Baselined = true
+	t.st.remember(RingEvent{
+		ID: t.id("e_"), At: now.UTC(), Transition: TransitionBaseline,
+		Sentence: baselineSentence(b.Count), Delivery: DeliveryNotSent,
+	})
+	return b
+}
+
+func baselineSentence(count int) string {
+	switch count {
+	case 0:
+		return "No condition was open when alerts were set up."
+	case 1:
+		return "1 condition was open when alerts were set up and is not announced on its own."
+	}
+	return fmt.Sprintf("%d conditions were open when alerts were set up and are not announced one by one.", count)
+}
+
+// ComposeSetup puts the message that confirms a new address in flight; Resolve
+// settles it like any other. With a document already in flight that one is
+// returned, unchanged.
+func (t *Tracker) ComposeSetup(b Baselined, now time.Time) Delivery {
+	if t.st.Pending != nil {
+		return *t.st.Pending
+	}
+	d := &Delivery{
+		ID: t.id("d_"), Kind: DocumentTest, Purpose: PurposeSetup, CreatedAt: now.UTC(),
+		Events: []Event{}, Open: b.Count,
+		Lines: slices.Clone(b.Lines[:min(len(b.Lines), maxBaselineLines)]),
+	}
+	// The baseline's line in the list travels with this message, unless an
+	// earlier one already carried it.
+	for i, r := range slices.Backward(t.st.Ring) {
+		if r.Transition != TransitionBaseline {
+			continue
+		}
+		if r.DeliveryID == "" {
+			t.st.Ring[i].Delivery, t.st.Ring[i].DeliveryID = DeliveryPending, d.ID
+		}
+		break
+	}
+	t.st.Pending = d
+	t.st.LastDocumentAt = d.CreatedAt
+	return *d
 }
 
 // OpenConditions are those that are firing and either announced or due,

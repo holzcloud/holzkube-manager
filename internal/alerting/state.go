@@ -5,8 +5,28 @@ package alerting
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"path/filepath"
+	"slices"
 	"time"
 )
+
+// The file.
+//
+// One file, rewritten whole through the store's atomic write, and only when a
+// stored field changed. The daemon restarts itself for every update, so what
+// the receiver was told has to be there again afterwards.
+//
+// A file that cannot be used -- unreadable, too large, not decodable, of
+// another format -- is treated like no file at all: the next active pass
+// records what is open as a baseline, and the file is replaced at the next
+// write. It is never read as "set up, and nothing announced", which would
+// report everything that stands once more. Like the metrics history, it is no
+// reason to refuse to start.
 
 const (
 	// StateFormat is the version of the stored state.
@@ -193,3 +213,71 @@ func (s *State) trimRing() {
 
 // Encode is the file's bytes. The same state gives the same bytes.
 func (s *State) Encode() ([]byte, error) { return json.Marshal(s) }
+
+// StatePath is where the state of a data directory is kept.
+func StatePath(dataDir string) string {
+	return filepath.Join(dataDir, StateDir, StateFile)
+}
+
+// Loaded says where a state came from: neither means from the file.
+type Loaded struct{ Fresh, Damaged bool }
+
+// LoadState reads the stored state. It always returns a usable one.
+//
+// read is fsstore.ReadFile in the daemon: the data directory is reached through
+// the store package and nowhere else. The warning about a damaged file names
+// the file and a fixed reason, never the content or the text of an error.
+func LoadState(path string, read func(path string) ([]byte, error), log *slog.Logger) (*State, Loaded) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	damaged := func(reason string) (*State, Loaded) {
+		log.Warn("the alerting state cannot be used; what is open is recorded again without being "+
+			"announced one by one, and the file is replaced at the next write",
+			slog.String("file", path), slog.String("reason", reason))
+		return NewState(), Loaded{Damaged: true}
+	}
+
+	raw, err := read(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return NewState(), Loaded{Fresh: true}
+	case err != nil:
+		return damaged("unreadable")
+	case len(raw) > MaxStateBytes:
+		return damaged("too large")
+	}
+
+	st := &State{}
+	if json.Unmarshal(raw, st) != nil {
+		return damaged("not decodable")
+	}
+	if st.Format != StateFormat {
+		return damaged("unknown format")
+	}
+
+	// A newer version may know kinds this one does not.
+	maps.DeleteFunc(st.Entries, func(_ string, e *Entry) bool {
+		return e == nil || !slices.Contains(Kinds(), e.Scope.Kind)
+	})
+	if st.Entries == nil {
+		st.Entries = map[string]*Entry{}
+	}
+	if st.Ring == nil {
+		st.Ring = []RingEvent{}
+	}
+	st.trimRing()
+	return st, Loaded{}
+}
+
+// Save writes the state. write is fsstore.WriteFileAtomic in the daemon.
+func Save(path string, write func(path string, data []byte) error, st *State) error {
+	data, err := st.Encode()
+	if err != nil {
+		return fmt.Errorf("alerting: encode the state: %w", err)
+	}
+	if err := write(path, data); err != nil {
+		return fmt.Errorf("alerting: write %s: %w", path, err)
+	}
+	return nil
+}
