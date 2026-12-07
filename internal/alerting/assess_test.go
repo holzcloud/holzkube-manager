@@ -358,16 +358,31 @@ func TestBackupOverdue(t *testing.T) {
 func TestADisabledClusterIsSilentInEveryKind(t *testing.T) {
 	in := oneNode(health.StageDown)
 	in.Clusters[0].Backup = &model.BackupHealth{Enabled: true, Overdue: true}
+	in.Clusters[0].CertificateUrgency = inventory.UrgencyCritical
+	in.Clusters[0].ClientCertDaysLeft = -1
+	in.Clusters[0].NodeCertificates = certificates(
+		nodeCert("m1", "Kubernetes authority", "authority", 2, inventory.UrgencyCritical))
+	in.Clusters[0].ConfigDrift = drift(driftItem("m1", model.ConfigStateDrift, now.Add(-48*time.Hour)))
 	in.Records.Clusters[0].Disabled = true
 
 	a := alerting.Assess(in)
 	if len(a.Conditions) != 0 {
 		t.Errorf("a switched off cluster alerts: %v", keys(a))
 	}
+	// Looked at also where the reading is still missing: nothing remembered
+	// about a switched off cluster may stay.
+	in.Clusters[0].NodeCertificates, in.Clusters[0].ConfigDrift = nil, nil
+	unread := alerting.Assess(in)
 	for _, s := range []alerting.Scope{
 		{Kind: alerting.KindNodeUnreachable, Subject: "m1"},
 		{Kind: alerting.KindBackupOverdue, Subject: "c1"},
+		{Kind: alerting.KindClientCertificate, Subject: "c1"},
+		{Kind: alerting.KindClusterCertificate, Subject: "c1"},
+		{Kind: alerting.KindConfigDrift, Subject: "c1"},
 	} {
+		if !unread.Looked[s] {
+			t.Errorf("scope %+v of an unread, switched off cluster is not marked as looked at", s)
+		}
 		if !a.Looked[s] {
 			t.Errorf("scope %+v is not marked as looked at", s)
 		}

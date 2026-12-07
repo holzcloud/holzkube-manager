@@ -118,6 +118,9 @@ func Assess(in Input) Assessment {
 // and its scopes are looked at, so that what was remembered goes quietly.
 func (p *pass) cluster(v inventory.ClusterView, rec model.Cluster) {
 	p.backup(v, rec)
+	p.clientCertificate(v, rec)
+	p.clusterCertificates(v, rec)
+	p.configDrift(v, rec)
 }
 
 // machine adds the conditions of one node.
