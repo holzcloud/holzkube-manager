@@ -947,7 +947,7 @@ describe('the charts', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Nothing on this page is stored/)).toBeNull()
-    expect(screen.getByText(/, every 3 s while this page is open\./)).toHaveTextContent(
+    expect(screen.getByText(/, every 3 s while this page is open\./)).toMatchTextContent(
       /Rates are over the last 3\.0 s\. History is sampled every 15 s\.$/,
     )
     const notice = screen.getByText(HARDENING_HEADLINE).closest('div')
@@ -975,7 +975,7 @@ describe('the Processor card figure', () => {
     const figure = within(processor).getByText('load 0.52')
     expect(figure).toHaveClass('font-semibold', 'text-xl')
     const loads = figure.nextElementSibling
-    expect(loads).toHaveTextContent(/^5 min 0\.41 · 15 min 0\.33$/)
+    expect(loads).toMatchTextContent(/^5 min 0\.41 · 15 min 0\.33$/)
     const usage = loads?.nextElementSibling
     expect(usage).toHaveTextContent(
       "Not readableHidden by the unit's ProcSubset=pid — see the note at the top.",
@@ -1439,7 +1439,7 @@ describe('the Network card', () => {
     })
     wrap(<HostView host={hostShape({ live })} stale={null} />)
     const row = linkRow(cardOf('Network'), 'usb0')
-    expect(row).toHaveTextContent(/^usb0 · state not readablein/)
+    expect(row).toMatchTextContent(/^usb0 · state not readablein/)
     expect(row).not.toHaveTextContent('down')
   })
 
@@ -1448,7 +1448,7 @@ describe('the Network card', () => {
       network: read({ physical: [linkOf('usb0', true, null, 10, 10)], virtual: [] }),
     })
     wrap(<HostView host={hostShape({ live })} stale={null} />)
-    expect(linkRow(cardOf('Network'), 'usb0')).toHaveTextContent(/^usb0 · upin/)
+    expect(linkRow(cardOf('Network'), 'usb0')).toMatchTextContent(/^usb0 · upin/)
   })
 
   it('before a second reading shows — for every rate, never 0 B/s, and says why once', () => {
@@ -1486,7 +1486,7 @@ describe('the Network card', () => {
     const { unmount } = wrap(<HostView host={hostShape({ live: one })} stale={null} />)
     expect(
       within(cardOf('Network')).getByText(/virtual interface/, { selector: 'summary' }),
-    ).toHaveTextContent(/^▶1 virtual interface$/)
+    ).toMatchTextContent(/^▶1 virtual interface$/)
     unmount()
 
     const none = readableLive({ network: read({ ...pi5Network(), virtual: [] }) })

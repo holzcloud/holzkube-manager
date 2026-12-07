@@ -64,7 +64,7 @@ describe('reaching a service', () => {
     // The one port a single-port service has is filled in, because making
     // somebody choose from a list of one is a question with one answer.
     expect(proxy).toHaveBeenCalledWith('c-1', 'default', 'api', '8080', '/healthz')
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/answered 200/i))
+    await waitFor(() => expect(screen.getByRole('status')).toMatchTextContent(/answered 200/i))
   })
 
   it('shows a workload’s markup as text and does not render it', async () => {
@@ -132,7 +132,7 @@ describe('reaching a service', () => {
     await userEvent.click(screen.getByRole('option', { name: 'default/api' }))
     await userEvent.click(screen.getByRole('button', { name: 'Fetch' }))
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/cut at 1 MiB/i))
+    await waitFor(() => expect(screen.getByRole('status')).toMatchTextContent(/cut at 1 MiB/i))
   })
 
   it('shows the refusal the server makes about a path', async () => {

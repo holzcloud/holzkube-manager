@@ -153,6 +153,6 @@ describe('rotating a cluster’s certificate authority', () => {
     // no confirmation would be refused by the server, and a screen that skipped
     // the confirm call would be a screen whose dialog authorises nothing.
     expect(calls).toEqual(['confirm:homelab', 'rotate:tok'])
-    expect(screen.getByRole('status')).toHaveTextContent(/2 steps/)
+    expect(screen.getByRole('status')).toMatchTextContent(/2 steps/)
   })
 })
