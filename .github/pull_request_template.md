@@ -11,6 +11,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 <!-- The issue this fixes, or the behaviour a user gains. If the change builds
      an area the sidebar still marks as coming, say so. -->
 
+## Origin
+
+- [ ] Written for this project, or listed under "Code taken from others" in `NOTICE` with its licence checked from the real text
+- [ ] Ideas modelled on another project are named under "Ideas from" in `NOTICE`
+
 ## Gates
 
 Run against this change, not against an earlier build:

@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Runs the repository's own leak checks before anything leaves the machine. CI
+# runs them too, but only once the commits are already public, and removing a
+# value afterwards does not take it back.
+#
+# Switched on once per checkout:  git config core.hooksPath tools/hooks
+set -u
+
+go=$(command -v go || true)
+[ -n "$go" ] || go="$HOME/.local/go/bin/go"
+if [ ! -x "$go" ]; then
+	echo "pre-push: no Go toolchain found, so the checks cannot run; not pushing." >&2
+	exit 1
+fi
+
+# git hands a hook its own GIT_DIR; the tests ask git themselves.
+unset GIT_DIR GIT_WORK_TREE
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+if ! "$go" test ./internal/publicrepo -count=1; then
+	echo "pre-push: refused. Fix the commits named above, then push again." >&2
+	exit 1
+fi
