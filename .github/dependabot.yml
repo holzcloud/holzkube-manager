@@ -4,9 +4,9 @@
 # next, and the release job builds the binary that lands on a Pi as root). A
 # pinned SHA does not move, so this is what brings a fixed version in.
 #
-# CI does not run on pull requests (Actions minutes), so a Dependabot PR is a
-# notice, not a verified change: check it out and run `./bin/task ci` before
-# merging. The groups keep that to a few PRs a week rather than one per module.
+# CI runs on every pull request, Dependabot's included, so a green one has
+# passed the gates. The groups keep this to a few PRs a week rather than one
+# per module.
 version: 2
 updates:
   - package-ecosystem: github-actions
