@@ -28,6 +28,28 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const shots = join(root, 'docs/screenshots')
 const brand = join(root, 'docs/brand')
 const F = JSON.parse(readFileSync(join(root, 'web/fixtures/demo.json'), 'utf8'))
+
+// The demo fixture shows the hardened reading of the Host page (CPU and memory
+// hidden by ProcSubset=pid), which is right for the tests and poor for a
+// picture: here the unit shows everything. Done on F itself, so the history
+// charts and the live values agree.
+{
+  const h = F['/api/v1/host']
+  h.live.cpu.usage = { readable: true, value: 14.2 }
+  h.live.cpu.per_core = { readable: true, value: [21.5, 12.0, 9.8, 13.4] }
+  h.live.memory = {
+    readable: true,
+    value: {
+      total_bytes: 8 * 1024 ** 3,
+      used_bytes: Math.round(1.9 * 1024 ** 3),
+      cache_bytes: Math.round(3.1 * 1024 ** 3),
+      available_bytes: Math.round(6.1 * 1024 ** 3),
+      swap_total_bytes: 2 * 1024 ** 3,
+      swap_used_bytes: 0,
+    },
+  }
+  h.service.version = '0.11.5'
+}
 const executablePath = process.env.CHROMIUM ?? undefined
 
 const browser = await chromium.launch({ executablePath })
@@ -166,6 +188,9 @@ function hostHistory(n, mk) {
   const series = {
     rx: mk(ending(1.5e5, 6e4, 2, link.rx_bytes_per_sec)),
     tx: mk(ending(3.8e4, 1.4e4, 3, link.tx_bytes_per_sec)),
+    // Both as percent, the way the sampler stores them.
+    cpu: mk(ending(15, 9, 5, host.live.cpu.usage.value)),
+    memory: mk(ending(24, 3, 6, (100 * host.live.memory.value.used_bytes) / host.live.memory.value.total_bytes)),
   }
   for (const t of host.live.sensors.value.temperatures) {
     const f =
@@ -218,6 +243,11 @@ function live(path, body) {
     body.service.started_at = moved(body.service.started_at)
     const size = body.service.data_dir.size
     if (size.readable) size.value.measured_at = moved(size.value.measured_at)
+    // The update script has recorded a check (the fixture says it has not).
+    body.service.update = {
+      readable: true,
+      value: { checked_at: moved('2026-09-28T09:00:03Z'), installed: '0.11.5', latest: '0.11.5', outcome: 'current' },
+    }
   }
   if (path.includes('/kubernetes/apps')) body.collected_at = now
   if (path.endsWith('/wall')) {
@@ -264,7 +294,7 @@ async function context(width, height, scale) {
 // `through`: a selector the picture must reach to the bottom of. The window is
 // made that tall, so the picture shows what a page says further down -- /host's
 // curves sit below its notices and cards -- without a full page of everything.
-async function shoot(page, route, file, { range, wait = 2500, through } = {}) {
+async function shoot(page, route, file, { range, wait = 2500, through, top } = {}) {
   const viewport = page.viewportSize()
   await page.goto(base + route)
   await page.waitForTimeout(wait)
@@ -287,6 +317,14 @@ async function shoot(page, route, file, { range, wait = 2500, through } = {}) {
       await page.waitForTimeout(1000)
     }
   }
+  if (top) {
+    // The range button scrolls itself into view; start the picture at the top.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0)
+      for (const el of document.querySelectorAll('*')) if (el.scrollTop > 0) el.scrollTop = 0
+    })
+    await page.waitForTimeout(500)
+  }
   await page.mouse.move(0, 0)
   await page.screenshot({ path: join(shots, file) })
   if (through) await page.setViewportSize(viewport)
@@ -296,6 +334,10 @@ const desk = await context(1440, 900, 1)
 await shoot(desk.page, '/', 'dashboard.png')
 await shoot(desk.page, '/clusters', 'clusters.png')
 await shoot(desk.page, '/nodes/m-cp-1', 'node-hardware.png', { range: '24 h' })
+// The Host page is taller than the window: a taller window shows all of it.
+await desk.page.setViewportSize({ width: 1440, height: 1560 })
+await shoot(desk.page, '/host', 'host.png', { range: '24 h', top: true })
+await desk.page.setViewportSize({ width: 1440, height: 900 })
 await desk.c.close()
 
 const wall = await context(1600, 900, 1)
