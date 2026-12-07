@@ -563,7 +563,8 @@ func TestOneDocumentPerPassWithAtMostTwentyEvents(t *testing.T) {
 	}
 	slices.Reverse(ev) // Compose orders for itself.
 	d := h.compose(ev)
-	if len(d.Events) != 20 || d.More != 5 || d.Open != 20 {
+	// Open is how many conditions are open, not how many this document names.
+	if len(d.Events) != 20 || d.More != 5 || d.Open != 25 {
 		t.Fatalf("%d events, more %d, open %d", len(d.Events), d.More, d.Open)
 	}
 	got := []string{}

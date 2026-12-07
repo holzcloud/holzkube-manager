@@ -259,6 +259,11 @@ func TestOneDocumentPerPassWithAtMostTwentyEventsOnTheWire(t *testing.T) {
 	if len(first.Events) != 20 || first.More != 5 || len(second.Events) != 5 || second.More != 0 {
 		t.Fatalf("%d events and %d more, then %d and %d", len(first.Events), first.More, len(second.Events), second.More)
 	}
+	// A receiver reads "open" as the state of the installation: it does not
+	// depend on how much of it fitted into one document.
+	if first.Open != 25 || second.Open != 25 {
+		t.Fatalf("open %d, then %d, want 25 both times", first.Open, second.Open)
+	}
 }
 
 func TestTheFirstPassLaysTheBaselineAndSaysNothingOfWhatIsOpen(t *testing.T) {

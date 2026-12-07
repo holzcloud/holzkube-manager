@@ -293,7 +293,6 @@ func (t *Tracker) Compose(events []Event, now time.Time) (Delivery, bool) {
 	}
 	d.Events = events
 
-	told := map[string]bool{}
 	for i := range d.Events {
 		ev := &d.Events[i]
 		ev.ID = t.id("e_")
@@ -304,14 +303,11 @@ func (t *Tracker) Compose(events []Event, now time.Time) (Delivery, bool) {
 		})
 		if e, known := t.st.Entries[ev.Key]; known && ev.Transition == TransitionAttention {
 			e.Attempted = true
-			told[ev.Key] = true
 		}
 	}
-	for key, e := range t.st.Entries {
-		if e.Firing && (e.Announced || told[key]) {
-			d.Open++
-		}
-	}
+	// Everything that is open, also what did not fit into this document and is
+	// told in the next one: the receiver reads it as how things stand.
+	d.Open = len(t.OpenConditions(now))
 
 	t.st.Pending = d
 	t.st.LastDocumentAt = d.CreatedAt
