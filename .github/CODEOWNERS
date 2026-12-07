@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
+# Who is asked to review what. The repository has one maintainer, so one line;
+# it exists so that a second maintainer is a line added here and a ruleset
+# switch, not a search through the history.
+* @holz41289
