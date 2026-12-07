@@ -73,8 +73,9 @@ just said, nothing cached or guessed.
 - **Power:** stop, start or restart a cluster, a node or an app; Wake-on-LAN
   brings a node back.
 - **The host itself:** a Host page for the machine it runs on, with live CPU,
-  memory, disks and temperatures, and a self-update that rolls back if the
-  service does not answer afterwards.
+  memory, disks and temperatures, charts over 1, 6 and 24 hours, a warning that
+  names its reason, restart, shut down and a check for updates, and a
+  self-update that rolls back if the service does not answer afterwards.
 - **What's new:** after every update the first start opens a screen with the
   notes of the new version, one tab per release; Settings, About opens it again.
 - **Around it:** a wall view for an office screen, a phone-friendly interface,
@@ -88,6 +89,8 @@ just said, nothing cached or guessed.
 ![The wall: every node and workload as a tile, never scrolls, always shows how old its data is](docs/screenshots/wall.png)
 
 ![The clusters page with nodes, their condition and certificates](docs/screenshots/clusters.png)
+
+![The host page: the machine holzkube-manager runs on, with live values, history and actions](docs/screenshots/host.png)
 
 ![The dashboard on a desk and on a phone](docs/screenshots/showcase.png)
 
