@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 holzcloud.ch
+# SPDX-License-Identifier: AGPL-3.0-only
+# The fuzz targets run as ordinary tests in every `go test` (on their seed
+# corpus, which is where a found crash is kept as a regression). This is the
+# part that goes looking: a few minutes of generated input per target, weekly,
+# so that CI on a pull request stays short.
+#
+# A crash prints the failing input in the log; commit it under the package's
+# testdata/fuzz/<Target>/ with the fix, and it stays a test.
+name: Fuzz
+
+on:
+  schedule:
+    - cron: '23 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: 'How long each target runs, as a Go duration.'
+        required: false
+        default: '5m'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: ./internal/talos,         target: FuzzParseTalosconfig }
+          - { package: ./internal/clustertemplate, target: FuzzParse }
+          - { package: ./internal/machineconfig, target: FuzzValidatePatch }
+          - { package: ./internal/upgrade,       target: FuzzParseVersion }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Fuzz
+        env:
+          PACKAGE: ${{ matrix.package }}
+          TARGET: ${{ matrix.target }}
+          FUZZTIME: ${{ inputs.fuzztime || '5m' }}
+        run: go test "$PACKAGE" -run '^$' -fuzz "^${TARGET}\$" -fuzztime "$FUZZTIME"

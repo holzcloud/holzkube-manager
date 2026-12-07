@@ -21,6 +21,8 @@ green, which is the only reason to check them at all:
   - checksums.txt, without which the script refuses to install anything.
   - an SBOM beside every archive (<archive>.sbom.json), because the release
     page promises one and nothing else would notice it missing.
+  - provenance.intoto.jsonl, the Sigstore bundle of the build attestation, so a
+    downloaded release can be verified without asking GitHub.
   - not a draft, because the update script skips drafts and a release nothing
     can see is not a release; and a prerelease, because every release of this
     alpha is one.
@@ -195,6 +197,11 @@ def main() -> int:
     for name in names:
         if name.endswith(".tar.gz") and f"{name}{SBOM_SUFFIX}" not in names:
             problems.append(f"no {name}{SBOM_SUFFIX}: the archive has no SBOM beside it")
+    if "provenance.intoto.jsonl" not in names:
+        problems.append(
+            "no provenance.intoto.jsonl: the release carries no signed provenance "
+            "file beside the archives (ci.yml, 'Put the provenance bundle on the release')"
+        )
     if not any(n.endswith(SBOM_SUFFIX) for n in names):
         problems.append(f"no *{SBOM_SUFFIX} at all: the release carries no SBOM")
 
