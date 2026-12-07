@@ -954,7 +954,12 @@ func gateProbes() map[talossim.ScenarioName]gateProbe {
 			observe: func(t *testing.T, sim *talossim.Server) string {
 				t.Helper()
 
-				ctx, cancel := shortContext(t, 300*time.Millisecond)
+				// The baseline has to answer inside this, and it includes the first
+				// TLS handshake of a fresh client. With 300ms it did not on a loaded
+				// machine, the baseline timed out like the silent node, and the gate
+				// called a working scenario inert. Two seconds is long for a healthy
+				// answer and still well inside the injected five.
+				ctx, cancel := shortContext(t, 2*time.Second)
 				defer cancel()
 
 				_, err := newMachineryClient(t, sim).Version(ctx)

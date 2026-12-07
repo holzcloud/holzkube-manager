@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -343,4 +344,56 @@ func TestExpiredSessionsAreSweptWhileRunning(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Error("an expired session was still on disk 5s after the sweep interval")
+}
+
+// TestListToleratesRecordsDeletedWhileListing: a listing reads the directory
+// and then opens each file, and a record deleted in between is gone, not an
+// error. The expiry sweep deletes sessions at any moment, so a List that failed
+// on the vanished file failed whenever it landed beside a sweep.
+func TestListToleratesRecordsDeletedWhileListing(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	ctx := context.Background()
+	ids := make([]string, 0, 60)
+	for i := range 60 {
+		id := fmt.Sprintf("sess%04d", i)
+		ids = append(ids, id)
+		if _, err := s.Sessions().Put(ctx, model.Session{ID: id, Data: []byte(`{}`), ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+			t.Fatalf("put %s: %v", id, err)
+		}
+	}
+
+	stop := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+			if _, err := s.Sessions().List(ctx); err != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+	for _, id := range ids {
+		if err := s.Sessions().Delete(ctx, id); err != nil {
+			t.Fatalf("delete %s: %v", id, err)
+		}
+	}
+	close(stop)
+	if err := <-done; err != nil {
+		t.Errorf("a listing beside deletions failed: %v", err)
+	}
 }

@@ -299,6 +299,11 @@ func listJSON(dir string, decode func(raw []byte) error) error {
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // see readJSON
 		if err != nil {
+			// Deleted between the directory read and this open: by a Delete or
+			// by the expiry sweep. A record that is gone is not in the list.
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
 			return err
 		}
 		if err := decode(raw); err != nil {
