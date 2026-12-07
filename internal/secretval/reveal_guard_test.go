@@ -18,12 +18,10 @@ import (
 // revealers names every source file that may take a secret out of its type,
 // with the reason it has to. Paths are relative to the module root and use "/".
 //
-// The file that will still have to enter itself is known: the place the
-// alerting setting is written into its record and read back from it.
-//
 // Adding a line is meant to be an argument: every file here holds a plain
 // string that a log call or an error text could pick up.
 var revealers = map[string]string{
+	"internal/alerting/config.go": "the stored address is read from and written to the settings record here",
 	"internal/alerting/sender.go": "the address goes on the wire here",
 	"internal/alerting/target.go": "the address is checked for its shape here",
 }

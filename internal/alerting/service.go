@@ -15,8 +15,14 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/model"
 )
 
-// DefaultEvery is the time between two passes.
-const DefaultEvery = 30 * time.Second
+const (
+	// DefaultEvery is the time between two passes.
+	DefaultEvery = 30 * time.Second
+
+	// TestMinGap is the least time between two test messages, so that a button
+	// cannot be used to flood somebody.
+	TestMinGap = 10 * time.Second
+)
 
 // Deps is what the service needs from the rest of the program.
 type Deps struct {
@@ -79,6 +85,9 @@ type Service struct {
 	// written is the state as it is on disk, so that a pass that changed
 	// nothing writes nothing: the file lives on an SD card.
 	written []byte
+
+	// testedAt is when the last test message was started.
+	testedAt time.Time
 }
 
 // New builds the service and reads the stored state.
@@ -91,6 +100,10 @@ func New(d Deps) *Service {
 	}
 	if d.Every == 0 {
 		d.Every = DefaultEvery
+	}
+
+	if d.NewID == nil {
+		d.NewID = randomID
 	}
 
 	st, how := LoadState(d.StatePath, d.Read, d.Log)

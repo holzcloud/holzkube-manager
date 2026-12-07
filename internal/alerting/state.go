@@ -96,6 +96,10 @@ type State struct {
 	LastTest       *DeliveryRecord `json:"last_test,omitempty"`
 	RetryNotBefore time.Time       `json:"retry_not_before,omitzero"`
 	LastDocumentAt time.Time       `json:"last_document_at,omitzero"`
+
+	// LastDeliveredAt is when a document last arrived. LastDelivery is the last
+	// one that was settled, which may have failed.
+	LastDeliveredAt time.Time `json:"last_delivered_at,omitzero"`
 }
 
 // Entry is what is remembered about one condition. Its fields change when

@@ -351,6 +351,9 @@ func (t *Tracker) Resolve(out Outcome, now time.Time) {
 			Attempts: d.Attempts, DeliveryID: d.ID,
 		}
 	}
+	if out.Delivered {
+		t.st.LastDeliveredAt = now.UTC()
+	}
 	// Failed or not, the setup message is not owed for ever; the card shows how
 	// it went.
 	if d.Purpose == PurposeSetup {
