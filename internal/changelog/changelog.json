@@ -1,5 +1,23 @@
 [
   {
+    "version": "v0.11.7",
+    "date": "2026-12-07",
+    "changes": [
+      {
+        "icon": "🔐",
+        "text": "The build is now signed and checked end to end. v0.11.6 was published before the repository was public, so its build attestation and its automatic check of the download could not run; this release carries both."
+      },
+      {
+        "icon": "🛡️",
+        "text": "The build pipeline runs with a read-only token unless a step needs more, and the container base images used to build are pinned by digest."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. The product is alpha and breaking changes are possible in any release. Nothing you do with the program changes from v0.11.6."
+      }
+    ]
+  },
+  {
     "version": "v0.11.6",
     "date": "2026-12-07",
     "changes": [
