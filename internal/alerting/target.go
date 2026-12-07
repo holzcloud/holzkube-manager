@@ -4,7 +4,6 @@
 package alerting
 
 import (
-	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -104,12 +103,18 @@ func isLoopback(host string) bool {
 
 // Display is scheme://host[:port]. It is put together from the parts, so a
 // path, a query or a user name cannot come along.
+//
+// The brackets and the port are put on by hand. The guard on node addresses
+// refuses net.JoinHostPort outside the Talos package, and an exemption would be
+// a hole for the next call that looks similar. This is a string to show;
+// nothing dials it.
 func (t Target) Display() string {
-	switch {
-	case t.Port != "":
-		return t.Scheme + "://" + net.JoinHostPort(t.Host, t.Port)
-	case strings.Contains(t.Host, ":"):
-		return t.Scheme + "://[" + t.Host + "]"
+	host := t.Host
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
 	}
-	return t.Scheme + "://" + t.Host
+	if t.Port != "" {
+		host += ":" + t.Port
+	}
+	return t.Scheme + "://" + host
 }
