@@ -164,12 +164,16 @@ func (p *pass) machine(v inventory.MachineView, rec model.Machine) {
 		Hold:    nodeUnreachableHold(),
 	}
 	name := nodeName(c.Node, c.Cluster)
+	// The stored date decides, not the view's CertificateExpired: that is also
+	// set when the node's own certificate is expired or not yet valid, which
+	// nothing else reports.
+	expired := !cluster.ClientCertNotAfter.IsZero() && !cluster.ClientCertNotAfter.After(p.in.Now)
 	switch {
 	// With the admin certificate expired every node of the cluster looks
 	// dead, and the certificate is the one thing to report. A job that has
 	// not ended is restarting nodes on purpose. In both cases nobody can say
 	// anything about the node -- not that it is down, and not that it is fine.
-	case v.CertificateExpired || p.busy[v.Cluster]:
+	case expired || p.busy[v.Cluster]:
 	case v.Stage == health.StageDown:
 		c.Verdict, c.Severity = Firing, SeverityCritical
 		c.Sentence = name + " is not reachable."

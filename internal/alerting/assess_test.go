@@ -264,14 +264,53 @@ func TestADisabledNodeNeverAlerts(t *testing.T) {
 	}
 }
 
+// clientCertificateUntil gives the one cluster of in a client certificate that
+// ends at end, in the record and in the view as the daemon reads both.
+func clientCertificateUntil(in alerting.Input, end time.Time, urgency string) {
+	in.Records.Clusters[0].ClientCertNotAfter = end
+	in.Clusters[0].ClientCertNotAfter = end
+	in.Clusters[0].ClientCertDaysLeft = int(end.Sub(in.Now) / (24 * time.Hour))
+	in.Clusters[0].CertificateUrgency = urgency
+}
+
+// Whether the observer noticed does not matter: a node that turns our expired
+// certificate away answers with a TLS alert the observer does not recognise.
 func TestAnExpiredClientCertificateSilencesTheNodes(t *testing.T) {
-	for _, stage := range []health.Stage{health.StageDown, health.StageWatching} {
-		in := oneNode(stage)
-		in.Machines[0].CertificateExpired = true
-		c := mustFind(t, alerting.Assess(in), "node-unreachable/"+nid("m1"))
-		if c.Verdict != alerting.Unknown || c.Severity != "" || c.Sentence != "" {
-			t.Errorf("stage %v with an expired certificate: %+v, want Unknown", stage, c)
+	for name, end := range map[string]time.Time{"an hour ago": now.Add(-time.Hour), "just now": now} {
+		for _, stage := range []health.Stage{health.StageDown, health.StageWatching} {
+			for _, noticed := range []bool{true, false} {
+				in := oneNode(stage)
+				clientCertificateUntil(in, end, inventory.UrgencyCritical)
+				in.Machines[0].CertificateExpired = noticed
+				a := alerting.Assess(in)
+				c := mustFind(t, a, "node-unreachable/"+nid("m1"))
+				if c.Verdict != alerting.Unknown || c.Severity != "" || c.Sentence != "" {
+					t.Errorf("expired %s, stage %v, noticed %v: %+v, want Unknown", name, stage, noticed, c)
+				}
+				if cert := mustFind(t, a, "client-certificate/c1"); cert.Verdict != alerting.Firing {
+					t.Errorf("expired %s: the certificate itself is not reported: %+v", name, cert)
+				}
+			}
 		}
+	}
+}
+
+// The observer also calls it "certificate expired" when the node's own
+// certificate is expired or not yet valid, as with a wrong clock. Nothing else
+// reports that, so the node must not be held back.
+func TestANodesOwnCertificateErrorDoesNotSilenceIt(t *testing.T) {
+	valid := oneNode(health.StageDown)
+	clientCertificateUntil(valid, now.Add(300*24*time.Hour), inventory.UrgencyNone)
+	undated := oneNode(health.StageDown) // no stored date is not an expired one
+
+	for name, in := range map[string]alerting.Input{"valid client certificate": valid, "no stored date": undated} {
+		t.Run(name, func(t *testing.T) {
+			in.Machines[0].CertificateExpired = true
+			c := mustFind(t, alerting.Assess(in), "node-unreachable/"+nid("m1"))
+			if c.Verdict != alerting.Firing || c.Severity != alerting.SeverityCritical {
+				t.Errorf("a node that is down says nothing: %+v, want Firing", c)
+			}
+		})
 	}
 }
 
