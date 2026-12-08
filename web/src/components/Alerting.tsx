@@ -133,7 +133,7 @@ function Channel({ view }: { view: AlertingView }) {
           <Input
             id="alerting-address"
             type="password"
-            autoComplete="off"
+            autoComplete="new-password"
             className="w-96 max-md:h-11 max-md:w-full"
             placeholder="https://ntfy.example.com/holzkube"
             value={address}

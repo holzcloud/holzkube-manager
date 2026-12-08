@@ -108,7 +108,9 @@ describe('the alerts card and the address', () => {
     const input = await field()
     expect(input.value).toBe('')
     expect(input).toHaveAttribute('type', 'password')
-    expect(input).toHaveAttribute('autocomplete', 'off')
+    // "off" is not honoured for a password field; this keeps a browser from
+    // filling the sign-in password in.
+    expect(input).toHaveAttribute('autocomplete', 'new-password')
     expect(input).toHaveAttribute('placeholder', 'https://ntfy.example.com/holzkube')
     expect(document.body.innerHTML).not.toContain(TOKEN)
 
