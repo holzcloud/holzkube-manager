@@ -4,8 +4,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
-import { MetricsCard, PasswordCard } from '@/routes/settings'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/api'
+import { MetricsCard, PasswordCard, SettingsPage } from '@/routes/settings'
 
 /**
  * The password form, which is why this screen exists.
@@ -91,12 +92,14 @@ describe('the metrics card', () => {
     expect(screen.getByText(/host allowlist/i)).toBeInTheDocument()
   })
 
-  it('states the export-never-ingest boundary', () => {
+  it('says the endpoint sends nothing, and where the alerts are set up', () => {
     wrap(<MetricsCard />)
 
-    // The backlog drew this line and the product keeps it. Saying so here is
-    // what stops somebody asking this product for an alert rule.
-    expect(screen.getByText(/does not alert/i)).toBeInTheDocument()
+    // Two different things that are easy to take for one: a scraper reads this
+    // endpoint, and the messages this product sends are set up elsewhere.
+    expect(screen.getByText(/sends nothing by itself/i)).toBeInTheDocument()
+    expect(screen.getByText(/keeps no history/i)).toBeInTheDocument()
+    expect(screen.getByText(/Alerts card/)).toBeInTheDocument()
   })
 
   it('says an expired certificate is a negative number rather than a missing one', () => {
@@ -105,5 +108,44 @@ describe('the metrics card', () => {
     // The one metric whose sign carries meaning. An alert rule written against
     // it has to know that "no data" is not how expiry shows up.
     expect(screen.getByText(/negative once it has expired/i)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Where the alerts are set up. Every route behind the card is an
+ * administrator's, so anybody else would get a card of refusals.
+ */
+describe('the alerts card on the settings page', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function signedInAs(role: 'admin' | 'reader') {
+    // Nothing else on the page is under test, and nothing may leave the test.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    )
+    const me = vi
+      .spyOn(api, 'me')
+      .mockResolvedValue({ id: 'u-1', username: 'operator', dry_run: false, role, sso: false })
+    const alerting = vi.spyOn(api.alerting, 'get').mockReturnValue(new Promise(() => {}))
+    wrap(<SettingsPage />)
+    return { me, alerting }
+  }
+
+  it('is there for an admin', async () => {
+    signedInAs('admin')
+    expect(await screen.findByText('Alerts')).toBeInTheDocument()
+  })
+
+  it('is not there for a reader, and nothing is asked on their behalf', async () => {
+    const { me, alerting } = signedInAs('reader')
+    await vi.waitFor(() => expect(me).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(screen.queryByText('Alerts')).not.toBeInTheDocument()
+    expect(alerting).not.toHaveBeenCalled()
   })
 })

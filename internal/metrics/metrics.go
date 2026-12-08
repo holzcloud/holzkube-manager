@@ -4,12 +4,16 @@
 // Package metrics is holzkube-manager's Prometheus export.
 //
 // The boundary is the one the backlog drew and it is not negotiable here:
-// **export, never ingest**. This product does not become a monitoring pipeline,
-// does not keep a time series, and does not alert. It publishes the handful of
-// numbers it is the only thing that knows -- how many nodes are in each stage,
-// how long a cluster's client certificate has left, how many jobs ended which
-// way, how many etcd votes there are, and whether the audit chain still holds --
-// and somebody else's Prometheus does the rest.
+// **export, never ingest**. This product does not become a monitoring pipeline.
+// The export takes nothing in, sends nothing out and keeps no time series. It
+// publishes the handful of numbers it is the only thing that knows -- how many
+// nodes are in each stage, how long a cluster's client certificate has left, how
+// many jobs ended which way, how many etcd votes there are, and whether the
+// audit chain still holds -- and somebody else's Prometheus does the rest.
+//
+// What the product tells the operator on its own goes through a channel of its
+// own, internal/alerting. This page only says how that channel stands, so that
+// something outside can notice when it has gone quiet.
 //
 // Three decisions shape the output.
 //
@@ -27,6 +31,10 @@
 // whole point of those two. They cost a series per node of a cluster that has
 // been read; a cluster nobody has read costs none.
 //
+// The four holzkube_alerting_ series go the other way: their one label is the
+// kind of condition, a word from a fixed list. This page needs no session, so
+// they name no node, no cluster and nothing about where the alerts go.
+//
 // **A series that drops to zero is still written.** Prometheus has no way to
 // tell a series that stopped being reported from one whose target went away,
 // and a graph of "nodes down" that simply stops when the number reaches zero
@@ -43,6 +51,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -80,8 +90,28 @@ type Deps struct {
 	// re-check happened to look at a different file.
 	AuditChainIntact func() bool
 
+	// Alerting says how the webhook channel stands. Nil, or false, means this
+	// instance has none, and the series are not written.
+	Alerting func() (ChannelStat, bool)
+
 	// Now is the clock, so that the certificate metric is testable.
 	Now func() time.Time
+}
+
+// ChannelStat is the standing of the alerting channel.
+type ChannelStat struct {
+	// Active: an address is set, the channel is on, and this is not a dry run.
+	Active bool
+
+	// Open is the number of open conditions by kind, with every kind present,
+	// zeros included.
+	Open map[string]int
+
+	// LastDeliveryAgeSeconds is negative when nothing was ever delivered.
+	LastDeliveryAgeSeconds float64
+
+	// Failing: the last delivery failed for good.
+	Failing bool
 }
 
 // BackupStat is one cluster's snapshot standing.
@@ -153,10 +183,19 @@ func (e *Exporter) Write(ctx context.Context, w io.Writer) error {
 		}
 	}
 
+	var channel ChannelStat
+	haveChannel := false
+	if e.deps.Alerting != nil {
+		channel, haveChannel = e.deps.Alerting()
+	}
+
 	var b strings.Builder
 
 	e.writeClusters(&b, clusters)
 	e.writeBackups(&b, backups)
+	if haveChannel {
+		e.writeAlerting(&b, channel)
+	}
 	e.writeMachines(&b, clusters, machines)
 	e.writeJobs(&b, jobs)
 	e.writeAudit(&b)
@@ -345,6 +384,33 @@ func (e *Exporter) writeBackups(b *strings.Builder, stats []BackupStat) {
 	for _, s := range stats {
 		metric(b, "holzkube_etcd_snapshot_overdue", labels{{"cluster", string(s.Cluster)}}, boolean(s.Overdue))
 	}
+}
+
+// writeAlerting emits the standing of the alerting channel. The age has no
+// series while nothing was ever delivered, for the reason the snapshot age has
+// none.
+func (e *Exporter) writeAlerting(b *strings.Builder, s ChannelStat) {
+	help(b, "holzkube_alerting_enabled", "gauge",
+		"1 when alerts go out: a webhook address is set, the channel is on and this is not a dry run.")
+	metric(b, "holzkube_alerting_enabled", nil, boolean(s.Active))
+
+	help(b, "holzkube_alerting_conditions_firing", "gauge",
+		"Conditions that are open right now, by kind. Every kind is written, zeros included. "+
+			"Counted also while alerts are off.")
+	for _, kind := range slices.Sorted(maps.Keys(s.Open)) {
+		metric(b, "holzkube_alerting_conditions_firing", labels{{"kind", kind}}, float64(s.Open[kind]))
+	}
+
+	help(b, "holzkube_alerting_last_delivery_age_seconds", "gauge",
+		"Seconds since a message was last taken by the receiver. Absent when none ever was. "+
+			"It grows in quiet times too: nothing is sent while nothing changes.")
+	if s.LastDeliveryAgeSeconds >= 0 {
+		metric(b, "holzkube_alerting_last_delivery_age_seconds", nil, s.LastDeliveryAgeSeconds)
+	}
+
+	help(b, "holzkube_alerting_delivery_failing", "gauge",
+		"1 when the last message was given up: refused, or not delivered after the retries.")
+	metric(b, "holzkube_alerting_delivery_failing", nil, boolean(s.Failing))
 }
 
 // writeMachines emits everything counted over the fleet.

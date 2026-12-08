@@ -59,6 +59,40 @@ type Health struct {
 	Warnings   []string    `json:"warnings"`
 	Unreadable []string    `json:"unreadable"`
 	Public     []string    `json:"-"`
+
+	// Rated is every value that was read and judged, past its line or not. It
+	// is not sent either.
+	Rated RatedValues `json:"-"`
+}
+
+// RatedValues are the values Assess judged, in reading order.
+//
+// Whoever watches the host for a change needs the value and a name that stays
+// the same from one reading to the next. The sentences give neither: a key with
+// "82.1 °C" in it would be a new fault every tenth of a degree.
+type RatedValues struct {
+	Temperatures []RatedTemperature
+	Filesystems  []RatedFilesystem
+}
+
+// RatedTemperature is one temperature with the lines it was judged against.
+type RatedTemperature struct {
+	// Key is "temperature/<chip>/<label>"; two chips of one name share it.
+	Key string
+	// Name is how a warning names the sensor.
+	Name                    string
+	Celsius, WarnC, DangerC float64
+}
+
+// RatedFilesystem is one filesystem row's usage. Key and Name say its role and
+// never its path.
+type RatedFilesystem struct {
+	// Key is "filesystem/root", "filesystem/data-directory" or
+	// "filesystem/other".
+	Key  string
+	Name string
+	// TotalBytes is used + available, df's denominator.
+	UsedBytes, TotalBytes uint64
 }
 
 // filesystemWarnPercent is where a filesystem warns: 80 % of what df counts,
@@ -93,6 +127,7 @@ func Assess(l Live) Health {
 		found      []finding
 		unreadable = make([]string, 0)
 		noSensors  bool
+		rated      RatedValues
 	)
 
 	// Temperatures.
@@ -110,7 +145,9 @@ func Assess(l Live) Health {
 		if len(l.Sensors.Value.Temperatures) == 0 && len(l.Sensors.Value.Unread) == 0 {
 			noSensors = true
 		}
-		found = append(found, temperatureFindings(l.Sensors.Value.Temperatures)...)
+		findings, temps := temperatureFindings(l.Sensors.Value.Temperatures)
+		found = append(found, findings...)
+		rated.Temperatures = temps
 	}
 
 	// Filesystems.
@@ -130,6 +167,12 @@ func Assess(l Live) Health {
 			unreadable = append(unreadable, "Usage of "+row.Mount+" reports no capacity.")
 			continue
 		}
+		rated.Filesystems = append(rated.Filesystems, RatedFilesystem{
+			Key:        filesystemKey(row),
+			Name:       publicMount(row),
+			UsedBytes:  row.Usage.Value.UsedBytes,
+			TotalBytes: row.Usage.Value.UsedBytes + row.Usage.Value.AvailableBytes,
+		})
 		if f, ok := filesystemFinding(row, *row.Usage.Value); ok {
 			found = append(found, f)
 		}
@@ -150,7 +193,7 @@ func Assess(l Live) Health {
 		public = append(public, f.public)
 	}
 
-	h := Health{Warnings: warnings, Unreadable: unreadable, Public: public}
+	h := Health{Warnings: warnings, Unreadable: unreadable, Public: public, Rated: rated}
 	switch {
 	case len(warnings) > 0:
 		h.State = HealthWarn
@@ -185,15 +228,22 @@ type finding struct {
 	excess float64
 }
 
-// temperatureFindings is every temperature at or past its warning line.
-func temperatureFindings(temps []inventory.HardwareTemperature) []finding {
+// temperatureFindings is every temperature at or past its warning line, and
+// every temperature as it was judged.
+func temperatureFindings(temps []inventory.HardwareTemperature) ([]finding, []RatedTemperature) {
 	perChip := make(map[string]int, len(temps))
 	for _, t := range temps {
 		perChip[t.Chip]++
 	}
 
 	var out []finding
+	var rated []RatedTemperature
 	for _, t := range temps {
+		name := sensorName(t, perChip[t.Chip])
+		rated = append(rated, RatedTemperature{
+			Key:  "temperature/" + t.Chip + "/" + t.Label,
+			Name: name, Celsius: t.Celsius, WarnC: t.WarnC, DangerC: t.DangerC,
+		})
 		if t.Celsius < t.WarnC {
 			continue
 		}
@@ -202,7 +252,6 @@ func temperatureFindings(temps []inventory.HardwareTemperature) []finding {
 		if f.critical {
 			line = t.DangerC
 		}
-		name := sensorName(t, perChip[t.Chip])
 		figure := fmt.Sprintf("%s °C ≥ %s °C", strconv.FormatFloat(t.Celsius, 'f', 1, 64), formatLine(line))
 		if f.critical {
 			figure += ", critical"
@@ -214,7 +263,7 @@ func temperatureFindings(temps []inventory.HardwareTemperature) []finding {
 		f.excess = relative(t.Celsius, line)
 		out = append(out, f)
 	}
-	return out
+	return out, rated
 }
 
 // filesystemFinding is a filesystem at or past 80 % of used + available.
@@ -255,6 +304,19 @@ func publicMount(row Filesystem) string {
 		return roleDataDir
 	default:
 		return "a filesystem"
+	}
+}
+
+// filesystemKey is the row's role as a key: the same in every reading, and no
+// path in it.
+func filesystemKey(row Filesystem) string {
+	switch {
+	case slices.Contains(row.Roles, roleRoot):
+		return "filesystem/root"
+	case slices.Contains(row.Roles, roleDataDir):
+		return "filesystem/data-directory"
+	default:
+		return "filesystem/other"
 	}
 }
 
