@@ -78,7 +78,12 @@ function Channel({ view }: { view: AlertingView }) {
   const configure = useMutation({
     mutationFn: (update: AlertingUpdate) => api.alerting.configure(update),
     gcTime: 0,
-    onSuccess: (next, update) => {
+    onSuccess: async (next, update) => {
+      // A read still under way may hold the setting as it was, and would put it
+      // back over the answer: a switch would flip back, and the next one would
+      // be worked out from the old state. Cancelled here and not before the
+      // save, because a save can wait a long time for a password.
+      await queryClient.cancelQueries({ queryKey: QUERY_KEY })
       // The answer holds no address, so it can be the cached view as it is.
       queryClient.setQueryData(QUERY_KEY, next)
       if (update.url !== undefined) {

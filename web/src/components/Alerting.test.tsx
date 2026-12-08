@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type AlertingView, alertingSchema, api, onSudoRequired, type SudoChallenge } from '@/api'
@@ -194,6 +194,45 @@ describe('what the alerts card sends', () => {
     await waitFor(() =>
       expect(configure.mock.calls).toEqual([[{ disabled_kinds: ['node-disk', 'host'] }]]),
     )
+  })
+
+  it('does not let a read that was already under way undo a switch', async () => {
+    const user = userEvent.setup()
+    const without = view({
+      kinds: view().kinds.map((k) => (k.kind === 'host' ? { ...k, enabled: false } : k)),
+    })
+    const { client } = renderCard()
+    const host = await screen.findByRole('checkbox', { name: 'This host' })
+
+    // The card reads every few seconds. This read has the setting as it was and
+    // answers only after the save did, which waits for a password, say.
+    let answerLate: (old: AlertingView) => void = () => {}
+    vi.mocked(api.alerting.get).mockReturnValue(
+      new Promise<AlertingView>((resolve) => {
+        answerLate = resolve
+      }),
+    )
+    let saved: (next: AlertingView) => void = () => {}
+    const configure = vi.spyOn(api.alerting, 'configure').mockReturnValue(
+      new Promise<AlertingView>((resolve) => {
+        saved = resolve
+      }),
+    )
+
+    await user.click(host)
+    await waitFor(() => expect(configure).toHaveBeenCalledTimes(1))
+    void client.refetchQueries({ queryKey: ['alerting'] })
+    await waitFor(() => expect(client.isFetching({ queryKey: ['alerting'] })).toBe(1))
+
+    saved(without)
+    await waitFor(() => expect(host).not.toBeChecked())
+    // Give the late answer every chance to arrive before looking.
+    await act(async () => {
+      answerLate(view())
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(host).not.toBeChecked()
+    expect(client.getQueryData(['alerting'])).toEqual(without)
   })
 
   it('has a switch for each of the eight kinds, and none to send without an address', async () => {
