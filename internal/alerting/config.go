@@ -239,9 +239,33 @@ func (s *Service) change(ctx context.Context, u Update) error {
 		}
 		s.st.RetryNotBefore = time.Time{}
 		s.discard()
-	case !after.Active():
+	// A kind that is switched off says nothing, also not in another attempt of
+	// something put together before. What else was in it is found again.
+	case !after.Active(), says(s.st.Pending, switchedOff(before, after)):
 		s.discard()
 	}
 	s.persist()
 	return nil
+}
+
+// switchedOff are the kinds that were watched before a change and are not after.
+func switchedOff(before, after Config) []Kind {
+	var out []Kind
+	for _, k := range Kinds() {
+		if before.KindEnabled(k) && !after.KindEnabled(k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// says reports whether a document may say something about one of these kinds.
+func says(d *Delivery, kinds []Kind) bool {
+	if d == nil || len(kinds) == 0 {
+		return false
+	}
+	// A confirmation names what was open in lines that do not say their kind.
+	return len(d.Lines) > 0 || slices.ContainsFunc(d.Events, func(e Event) bool {
+		return slices.Contains(kinds, e.Kind)
+	})
 }

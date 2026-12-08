@@ -247,6 +247,64 @@ func TestADisabledKindIsNotTrackedAndLeavesQuietly(t *testing.T) {
 	}
 }
 
+// without switches one kind off.
+func without(k alerting.Kind) alerting.Update {
+	kinds := []alerting.Kind{k}
+	return alerting.Update{DisabledKinds: &kinds}
+}
+
+// A document that is still waiting for another attempt is not sent with a kind
+// in it that has been switched off since. What else it held is still told.
+func TestASwitchedOffKindIsNotRetried(t *testing.T) {
+	r := newRig(t)
+	r.answerWith(status(http.StatusInternalServerError))
+	r.tick(1)
+	r.setNode(health.StageDown)
+	r.tick(10)
+	r.setCluster(func(v *inventory.ClusterView) {
+		v.Backup = &model.BackupHealth{Enabled: true, Overdue: true}
+	})
+	r.tick(1) // the node has been down long enough in this very pass
+	if got := decoded(t, r.wantRequests(1, "one document")[0]).Events; len(got) != 2 {
+		t.Fatalf("the document on its way has %d events, want the node and the snapshots", len(got))
+	}
+
+	r.configure(without(alerting.KindBackupOverdue))
+	r.answerWith(nil)
+	r.tick(70) // past every wait before another attempt
+	got := r.requests()[1:]
+	if len(got) != 1 {
+		t.Fatalf("%d documents after switching the kind off, want one", len(got))
+	}
+	events := decoded(t, got[0]).Events
+	if len(events) != 1 || events[0].Condition != alerting.KindNodeUnreachable {
+		t.Errorf("events %+v, want the node alone", events)
+	}
+}
+
+// The confirmation of an address names what is open in lines of prose, which is
+// saying it too.
+func TestASwitchedOffKindIsNotNamedByAConfirmationStillOnItsWay(t *testing.T) {
+	r := newRig(t)
+	r.firstDocument()
+	r.answerWith(status(http.StatusInternalServerError))
+	next := r.hook.URL + "/new"
+	r.configure(toAddress(next))
+	r.tick(2)
+	before := r.requests()
+	if got := before[len(before)-1].body; !bytes.Contains(got, []byte("cp-1 (homelab) is not reachable.")) {
+		t.Fatalf("the confirmation does not name the node: %s", got)
+	}
+
+	r.configure(without(alerting.KindNodeUnreachable))
+	r.answerWith(nil)
+	r.tick(12)
+	got := r.requests()[len(before):]
+	if len(got) != 1 || bytes.Contains(got[0].body, []byte("not reachable")) {
+		t.Fatalf("%d documents after switching the kind off, the first: %s", len(got), got[0].body)
+	}
+}
+
 // addWallLink writes the settings record the way making a wall link does: read,
 // change, write.
 func addWallLink(t *testing.T, st store.SettingsStore, id string) {
