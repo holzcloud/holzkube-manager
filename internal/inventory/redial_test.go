@@ -78,6 +78,17 @@ func TestANodeThatIsDownStaysDownWhileItIsAskedAgain(t *testing.T) {
 		t.Fatalf("moving the machine to a dead address: %v", err)
 	}
 	f.svc.Refresh(ctx, id)
+	// One failed pass is "degraded", the same word as for a node that answers
+	// without its etcd. What tells them apart is that nothing read from the
+	// node is confirmed any more, and the alerts go by that.
+	once, err := f.svc.Machine(ctx, id)
+	if err != nil {
+		t.Fatalf("Machine: %v", err)
+	}
+	if once.Stage != health.StageDegraded || once.TalosVersion.Available {
+		t.Errorf("after one failed pass: stage %s, version available %v; want degraded and not available",
+			once.Stage, once.TalosVersion.Available)
+	}
 	f.svc.Refresh(ctx, id)
 	if got := stage(); got != health.StageDown {
 		t.Fatalf("after two failed passes the node is %s, want down", got)

@@ -189,8 +189,16 @@ func (r *rig) setStage(id string, stage health.Stage) {
 	for i := range r.machines {
 		if string(r.machines[i].ID) == id {
 			r.machines[i].Stage = stage
+			r.machines[i].TalosVersion = nodeLevel(stage)
 		}
 	}
+}
+
+// failRead is the one node after a pass that failed, before it is called down.
+func (r *rig) failRead() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.machines[0] = unread(r.machines[0])
 }
 
 // setNode is the stage of the one node every rig has.

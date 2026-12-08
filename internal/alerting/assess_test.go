@@ -30,7 +30,25 @@ func machineView(id, cluster string, stage health.Stage) inventory.MachineView {
 		Stage:    stage,
 		Hostname: health.Known(health.LevelNone, "view-name-"+id),
 		Addr:     health.Known(health.LevelNone, addrMarker),
+
+		TalosVersion: nodeLevel(stage),
 	}
+}
+
+// nodeLevel is a field read from the node itself, confirmed in the stages in
+// which a node usually is.
+func nodeLevel(stage health.Stage) health.Field[string] {
+	if stage.Live() {
+		return health.Known(health.LevelNode, "v1.14.0")
+	}
+	return health.Stale(health.LevelNode, "v1.14.0", now.Add(-time.Minute), "the node could not be reached")
+}
+
+// unread is a node whose last pass failed and which is not yet called down.
+func unread(v inventory.MachineView) inventory.MachineView {
+	v.Stage = health.StageDegraded
+	v.TalosVersion = nodeLevel(health.StageDown)
+	return v
 }
 
 func clusterView(id, name string) inventory.ClusterView {
@@ -206,6 +224,18 @@ func TestAssessNodeUnreachable(t *testing.T) {
 			}
 			noMarker(t, a, addrMarker, "view-name-")
 		})
+	}
+}
+
+// "degraded" is two things: a node that answers with etcd or Kubernetes not
+// answering, and a node whose one last pass failed altogether. Only the first
+// has been heard from.
+func TestANodeWhoseLastReadFailedIsNotReachableAgain(t *testing.T) {
+	in := oneNode(health.StageDegraded)
+	in.Machines[0] = unread(in.Machines[0])
+	c := mustFind(t, alerting.Assess(in), "node-unreachable/m1")
+	if c.Verdict != alerting.Unknown || c.Sentence != "" {
+		t.Errorf("verdict %v sentence %q, want Unknown", c.Verdict, c.Sentence)
 	}
 }
 

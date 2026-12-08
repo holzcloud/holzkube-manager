@@ -62,6 +62,27 @@ func TestAClockSetBackDoesNotSilenceACondition(t *testing.T) {
 	r.wantTheWholeWaitAgain("after the clock went back")
 }
 
+// After a restart a node that is still dead fails one pass before it is called
+// down. That one pass is not the node answering.
+func TestADeadNodeIsNotTakenForRecoveredAfterARestart(t *testing.T) {
+	r := downForAMinute(t)
+	r.tick(10)
+	r.wantRequests(1, "down")
+	r.service()
+	r.failRead()
+	r.tick(10)
+	r.wantRequests(1, "a failed pass after the restart")
+	if st, _ := r.stored(); len(st.Entries) != 1 {
+		t.Fatalf("entries %+v", st.Entries)
+	} else {
+		for _, e := range st.Entries {
+			if !e.Firing || !e.ClearSince.IsZero() {
+				t.Errorf("the dead node is on its way to an all-clear: %+v", e)
+			}
+		}
+	}
+}
+
 // The same for the all-clear: a node that answered for a minute before the
 // daemon stopped has not been seen answering for two.
 func TestTheTimeTheDaemonWasStoppedDoesNotRecoverANode(t *testing.T) {

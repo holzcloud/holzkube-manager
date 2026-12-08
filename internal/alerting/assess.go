@@ -169,7 +169,10 @@ func (p *pass) machine(v inventory.MachineView, rec model.Machine) {
 	case v.Stage == health.StageDown:
 		c.Verdict, c.Severity = Firing, SeverityCritical
 		c.Sentence = name + " is not reachable."
-	case v.Stage.Live():
+	// "degraded" is also the one failed pass before a node is called down, so a
+	// live stage alone does not say the node answered. A field read from the
+	// node itself does: it is available only while the last pass got one.
+	case v.Stage.Live() && v.TalosVersion.Available:
 		c.Verdict = OK
 		c.Sentence = name + " is reachable again."
 	}
