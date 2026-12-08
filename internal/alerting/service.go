@@ -88,6 +88,10 @@ type Service struct {
 
 	// testedAt is when the last test message was started.
 	testedAt time.Time
+
+	// judgedAt is when the last pass was taken into the state, and zero until
+	// the first one of this process.
+	judgedAt time.Time
 }
 
 // New builds the service and reads the stored state.
@@ -118,6 +122,8 @@ func New(d Deps) *Service {
 	if how == (Loaded{}) {
 		s.written, _ = st.Encode()
 	}
+	// The daemon was not running between the last pass and now.
+	s.tracker.forgetHolds()
 	return s
 }
 
@@ -220,6 +226,13 @@ func (s *Service) judge(ctx context.Context, in Input) (outgoing, bool) {
 	}
 
 	now := s.now()
+	// No pass for a while, or a clock that went forward or back since the last
+	// one.
+	if gap := now.Sub(s.judgedAt); !s.judgedAt.IsZero() && (gap < 0 || gap > unwatchedAfter*s.deps.Every) {
+		s.tracker.forgetHolds()
+	}
+	s.judgedAt = now
+
 	in.Now, in.Firing = now, s.tracker.IsFiring
 	s.tracker.Apply(Assess(in), now, cfg.KindEnabled)
 

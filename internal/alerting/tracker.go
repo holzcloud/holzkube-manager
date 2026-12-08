@@ -204,6 +204,17 @@ func (t *Tracker) clear(c Condition, now time.Time) bool {
 	return *e != before
 }
 
+// forgetHolds starts every waiting time over. A waiting time is time somebody
+// watched: after a restart, a long gap or a moved clock the stored start of one
+// says nothing about how long the condition has been seen. What was announced
+// stands.
+func (t *Tracker) forgetHolds() {
+	for key, e := range t.st.Entries {
+		t.interrupt(key)
+		e.MissingSince = time.Time{}
+	}
+}
+
 // interrupt stops every running hold of a key. What was announced stands.
 func (t *Tracker) interrupt(key string) bool {
 	e, known := t.st.Entries[key]

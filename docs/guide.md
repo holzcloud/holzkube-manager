@@ -2742,7 +2742,9 @@ off.
 
 What the receiver was told is kept in `alerting/state.json` in the [data
 directory](#data-directory), so a restart, the hourly update included, does not
-report it all again.
+report it all again. A waiting time that was running does start over, and so it
+does when no check ran for two minutes or the clock was set forward or back:
+only time that was watched counts.
 
 Switching alerts on, which saving the first address does, does not report what
 already stands one problem at a time. It is recorded as known, and **one

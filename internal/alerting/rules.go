@@ -85,6 +85,11 @@ const SensorGoneAfter = time.Hour
 // passes of the sampler, after which the wall turns grey too.
 const HardwareFreshFor = 3 * history.FineStep
 
+// unwatchedAfter is how many periods may lie between two passes before the
+// time between them counts as watched by nobody, and every waiting time starts
+// over. It is above one so that a slow pass is not a gap. Our own judgement.
+const unwatchedAfter = 4
+
 // noHold is for sources that are discrete already, or have a rule of their own:
 // a certificate stands on a rung, a snapshot is overdue after twice its
 // interval, a drift counts after a day.
