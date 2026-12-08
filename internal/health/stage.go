@@ -28,7 +28,8 @@ const (
 	// than as a claim.
 	StageUnknown Stage = iota
 
-	// StageConnecting is dialling, or redialling after a failure.
+	// StageConnecting is dialling, or redialling after a failure. A node that
+	// is already StageDown keeps that while it is redialled.
 	StageConnecting
 
 	// StageWatching is connected with reads succeeding.
