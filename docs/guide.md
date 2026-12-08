@@ -2796,6 +2796,11 @@ webhook receiver**. A filesystem of the host is named by its role, not by its
 path. The document never holds the address, an error text of a node, a network
 address, the subject of a certificate or a digest.
 
+Nor does it hold a node's hardware UUID. In `node.id` and `key` a node goes by
+an identifier made up for this installation, which stays the same across
+restarts and updates and cannot be turned back without the state file. A state
+file that is lost or cannot be used gives every node a new one.
+
 Two receivers, **from their own documentation and not tried by this project
 against a real service**:
 

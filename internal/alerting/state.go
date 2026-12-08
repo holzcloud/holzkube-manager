@@ -71,10 +71,16 @@ const (
 // is no queue.
 //
 // No field of it, or of any type it reaches, may carry an address, a token or
-// any other secret: it is a plain file. The sentences in it contain names the
-// operator gave to clusters and nodes.
+// any other secret that opens something: it is a plain file. The sentences in
+// it contain names the operator gave to clusters and nodes.
 type State struct {
 	Format int `json:"format"`
+
+	// NodeKey makes the identifiers nodes go by in documents. It opens nothing:
+	// who can read this file can read the machines' own ids beside it. It is
+	// here because the keys of Entries are made with it, so that the two are
+	// kept, lost and replaced together.
+	NodeKey string `json:"node_key"`
 
 	// Baselined is false until what already stood was recorded: the next active
 	// pass does that before it reports anything.

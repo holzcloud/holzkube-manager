@@ -39,9 +39,9 @@ const (
 // changing what one means, needs a new version. testdata/document-v1.json
 // holds the form.
 //
-// It never carries an address, an error text of a node, the subject of a
-// certificate, a digest or a path of this installation. It goes to somebody
-// else's service.
+// It never carries an address, a node's hardware UUID, an error text of a node,
+// the subject of a certificate, a digest or a path of this installation. It
+// goes to somebody else's service.
 type Document struct {
 	Version int `json:"version"`
 

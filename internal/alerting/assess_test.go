@@ -69,6 +69,9 @@ func clusterRecord(id, name string) model.Cluster {
 	return model.Cluster{ID: model.ClusterID(id), Name: name}
 }
 
+// nid is the name a node goes by where Assess was given no key of its own.
+func nid(id string) string { return alerting.NodeIdentifier("", model.MachineID(id)) }
+
 // oneNode is one cluster "homelab" with one node "cp-1" in the given stage.
 func oneNode(stage health.Stage) alerting.Input {
 	return alerting.Input{
@@ -203,7 +206,7 @@ func TestAssessNodeUnreachable(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.stage.String(), func(t *testing.T) {
 			a := alerting.Assess(oneNode(tt.stage))
-			c := mustFind(t, a, "node-unreachable/m1")
+			c := mustFind(t, a, "node-unreachable/"+nid("m1"))
 			if c.Verdict != tt.verdict || c.Severity != tt.severity || c.Sentence != tt.sentence {
 				t.Errorf("verdict %v severity %q sentence %q, want %v %q %q",
 					c.Verdict, c.Severity, c.Sentence, tt.verdict, tt.severity, tt.sentence)
@@ -212,7 +215,7 @@ func TestAssessNodeUnreachable(t *testing.T) {
 				c.Scope != (alerting.Scope{Kind: alerting.KindNodeUnreachable, Subject: "m1"}) {
 				t.Errorf("kind %q scope %+v", c.Kind, c.Scope)
 			}
-			if c.Cluster != (alerting.Ref{ID: "c1", Name: "homelab"}) || c.Node != (alerting.Ref{ID: "m1", Name: "cp-1"}) {
+			if c.Cluster != (alerting.Ref{ID: "c1", Name: "homelab"}) || c.Node != (alerting.Ref{ID: nid("m1"), Name: "cp-1"}) {
 				t.Errorf("cluster %+v node %+v", c.Cluster, c.Node)
 			}
 			want := alerting.Hold{ForWarning: 5 * time.Minute, ForCritical: 5 * time.Minute, Clear: 2 * time.Minute}
@@ -233,7 +236,7 @@ func TestAssessNodeUnreachable(t *testing.T) {
 func TestANodeWhoseLastReadFailedIsNotReachableAgain(t *testing.T) {
 	in := oneNode(health.StageDegraded)
 	in.Machines[0] = unread(in.Machines[0])
-	c := mustFind(t, alerting.Assess(in), "node-unreachable/m1")
+	c := mustFind(t, alerting.Assess(in), "node-unreachable/"+nid("m1"))
 	if c.Verdict != alerting.Unknown || c.Sentence != "" {
 		t.Errorf("verdict %v sentence %q, want Unknown", c.Verdict, c.Sentence)
 	}
@@ -265,7 +268,7 @@ func TestAnExpiredClientCertificateSilencesTheNodes(t *testing.T) {
 	for _, stage := range []health.Stage{health.StageDown, health.StageWatching} {
 		in := oneNode(stage)
 		in.Machines[0].CertificateExpired = true
-		c := mustFind(t, alerting.Assess(in), "node-unreachable/m1")
+		c := mustFind(t, alerting.Assess(in), "node-unreachable/"+nid("m1"))
 		if c.Verdict != alerting.Unknown || c.Severity != "" || c.Sentence != "" {
 			t.Errorf("stage %v with an expired certificate: %+v, want Unknown", stage, c)
 		}
@@ -292,7 +295,7 @@ func TestARunningJobSilencesItsNodes(t *testing.T) {
 		if silent {
 			want = alerting.Unknown
 		}
-		for _, key := range []string{"node-unreachable/m1", "node-unreachable/m2"} {
+		for _, key := range []string{"node-unreachable/" + nid("m1"), "node-unreachable/" + nid("m2")} {
 			if c := mustFind(t, a, key); c.Verdict != want {
 				t.Errorf("job %s: %s is %v, want %v", state, key, c.Verdict, want)
 			}
@@ -301,7 +304,7 @@ func TestARunningJobSilencesItsNodes(t *testing.T) {
 
 	other := oneNode(health.StageDown)
 	other.Jobs = []model.Job{{Cluster: "c2", State: model.JobRunning}}
-	if c := mustFind(t, alerting.Assess(other), "node-unreachable/m1"); c.Verdict != alerting.Firing {
+	if c := mustFind(t, alerting.Assess(other), "node-unreachable/"+nid("m1")); c.Verdict != alerting.Firing {
 		t.Errorf("a job of another cluster silenced this node: %v", c.Verdict)
 	}
 }

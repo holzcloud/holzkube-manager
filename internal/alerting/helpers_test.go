@@ -201,6 +201,11 @@ func (r *rig) failRead() {
 	r.machines[0] = unread(r.machines[0])
 }
 
+// downEntry is the key of "not reachable" for a node of this rig.
+func (r *rig) downEntry(id string) string {
+	return "node-unreachable/" + alerting.NodeIdentifier(r.svc.StateInMemory().NodeKey, model.MachineID(id))
+}
+
 // setNode is the stage of the one node every rig has.
 func (r *rig) setNode(stage health.Stage) { r.setStage("m1", stage) }
 

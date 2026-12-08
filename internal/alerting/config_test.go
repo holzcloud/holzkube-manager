@@ -235,7 +235,7 @@ func TestADisabledKindIsNotTrackedAndLeavesQuietly(t *testing.T) {
 	}
 	r.tick(20)
 	r.wantRequests(1, "a kind that was switched off says nothing, also no recovery")
-	if st, raw := r.stored(); st.Entries[downKey] != nil {
+	if st, raw := r.stored(); st.Entries[r.downEntry("m1")] != nil {
 		t.Fatalf("on disk: %s", raw)
 	}
 
@@ -463,8 +463,8 @@ func TestASettingChangedWhileADocumentIsOnItsWay(t *testing.T) {
 
 	// The answer is about a document that no longer exists.
 	st := r.svc.StateInMemory()
-	if st.Entries[downKey].Announced || st.LastDelivery != nil || !st.SetupPending {
-		t.Fatalf("entry %+v, last delivery %+v", st.Entries[downKey], st.LastDelivery)
+	if st.Entries[r.downEntry("m1")].Announced || st.LastDelivery != nil || !st.SetupPending {
+		t.Fatalf("entry %+v, last delivery %+v", st.Entries[r.downEntry("m1")], st.LastDelivery)
 	}
 }
 

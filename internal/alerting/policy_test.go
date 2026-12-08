@@ -98,7 +98,7 @@ func TestAFailedDeliveryIsNotMarkedDeliveredByTheService(t *testing.T) {
 	r := newRig(t)
 	r.answerWith(status(http.StatusBadRequest))
 	r.firstDocument()
-	if st, raw := r.stored(); st.Entries[downKey] == nil || st.Entries[downKey].Announced {
+	if st, raw := r.stored(); st.Entries[r.downEntry("m1")] == nil || st.Entries[r.downEntry("m1")].Announced {
 		t.Fatalf("on disk: %s", raw)
 	}
 
@@ -171,7 +171,7 @@ func TestAFailedDocumentIsRetriedHourlyWhileOpen(t *testing.T) {
 	if b := became(st, doc.DeliveryID); !slices.Equal(b, []string{"delivered", "delivered"}) {
 		t.Fatalf("ring %v", b)
 	}
-	if !st.Entries[downKey].Announced || !st.Entries["node-unreachable/m2"].Announced || !st.RetryNotBefore.IsZero() {
+	if !st.Entries[r.downEntry("m1")].Announced || !st.Entries[r.downEntry("m2")].Announced || !st.RetryNotBefore.IsZero() {
 		t.Fatalf("on disk: %s", raw)
 	}
 }
@@ -357,7 +357,7 @@ func TestADormantChannelSendsNothingAndKeepsTracking(t *testing.T) {
 			r.tick(500)
 			r.wantRequests(0, "hours of a node being down")
 			st, raw := r.stored()
-			if e := st.Entries[downKey]; e == nil || !e.Firing || e.Announced || st.Baselined {
+			if e := st.Entries[r.downEntry("m1")]; e == nil || !e.Firing || e.Announced || st.Baselined {
 				t.Fatalf("on disk: %s", raw)
 			}
 		})
@@ -378,7 +378,7 @@ func TestADormantChannelSendsNothingAndKeepsTracking(t *testing.T) {
 				t.Fatalf("on disk: %s", raw)
 			}
 			// Nobody was told, so it does not count as told.
-			if st.Entries[downKey].Announced {
+			if st.Entries[r.downEntry("m1")].Announced {
 				t.Fatalf("a dropped document counts as told: %s", raw)
 			}
 		})

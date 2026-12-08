@@ -126,8 +126,8 @@ func (p *pass) clusterCertificates(v inventory.ClusterView, rec model.Cluster) {
 		if g.authority {
 			c.Key += "authority/" + g.name
 		} else {
-			c.Key += "issued/" + g.name + "/" + string(g.node)
-			c.Node = nodeRef(p.machines[g.node])
+			c.Key += "issued/" + g.name + "/" + p.nodeID(g.node)
+			c.Node = p.nodeRef(p.machines[g.node])
 			what += " on " + c.Node.Name
 		}
 		c.Verdict, c.Severity = rung(it.Urgency)

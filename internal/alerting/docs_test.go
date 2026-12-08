@@ -110,6 +110,7 @@ func TestTheDocumentationSaysWhatTheProductDoes(t *testing.T) {
 			"that there is no heartbeat":               "heartbeat",
 			"that a mountpoint goes to the receiver":   "mountpoint",
 			"that a volume's own name goes with it":    "/var/mnt/<name>",
+			"that a node's UUID does not go":           "hardware uuid",
 		} {
 			if !strings.Contains(text, word) {
 				t.Errorf("the Alerts section of the guide does not say %s (looked for %q)", what, word)

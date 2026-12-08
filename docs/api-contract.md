@@ -4659,9 +4659,9 @@ renaming or removing one, or changing what one means, needs a new version.
   "text": "1 thing needs attention, 1 recovered\ncp-1 (R&D) is not reachable.\nThe etcd snapshots of R&D are on schedule again.\n…and 3 more",
   "open": 2,
   "events": [
-    { "id": "e_91b2c4d0a7e35f61", "condition": "node-unreachable", "key": "node-unreachable/m1",
+    { "id": "e_91b2c4d0a7e35f61", "condition": "node-unreachable", "key": "node-unreachable/n_7d41e8b2c9a05f36",
       "transition": "attention", "severity": "critical",
-      "cluster": { "id": "c1", "name": "R&D" }, "node": { "id": "m1", "name": "cp-1" },
+      "cluster": { "id": "c1", "name": "R&D" }, "node": { "id": "n_7d41e8b2c9a05f36", "name": "cp-1" },
       "since": "2026-10-16T08:00:00Z", "sentence": "cp-1 (R&D) is not reachable." }
   ],
   "more": 3
@@ -4687,11 +4687,19 @@ renaming or removing one, or changing what one means, needs a new version.
 | `key` | stable for one thing from document to document; treat it as opaque |
 | `transition` | what happened, below |
 | `severity` | `warning` or `critical`; on a recovery, what had been reported |
-| `cluster`, `node` | `{ "id", "name" }` of the stored record; left out where it does not apply |
+| `cluster`, `node` | `{ "id", "name" }`; `name` is that of the stored record, `cluster.id` its id, `node.id` as below; left out where it does not apply |
 | `since` | when it started; left out when not known |
 | `sentence` | one line saying it, at most 300 characters |
 
 `message` and `text` are at most 3500 characters.
+
+`node.id` is made up for this installation (`n_` and 16 hex digits), and the
+keys of a node's conditions use the same. It is **not** the node's hardware
+UUID, nor the id the other routes of this API call the machine by: it is an
+HMAC of that id under a random value kept in `alerting/state.json`, so it
+cannot be turned back or checked against a guess without that file. It stays the
+same for a node across restarts and updates. A state file that is lost or cannot
+be used gives every node a new one.
 
 | `condition` | what it is about |
 |---|---|
@@ -4722,9 +4730,9 @@ bytes; a receiver drops repetitions by it.
 names, and for `node-disk` the mountpoint of the node's filesystem, a volume
 somebody named themselves included (`/var/mnt/<name>`). A filesystem of the
 `host` is named by its role, not by its path. **What is never in it:** the
-webhook address, an error text of a node, a network address of a node or of a
-cluster endpoint, the subject of a certificate, a digest, a path of the
-holzkube-manager installation.
+webhook address, a node's hardware UUID, an error text of a node, a network
+address of a node or of a cluster endpoint, the subject of a certificate, a
+digest, a path of the holzkube-manager installation.
 
 ### Delivery
 

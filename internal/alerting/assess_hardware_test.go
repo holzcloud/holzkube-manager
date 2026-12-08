@@ -51,9 +51,9 @@ func wasFiring(keys ...string) func(string) bool {
 	}
 }
 
-const (
-	tempKey = "node-temperature/m1/k10temp/Tctl"
-	diskKey = "node-disk/m1//var"
+var (
+	tempKey = "node-temperature/" + nid("m1") + "/k10temp/Tctl"
+	diskKey = "node-disk/" + nid("m1") + "//var"
 )
 
 func TestATemperatureOnTheLineDoesNotFlap(t *testing.T) {
@@ -101,7 +101,7 @@ func TestACriticalTemperature(t *testing.T) {
 	}
 	if c.Kind != alerting.KindNodeTemperature ||
 		c.Scope != (alerting.Scope{Kind: alerting.KindNodeTemperature, Subject: "m1"}) ||
-		c.Node != (alerting.Ref{ID: "m1", Name: "cp-1"}) || c.Cluster.Name != "homelab" {
+		c.Node != (alerting.Ref{ID: nid("m1"), Name: "cp-1"}) || c.Cluster.Name != "homelab" {
 		t.Errorf("scope %+v node %+v cluster %+v", c.Scope, c.Node, c.Cluster)
 	}
 }

@@ -169,11 +169,11 @@ func TestAnIssuedCertificateIsPerNode(t *testing.T) {
 		node     string
 		sentence string
 	}{
-		"cluster-certificate/c1/issued/etcd peer/m1": {alerting.Firing, alerting.SeverityWarning, "cp-1",
+		"cluster-certificate/c1/issued/etcd peer/" + nid("m1"): {alerting.Firing, alerting.SeverityWarning, "cp-1",
 			"The etcd peer certificate of homelab on cp-1 will expire in 10 days. Talos renews it long before that, so a rotation on that node is stuck."},
-		"cluster-certificate/c1/issued/etcd peer/m2": {alerting.Firing, alerting.SeverityCritical, "cp-2",
+		"cluster-certificate/c1/issued/etcd peer/" + nid("m2"): {alerting.Firing, alerting.SeverityCritical, "cp-2",
 			"The etcd peer certificate of homelab on cp-2 will expire in 2 days. Talos renews it long before that, so a rotation on that node is stuck."},
-		"cluster-certificate/c1/issued/etcd peer/m3": {alerting.OK, "", "cp-3",
+		"cluster-certificate/c1/issued/etcd peer/" + nid("m3"): {alerting.OK, "", "cp-3",
 			"The etcd peer certificate of homelab on cp-3 is valid for a long time again."},
 	} {
 		c := mustFind(t, a, key)
@@ -262,7 +262,7 @@ func TestConfigDriftAfterTheBanner(t *testing.T) {
 	young := threeControlPlanes()
 	young.Clusters[0].ConfigDrift = drift(driftItem("m1", model.ConfigStateDrift, now.Add(-23*time.Hour)))
 	a := alerting.Assess(young)
-	c := mustFind(t, a, "config-drift/m1")
+	c := mustFind(t, a, "config-drift/"+nid("m1"))
 	if c.Verdict != alerting.OK || c.Severity != "" {
 		t.Errorf("23 hours: %+v", c)
 	}
@@ -276,14 +276,14 @@ func TestConfigDriftAfterTheBanner(t *testing.T) {
 	old := threeControlPlanes()
 	old.Clusters[0].ConfigDrift = drift(driftItem("m1", model.ConfigStateDrift, since))
 	a = alerting.Assess(old)
-	c = mustFind(t, a, "config-drift/m1")
+	c = mustFind(t, a, "config-drift/"+nid("m1"))
 	if c.Verdict != alerting.Firing || c.Severity != alerting.SeverityWarning || !c.Since.Equal(since) ||
 		c.Sentence != "cp-1 (homelab) has differed from its baseline for more than a day." {
 		t.Errorf("25 hours: %+v", c)
 	}
 	if c.Hold != (alerting.Hold{}) || c.Kind != alerting.KindConfigDrift ||
 		c.Scope != (alerting.Scope{Kind: alerting.KindConfigDrift, Subject: "c1"}) ||
-		c.Node != (alerting.Ref{ID: "m1", Name: "cp-1"}) {
+		c.Node != (alerting.Ref{ID: nid("m1"), Name: "cp-1"}) {
 		t.Errorf("hold %+v scope %+v node %+v", c.Hold, c.Scope, c.Node)
 	}
 	if !looked(a, alerting.KindConfigDrift, "c1") {
@@ -292,7 +292,7 @@ func TestConfigDriftAfterTheBanner(t *testing.T) {
 
 	exactly := threeControlPlanes()
 	exactly.Clusters[0].ConfigDrift = drift(driftItem("m1", model.ConfigStateDrift, now.Add(-configdrift.BannerAfter)))
-	if got := mustFind(t, alerting.Assess(exactly), "config-drift/m1").Verdict; got != alerting.Firing {
+	if got := mustFind(t, alerting.Assess(exactly), "config-drift/"+nid("m1")).Verdict; got != alerting.Firing {
 		t.Errorf("exactly at the banner: %v, and the banner is up", got)
 	}
 }
@@ -304,10 +304,10 @@ func TestADriftStaysFiringWhileTheNodeIsUnreadable(t *testing.T) {
 		driftItem("m2", model.ConfigStateUnreadable, time.Time{}),
 	)
 	a := alerting.Assess(in)
-	if c := mustFind(t, a, "config-drift/m1"); c.Verdict != alerting.Firing {
+	if c := mustFind(t, a, "config-drift/"+nid("m1")); c.Verdict != alerting.Firing {
 		t.Errorf("a known drift of a node that stopped answering: %+v", c)
 	}
-	if c := mustFind(t, a, "config-drift/m2"); c.Verdict != alerting.Unknown {
+	if c := mustFind(t, a, "config-drift/"+nid("m2")); c.Verdict != alerting.Unknown {
 		t.Errorf("an unreadable node with no known drift: %+v", c)
 	}
 }
@@ -324,7 +324,7 @@ func TestConfigDriftStatesThatAreNotJudgedAreUnknown(t *testing.T) {
 	} {
 		in := threeControlPlanes()
 		in.Clusters[0].ConfigDrift = drift(driftItem("m1", state, time.Time{}))
-		c := mustFind(t, alerting.Assess(in), "config-drift/m1")
+		c := mustFind(t, alerting.Assess(in), "config-drift/"+nid("m1"))
 		if c.Verdict != want {
 			t.Errorf("state %q: %v, want %v", state, c.Verdict, want)
 		}

@@ -29,11 +29,11 @@ func (p *pass) configDrift(v inventory.ClusterView, rec model.Cluster) {
 			continue
 		}
 		c := Condition{
-			Key:     string(KindConfigDrift) + "/" + string(it.Machine),
+			Key:     string(KindConfigDrift) + "/" + p.nodeID(it.Machine),
 			Kind:    KindConfigDrift,
 			Scope:   scope,
 			Cluster: clusterRef(rec),
-			Node:    nodeRef(node),
+			Node:    p.nodeRef(node),
 			Hold:    noHold(),
 		}
 		name := nodeName(c.Node, c.Cluster)

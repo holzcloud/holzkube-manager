@@ -129,13 +129,13 @@ func (p *pass) nodeHardware(rec model.Machine, cluster model.Cluster) {
 	p.out.GoneAfter[temps] = SensorGoneAfter
 	p.out.Looked[disks] = true
 
-	node, in := nodeRef(rec), clusterRef(cluster)
+	node, in := p.nodeRef(rec), clusterRef(cluster)
 	name := nodeName(node, in) + ": "
 	found := worstByKey{}
 
 	for _, t := range r.Temperatures {
 		c := Condition{
-			Key:  string(KindNodeTemperature) + "/" + id + "/" + t.Chip + "/" + t.Label,
+			Key:  string(KindNodeTemperature) + "/" + node.ID + "/" + t.Chip + "/" + t.Label,
 			Kind: KindNodeTemperature, Scope: temps, Cluster: in, Node: node,
 			Hold: temperatureHold(),
 		}
@@ -153,7 +153,7 @@ func (p *pass) nodeHardware(rec model.Machine, cluster model.Cluster) {
 			continue
 		}
 		c := Condition{
-			Key:  string(KindNodeDisk) + "/" + id + "/" + f.Mount,
+			Key:  string(KindNodeDisk) + "/" + node.ID + "/" + f.Mount,
 			Kind: KindNodeDisk, Scope: disks, Cluster: in, Node: node,
 			Hold: diskHold(),
 		}

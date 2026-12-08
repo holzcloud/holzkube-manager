@@ -26,9 +26,9 @@ func goldenDelivery() alerting.Delivery {
 		ID: "d_3f9c0a6e51b24f08", Kind: alerting.DocumentAttention, CreatedAt: documentAt,
 		Events: []alerting.Event{
 			{
-				ID: "e_91b2c4d0a7e35f61", Key: "node-unreachable/m1", Kind: alerting.KindNodeUnreachable,
+				ID: "e_91b2c4d0a7e35f61", Key: "node-unreachable/n_7d41e8b2c9a05f36", Kind: alerting.KindNodeUnreachable,
 				Transition: alerting.TransitionAttention, Severity: alerting.SeverityCritical,
-				Cluster: cluster, Node: alerting.Ref{ID: "m1", Name: "cp-1"},
+				Cluster: cluster, Node: alerting.Ref{ID: "n_7d41e8b2c9a05f36", Name: "cp-1"},
 				Since: documentAt.Add(-5 * time.Minute), Sentence: "cp-1 (R&D) is not reachable.",
 			},
 			{

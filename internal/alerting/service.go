@@ -111,6 +111,15 @@ func New(d Deps) *Service {
 	}
 
 	st, how := LoadState(d.StatePath, d.Read, d.Log)
+	var written []byte
+	if how == (Loaded{}) {
+		written, _ = st.Encode()
+	}
+	// Made once and then kept: the first pass writes it, before anything is
+	// sent under it.
+	if st.NodeKey == "" {
+		st.NodeKey = newNodeKey()
+	}
 	s := &Service{
 		deps:     d,
 		log:      d.Log,
@@ -118,9 +127,7 @@ func New(d Deps) *Service {
 		poke:     make(chan struct{}, 1),
 		st:       st,
 		tracker:  NewTracker(st, d.NewID),
-	}
-	if how == (Loaded{}) {
-		s.written, _ = st.Encode()
+		written:  written,
 	}
 	// The daemon was not running between the last pass and now.
 	s.tracker.forgetHolds()
@@ -233,7 +240,7 @@ func (s *Service) judge(ctx context.Context, in Input) (outgoing, bool) {
 	}
 	s.judgedAt = now
 
-	in.Now, in.Firing = now, s.tracker.IsFiring
+	in.Now, in.Firing, in.NodeKey = now, s.tracker.IsFiring, s.st.NodeKey
 	s.tracker.Apply(Assess(in), now, cfg.KindEnabled)
 
 	keep := make(map[model.MachineID]bool, len(in.Machines))

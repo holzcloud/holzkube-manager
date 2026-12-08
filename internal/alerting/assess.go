@@ -57,6 +57,10 @@ type Input struct {
 	// Firing says whether a key was firing at the last look, for the
 	// hysteresis. Nil means nothing was.
 	Firing func(key string) bool
+
+	// NodeKey is what the nodes' identifiers are made with; see
+	// NodeIdentifier. A machine's own id is never in a key or a Ref.
+	NodeKey string
 }
 
 // pass is one run of Assess.
@@ -152,11 +156,11 @@ func (p *pass) machine(v inventory.MachineView, rec model.Machine) {
 	p.out.Looked[unreachable] = true
 
 	c := Condition{
-		Key:     string(KindNodeUnreachable) + "/" + string(v.ID),
+		Key:     string(KindNodeUnreachable) + "/" + p.nodeID(v.ID),
 		Kind:    KindNodeUnreachable,
 		Scope:   unreachable,
 		Cluster: clusterRef(cluster),
-		Node:    nodeRef(rec),
+		Node:    p.nodeRef(rec),
 		Hold:    nodeUnreachableHold(),
 	}
 	name := nodeName(c.Node, c.Cluster)
@@ -210,7 +214,11 @@ func (p *pass) add(c Condition) { p.out.Conditions = append(p.out.Conditions, c)
 
 func clusterRef(c model.Cluster) Ref { return Ref{ID: string(c.ID), Name: c.Name} }
 
-func nodeRef(m model.Machine) Ref { return Ref{ID: string(m.ID), Name: m.Hostname} }
+// nodeID and nodeRef are how a node is named in what leaves this machine. A
+// Scope keeps the machine's own id: it stays here.
+func (p *pass) nodeID(id model.MachineID) string { return NodeIdentifier(p.in.NodeKey, id) }
+
+func (p *pass) nodeRef(m model.Machine) Ref { return Ref{ID: p.nodeID(m.ID), Name: m.Hostname} }
 
 // nodeName is how a sentence names a node: "cp-1 (homelab)".
 func nodeName(node, cluster Ref) string {

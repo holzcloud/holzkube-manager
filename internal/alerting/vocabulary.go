@@ -136,14 +136,15 @@ const (
 	Firing
 )
 
-// Ref names a cluster or a node. Name is the name of the stored record.
+// Ref names a cluster or a node. Name is the name of the stored record; a
+// node's ID is its NodeIdentifier and not the machine's own id.
 type Ref struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
 // Scope is one thing a pass can look at: a kind and a machine id, a cluster id
-// or "host".
+// or "host". It is stored and never sent.
 type Scope struct {
 	Kind    Kind   `json:"kind"`
 	Subject string `json:"subject"`

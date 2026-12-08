@@ -53,7 +53,7 @@ func TestTracerADownNodeIsAnnouncedOnceAndTheRestartDoesNotRepeatIt(t *testing.T
 		!strings.Contains(ev.Sentence, "cp-1") || !strings.Contains(ev.Sentence, "homelab") {
 		t.Fatalf("event %+v", ev)
 	}
-	if st, raw := r.stored(); st.Entries[downKey] == nil || !st.Entries[downKey].Announced || st.Pending != nil {
+	if st, raw := r.stored(); st.Entries[r.downEntry("m1")] == nil || !st.Entries[r.downEntry("m1")].Announced || st.Pending != nil {
 		t.Fatalf("on disk: %s", raw)
 	}
 
@@ -77,7 +77,7 @@ func TestTracerADownNodeIsAnnouncedOnceAndTheRestartDoesNotRepeatIt(t *testing.T
 		t.Fatalf("recovery %+v", back)
 	}
 	st, raw := r.stored()
-	if _, still := st.Entries[downKey]; still {
+	if _, still := st.Entries[r.downEntry("m1")]; still {
 		t.Fatalf("the entry is still on disk: %s", raw)
 	}
 	r.tick(10)
@@ -96,7 +96,7 @@ func TestTracerADownNodeIsAnnouncedOnceAndTheRestartDoesNotRepeatIt(t *testing.T
 		r.setNode(health.StageDown)
 		r.tick(30)
 		r.wantRequests(0, "a node that was down before anybody watched")
-		if st, raw := r.stored(); !st.Baselined || st.Entries[downKey] == nil || !st.Entries[downKey].Announced {
+		if st, raw := r.stored(); !st.Baselined || st.Entries[r.downEntry("m1")] == nil || !st.Entries[r.downEntry("m1")].Announced {
 			t.Fatalf("on disk: %s", raw)
 		}
 	})
@@ -138,7 +138,7 @@ func TestTheServiceRunsOnAContextWithoutADeadline(t *testing.T) {
 	r.answerWith(nil)
 	r.tick(3)
 	r.wantRequests(2, "the next attempt")
-	if st, raw := r.stored(); st.Pending != nil || !st.Entries[downKey].Announced {
+	if st, raw := r.stored(); st.Pending != nil || !st.Entries[r.downEntry("m1")].Announced {
 		t.Fatalf("on disk: %s", raw)
 	}
 }
