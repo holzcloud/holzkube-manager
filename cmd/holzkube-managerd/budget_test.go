@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/alerting"
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
 	"github.com/holzcloud/holzkube-manager/internal/httpapi/handlers"
 	"github.com/holzcloud/holzkube-manager/internal/imagefactory"
@@ -175,6 +176,10 @@ const (
 	// reason kubeSummaryCall is: they are asked at the same time under ONE shared
 	// deadline, so together they cannot take longer than k8srelease.Budget.
 	kubernetesReleasesCall callClass = "kubernetes-releases"
+
+	// The sixth family: the operator's own webhook receiver, which only the
+	// test message route waits for. One attempt, with the sender's deadline.
+	webhookCall callClass = "webhook"
 )
 
 // kubernetesReleasesLookup is the call the three routes that build a Kubernetes
@@ -222,6 +227,8 @@ func (u upstreamCall) budget() (time.Duration, bool) {
 		return kube.SummaryBudget, true
 	case kubernetesReleasesCall:
 		return k8srelease.Budget, true
+	case webhookCall:
+		return alerting.AttemptTimeout, true
 	default:
 		return 0, false
 	}
@@ -777,6 +784,19 @@ var routeBudgets = slices.Concat([]routeBudget{
 			"is more than one minor away the plan also asks for the newest patch of the minors " +
 			"on the way, once, under one deadline; the sum is declared for the one kind that " +
 			"has both.",
+	},
+	{
+		route: "POST /api/v1/alerting/test",
+		calls: []upstreamCall{
+			{name: "alerting.Sender.Send: one POST to the stored webhook address", class: webhookCall},
+		},
+		routeDeadline: handlers.AlertingTestRouteBudget,
+		verdict:       withinBudget,
+		clipping:      uncut,
+		why: "The handler calls SendTest once, and the sender makes exactly one POST with no " +
+			"retry while a request is waiting (retrying is the service's own loop). The class " +
+			"is the deadline of that one attempt; the route's ceiling is it plus room for the " +
+			"handler's own work.",
 	},
 	{
 		route: "GET /api/v1/clusters/{id}/etcd/members",
@@ -1893,6 +1913,10 @@ func TestEveryRouteThatReachesUpstreamHasABudgetRow(t *testing.T) {
 		// record in the data directory and sends nothing to a node, which is
 		// also why a cluster adopted read-only may do it.
 		"POST /api/v1/machines/{id}/config/drift/confirm",
+		// The alerting setting and what became of it: one settings record in
+		// the data directory and the service's memory. Saving an address sends
+		// nothing while the request is open; the next pass of the service does.
+		"GET /api/v1/alerting", "PUT /api/v1/alerting",
 	} {
 		noUpstream[r] = true
 	}
@@ -2119,6 +2143,10 @@ func TestRouteBudgetTableReadsTheRealConstants(t *testing.T) {
 		t.Errorf("imagefactory.ManifestTimeout = %s, and the declarations in this table were "+
 			"computed against 30s. Recheck every row rather than editing this line",
 			imagefactory.ManifestTimeout)
+	}
+	if alerting.AttemptTimeout != 10*time.Second {
+		t.Errorf("alerting.AttemptTimeout = %s, and the test message row was computed against "+
+			"10s. Recheck the row rather than editing this line", alerting.AttemptTimeout)
 	}
 	if k8srelease.Budget != 10*time.Second {
 		t.Errorf("k8srelease.Budget = %s, and the three Kubernetes plan rows were computed "+

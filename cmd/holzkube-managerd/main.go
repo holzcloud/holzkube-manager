@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/alerting"
 	"github.com/holzcloud/holzkube-manager/internal/audit"
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 	"github.com/holzcloud/holzkube-manager/internal/auth/oidc"
@@ -632,37 +633,6 @@ func run(args []string) error {
 		},
 	})
 
-	// The Prometheus export. It reads the same read model the API
-	// serves rather than a second one of its own: a metric that disagreed with
-	// the screen would send an operator looking for a fault in the cluster
-	// that was actually a fault here.
-	//
-	// chainOK is captured by value on purpose. It is the startup verification
-	// verdict, and that is the point: a break found at startup has to
-	// stay reported, not stop being reported because nothing re-checked.
-	metricsExporter := metrics.New(metrics.Deps{
-		Machines: inv.Machines,
-		Clusters: inv.Clusters,
-		Jobs:     engine.List,
-		Backups: func(ctx context.Context) ([]metrics.BackupStat, error) {
-			clusters, err := st.Clusters().List(ctx)
-			if err != nil {
-				return nil, err
-			}
-			now := time.Now()
-			out := make([]metrics.BackupStat, 0, len(clusters))
-			for _, c := range clusters {
-				h := upgradeSvc.BackupHealthFor(c, now)
-				if h == nil {
-					continue
-				}
-				out = append(out, metrics.BackupStatFrom(c.ID, *h))
-			}
-			return out, nil
-		},
-		AuditChainIntact: func() bool { return chainOK },
-	})
-
 	// The identity provider, if one is configured. New performs no network I/O:
 	// discovery happens on first use, so that a provider which is down -- quite
 	// possibly because it runs on the cluster this tool exists to repair --
@@ -726,6 +696,86 @@ func run(args []string) error {
 		Actions:          hostActions,
 	})
 
+	// Alerting: one webhook, told when something starts or stops needing
+	// attention. It reads what the screens and the exporter read, and asks no
+	// node itself. The setting lives on the settings record, what was told in
+	// a file of its own in the data directory, both written through the store.
+	// In --dry-run it is built and run like always and sends nothing.
+	alerts := alerting.New(alerting.Deps{
+		Machines: inv.Machines,
+		Clusters: inv.Clusters,
+		Records: func(ctx context.Context) (alerting.Records, error) {
+			machines, err := st.Machines().List(ctx)
+			if err != nil {
+				return alerting.Records{}, err
+			}
+			clusters, err := st.Clusters().List(ctx)
+			if err != nil {
+				return alerting.Records{}, err
+			}
+			return alerting.Records{Machines: machines, Clusters: clusters}, nil
+		},
+		Jobs:      engine.List,
+		Host:      hostCollector.Latest,
+		Config:    alerting.NewSettingsConfig(st.Settings(), time.Now),
+		StatePath: alerting.StatePath(cfg.DataDir),
+		Read:      fsstore.ReadFile,
+		Write:     fsstore.WriteFileAtomic,
+		Sender:    alerting.NewSender(),
+		DryRun:    cfg.DryRun,
+		Log:       logger,
+	})
+
+	// The Prometheus export. It reads the same read model the API
+	// serves rather than a second one of its own: a metric that disagreed with
+	// the screen would send an operator looking for a fault in the cluster
+	// that was actually a fault here.
+	//
+	// chainOK is captured by value on purpose. It is the startup verification
+	// verdict, and that is the point: a break found at startup has to
+	// stay reported, not stop being reported because nothing re-checked.
+	metricsExporter := metrics.New(metrics.Deps{
+		Machines: inv.Machines,
+		Clusters: inv.Clusters,
+		Jobs:     engine.List,
+		Backups: func(ctx context.Context) ([]metrics.BackupStat, error) {
+			clusters, err := st.Clusters().List(ctx)
+			if err != nil {
+				return nil, err
+			}
+			now := time.Now()
+			out := make([]metrics.BackupStat, 0, len(clusters))
+			for _, c := range clusters {
+				h := upgradeSvc.BackupHealthFor(c, now)
+				if h == nil {
+					continue
+				}
+				out = append(out, metrics.BackupStatFrom(c.ID, *h))
+			}
+			return out, nil
+		},
+		AuditChainIntact: func() bool { return chainOK },
+		// How the alerting channel stands, by kind and without a single name:
+		// this page needs no session.
+		Alerting: func() (metrics.ChannelStat, bool) {
+			stat := alerts.ChannelStat(time.Now())
+			open := make(map[string]int, len(stat.Open))
+			for kind, n := range stat.Open {
+				open[string(kind)] = n
+			}
+			age := -1.0
+			if stat.LastDeliveryAge >= 0 {
+				age = stat.LastDeliveryAge.Seconds()
+			}
+			return metrics.ChannelStat{
+				Active:                 stat.Active,
+				Open:                   open,
+				LastDeliveryAgeSeconds: age,
+				Failing:                stat.Failing,
+			}, true
+		},
+	})
+
 	deps := httpapi.Deps{
 		Store:      st,
 		Audit:      auditLog,
@@ -751,6 +801,8 @@ func run(args []string) error {
 		Confirmer:   confirmer,
 		Config:      configSvc,
 		Drift:       drift,
+		// Inside the literal like the rest: see above.
+		Alerting:    alerts,
 		Provision:   provisionSvc,
 		Upgrade:     upgradeSvc,
 		Power:       powerSvc,
@@ -818,8 +870,15 @@ func run(args []string) error {
 			}
 			return machines, clusters, nil
 		},
-		Hardware: inv.Hardware,
-		Host:     hostCollector.Sample,
+		// The one reader of a node's temperatures and disks. Alerting only
+		// listens to what was read for the charts; a second reader would ask
+		// every node twice for the same figures.
+		Hardware: func(ctx context.Context, id model.MachineID) (inventory.HardwareView, error) {
+			view, err := inv.Hardware(ctx, id)
+			alerts.ObserveHardware(id, view, err)
+			return view, err
+		},
+		Host: hostCollector.Sample,
 		Apps: history.KubeApps(func(ctx context.Context, cluster model.ClusterID) (*kube.Client, error) {
 			return inv.KubeClient(ctx, cluster)
 		}, time.Now),
@@ -849,6 +908,14 @@ func run(args []string) error {
 	driftCtx, stopDrift := context.WithCancel(context.Background())
 	defer stopDrift()
 	go drift.Run(driftCtx, time.Minute)
+
+	// The alerts, a first pass a minute after start so that the supervisors
+	// have looked once. Same rule for the context as above: no deadline and no
+	// request behind it. Every delivery attempt gets its own deadline in the
+	// sender. TestTheDaemonWiresAlerting holds this.
+	alertCtx, stopAlerts := context.WithCancel(context.Background())
+	defer stopAlerts()
+	go alerts.Run(alertCtx, time.Minute)
 
 	// The keeper of disabled nodes: one that comes up anyway is cordoned and
 	// said so in the log. Not in --dry-run, which promises to change nothing
@@ -1060,6 +1127,7 @@ func routeTable(deps httpapi.Deps) []httpapi.Route {
 		handlers.JobRoutes(deps),
 		handlers.ConfigRoutes(deps),
 		handlers.ConfigDriftRoutes(deps),
+		handlers.AlertingRoutes(deps),
 		handlers.ProvisionRoutes(deps),
 		handlers.UpgradeRoutes(deps),
 		handlers.PowerRoutes(deps),

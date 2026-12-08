@@ -66,6 +66,13 @@ just said, nothing cached or guessed.
   the node page, as a row on the cluster card and in `/metrics`, and as a banner
   once it has stayed unconfirmed for a day; "this is intended" makes the new
   state the baseline and changes nothing on the node.
+- **Alerts:** a message to one webhook when something needs attention: a node
+  that stays unreachable, a disk or a temperature over its line, overdue etcd
+  snapshots, a certificate close to expiry, configuration drift that has stood
+  for a day. One message per change rather than per check, and one when it is
+  fine again. Set up in Settings, where the address is treated as a secret.
+  Nothing is sent while the machine it runs on is off
+  ([guide](docs/guide.md#alerts)).
 - **Configuration changes:** a patch is planned against what the node has right
   now, and the apply is refused, with a sentence saying what changed, if somebody
   changed the node in between (talosctl, another operator). Two applies to one

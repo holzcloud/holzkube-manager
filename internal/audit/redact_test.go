@@ -332,3 +332,44 @@ func TestConfigApplyKeepsItsBaseDigestAndNothingOfThePatches(t *testing.T) {
 	}
 	assertNoSecret(t, got, secretArg)
 }
+
+// TestAlertingConfigureNeverPermitsTheURL: the webhook address carries a token
+// and the archive is never deleted, so only the switches are kept in clear.
+func TestAlertingConfigureNeverPermitsTheURL(t *testing.T) {
+	const secret = "SECRETTOKEN-3f9c0a6e51b24f08"
+	got := Params("alerting.configure", map[string]any{
+		"url":            "https://ntfy.example.com/holzkube?token=" + secret,
+		"address":        "https://ntfy.example.com/" + secret,
+		"token":          secret,
+		"enabled":        true,
+		"disabled_kinds": []any{"config-drift", "host"},
+	})
+
+	for _, key := range []string{"url", "address", "token"} {
+		if got[key] != RedactedMarker {
+			t.Errorf("%s = %v, want %q", key, got[key], RedactedMarker)
+		}
+	}
+	if got["enabled"] != true {
+		t.Errorf("enabled = %v, want it passed through", got["enabled"])
+	}
+	if kinds, ok := got["disabled_kinds"].([]any); !ok || len(kinds) != 2 || kinds[0] != "config-drift" || kinds[1] != "host" {
+		t.Errorf("disabled_kinds = %#v, want the two words in clear", got["disabled_kinds"])
+	}
+	assertNoSecret(t, got, secret)
+}
+
+// TestAlertingTestPermitsNothing: the test message takes nothing from the
+// request, so nothing sent along with it is worth keeping.
+func TestAlertingTestPermitsNothing(t *testing.T) {
+	const secret = "SECRETTOKEN-3f9c0a6e51b24f08"
+	got := Params("alerting.test", map[string]any{
+		"url": "https://ntfy.example.com/" + secret, "enabled": true,
+	})
+	for key, value := range got {
+		if value != RedactedMarker {
+			t.Errorf("%s = %v, want %q", key, value, RedactedMarker)
+		}
+	}
+	assertNoSecret(t, got, secret)
+}

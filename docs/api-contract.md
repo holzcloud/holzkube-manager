@@ -336,7 +336,11 @@ kept forever, and an internal message in it is free reconnaissance.
 `params` on the intent is the request body **after allowlist redaction**.
 A field that is not explicitly permitted for that action appears as the literal
 `"<redacted>"`; the key survives so the record shows what was sent, the value
-does not. An unknown nested object is replaced whole rather than walked. The
+does not. An unknown nested object is replaced whole rather than walked. A
+permitted field is written only when its value has the JSON type the field is
+declared to hold; anything else is the same `"<redacted>"`, also when the request
+is refused for it. `null` stays `null`. Records written before this check are
+read and verified as they stand. The
 allowlist lives in `internal/audit/redact.go`; adding a parameter to a later
 action requires adding it there on purpose. There is no list of forbidden
 fields, because such a list forgets the next secret.
@@ -470,10 +474,11 @@ Maintenance mode is not an exemption — `ApplyConfiguration` on an unconfigured
 node is refused like everything else, because it is the most consequential
 mutation the product performs.
 
-The scope is deliberately the Talos wire and nothing else. A schematic created
-while dry-run is on still writes a record to the store and to the audit archive,
-and still contacts the Image Factory. `--dry-run` is about what reaches a
-**node**.
+The scope is deliberately the Talos wire, with one addition: alerts. A dry run
+sends nothing to the webhook and writes no alert state, because a rehearsal must
+not bother a third party (see "Alerting"). Everything else is as it was: a
+schematic created while dry-run is on still writes a record to the store and to
+the audit archive, and still contacts the Image Factory.
 
 A mutation refused by dry-run answers **403 `forbidden.dry-run`**. It is its own
 code rather than a generic refusal because the remedy is not on the operator's
@@ -1204,6 +1209,10 @@ The four configuration drift series are the one exception, and it is stated:
 `holzkube_node_config_drift` and `holzkube_node_config_read_age_seconds` carry the
 host name as `node`, as `holzkube_node_certificate_seconds` does, and so grow with
 the fleet. See "Configuration drift".
+
+The four `holzkube_alerting_*` series carry one label at most, `kind`, from a
+fixed list: no node, no cluster and nothing about where alerts go. See
+"Alerting".
 
 `holzkube_cluster_client_certificate_seconds` may be **negative**. An expired
 certificate is a named state, not a missing metric: the failure it describes
@@ -2466,8 +2475,8 @@ archive useless, because it would record `sh -lc` and the interesting half would
 sit in an argument nobody reads. `command` is therefore a LIST: a string would
 have to be split by something, and whatever split it would be a shell.
 
-*The command is the event.* Every argument is archived in clear, which is only
-possible because of the first decision.
+*The archive does not hold the command.* The record names the container; the
+`command` list is written as `<redacted>`.
 
 *It runs as the operator.* A cluster with no `act_as` set refuses
 (`conflict.exec-refused`) rather than quietly using `system:masters` — a fallback
@@ -4556,6 +4565,246 @@ scrape time, so a value is up to one pass (three hours) old:
 that `Redact` does not cover, a rotated secret value) and what a read-only
 reading costs a node are in `docs/guide.md`.
 
+## Alerting
+
+holzkube-manager looks at what it already knows every 30 seconds and tells one
+webhook when something **starts** needing attention, becomes worse, or is fine
+again. It reports transitions, not states: a condition that stays is not sent
+again. There is no heartbeat, so silence from the channel does not say that all
+is well; if the machine holzkube-manager runs on is down, nothing is sent.
+
+Asking a node is not part of it. It reads what the screens and `/metrics` read,
+and the temperatures and disks the history sampler reads for the charts.
+
+### Routes
+
+All three are an administrator's, the read too.
+
+| Method | Path | Role | Destructive | Action | Notes |
+|---|---|---|---|---|---|
+| `GET` | `/api/v1/alerting` | **admin** | no | — | the setting and what became of it; never the address |
+| `PUT` | `/api/v1/alerting` | **admin** | **yes** | `alerting.configure` | `{ "url"?, "enabled"?, "disabled_kinds"? }`; `200` with the same view as the `GET` |
+| `POST` | `/api/v1/alerting/test` | **admin** | no | `alerting.test` | one test message to the stored address; the body is not read |
+
+**The webhook address goes in and never comes out.** It may carry a token. No
+answer of these routes holds it, the one to the `PUT` included, and no error
+repeats what was sent. What is shown of it is the scheme, the host and the port.
+
+In the `PUT`, a field left out or `null` stays as it is. An empty `url` removes
+the address. A first address with `enabled` left out switches the channel on.
+`disabled_kinds` replaces the list of switched-off kinds. `<redacted>` as `url`
+is refused, so that an answer or a record sent back does not replace the stored
+address with the placeholder.
+
+A new address, or switching the channel on, is confirmed by one message of kind
+`test`. Switching it on records what is open at that moment and names it there,
+instead of reporting each as new.
+
+### The view
+
+```json
+{
+  "state": "on",
+  "configured": true, "enabled": true, "dry_run": false,
+  "target": { "display": "https://ntfy.example.com", "scheme": "https",
+              "host": "ntfy.example.com", "port": "", "plain": false, "loopback": false },
+  "kinds": [{ "kind": "node-unreachable", "label": "Node not reachable", "enabled": true }],
+  "changed_at": "…",
+  "delivering": { "at": "…", "attempts": 1, "next_attempt_at": "…", "class": "timeout" },
+  "last_delivery": { "at": "…", "ok": true, "class": "ok", "status": 204, "attempts": 1 },
+  "last_test": null,
+  "open": [{ "kind": "node-unreachable", "severity": "critical",
+             "sentence": "cp-1 (homelab) is not reachable.", "since": "…", "announced": true }],
+  "events": [{ "id": "e_…", "at": "…", "kind": "node-unreachable", "transition": "attention",
+               "severity": "critical", "sentence": "…", "delivery": "delivered" }]
+}
+```
+
+Lists are never `null`. `target`, `delivering`, `last_delivery` and `last_test`
+are `null` when there is nothing to say. `kinds` holds all eight. `events` is the
+newest first, at most 50; `delivery` is `pending`, `delivered`, `failed` or
+`not-sent`, and one entry with the transition `baseline` stands for what was
+open when watching began. `plain` marks `http://`, where the token travels
+unencrypted; `loopback` marks an address that does not leave the machine.
+
+| `state` | what it says |
+|---|---|
+| `not-set-up` | no address is stored |
+| `paused` | there is an address and the channel is off |
+| `dry-run` | the channel is on and the process runs with `--dry-run`: nothing is sent |
+| `on` | changes are sent |
+
+The test message answers `200` also when the receiver did not take it, because
+the route made its attempt:
+
+```json
+{ "at": "…", "ok": false, "class": "refused-by-endpoint", "status": 401 }
+```
+
+### The document
+
+The body of the `POST` to the webhook, `Content-Type: application/json`. It is a
+published interface, version 1: keys may be added and the version stays;
+renaming or removing one, or changing what one means, needs a new version.
+
+```json
+{
+  "version": 1,
+  "kind": "attention",
+  "delivery_id": "d_3f9c0a6e51b24f08",
+  "created_at": "2026-10-16T08:05:00Z",
+  "source": "holzkube-manager",
+  "title": "1 thing needs attention, 1 recovered",
+  "message": "cp-1 (R&D) is not reachable.\nThe etcd snapshots of R&D are on schedule again.\n…and 3 more",
+  "text": "1 thing needs attention, 1 recovered\ncp-1 (R&D) is not reachable.\nThe etcd snapshots of R&D are on schedule again.\n…and 3 more",
+  "open": 2,
+  "events": [
+    { "id": "e_91b2c4d0a7e35f61", "condition": "node-unreachable", "key": "node-unreachable/n_7d41e8b2c9a05f36",
+      "transition": "attention", "severity": "critical",
+      "cluster": { "id": "c1", "name": "R&D" }, "node": { "id": "n_7d41e8b2c9a05f36", "name": "cp-1" },
+      "since": "2026-10-16T08:00:00Z", "sentence": "cp-1 (R&D) is not reachable." }
+  ],
+  "more": 3
+}
+```
+
+| key | what it holds |
+|---|---|
+| `version` | `1`; read it first |
+| `kind` | `attention`, or `test` for the test message and the confirmation of a new address |
+| `delivery_id` | the same for every retry of one document |
+| `created_at` | when the document was put together, UTC in whole seconds |
+| `source` | `holzkube-manager` |
+| `title`, `message`, `text` | the same news as prose, for receivers that know nothing of this document and look for one of these keys; `text` is the title and the message |
+| `open` | how many conditions are open, whether this document names them or not |
+| `events` | what happened, at most 20; empty, never `null`, in a `test` document |
+| `more` | how many events did not fit; they follow in the next document |
+
+| key of an event | what it holds |
+|---|---|
+| `id` | of this event |
+| `condition` | the kind of condition, below |
+| `key` | stable for one thing from document to document; treat it as opaque |
+| `transition` | what happened, below |
+| `severity` | `warning` or `critical`; on a recovery, what had been reported |
+| `cluster`, `node` | `{ "id", "name" }`; `name` is that of the stored record, `cluster.id` its id, `node.id` as below; left out where it does not apply |
+| `since` | when it started; left out when not known |
+| `sentence` | one line saying it, at most 300 characters |
+
+`message` and `text` are at most 3500 characters.
+
+`node.id` is made up for this installation (`n_` and 16 hex digits), and the
+keys of a node's conditions use the same. It is **not** the node's hardware
+UUID, nor the id the other routes of this API call the machine by: it is an
+HMAC of that id under a random value kept in `alerting/state.json`, so it
+cannot be turned back or checked against a guess without that file. It stays the
+same for a node across restarts and updates. A state file that is lost or cannot
+be used gives every node a new one.
+
+| `condition` | what it is about |
+|---|---|
+| `node-unreachable` | a node of a cluster stopped answering |
+| `node-temperature` | a sensor of a node is past its line |
+| `node-disk` | a filesystem of a node is filling up |
+| `host` | temperature or disk of the machine holzkube-manager runs on |
+| `backup-overdue` | scheduled etcd snapshots of a cluster stopped |
+| `client-certificate` | the certificate this installation talks to a cluster with is running out |
+| `cluster-certificate` | a certificate on the control-plane nodes is running out |
+| `config-drift` | a node has differed from its baseline for more than a day |
+
+| `transition` | what it says |
+|---|---|
+| `attention` | it started to need attention |
+| `worsened` | it was reported as `warning` and is `critical` now |
+| `recovered` | it is fine again; only for something that was reported |
+
+| `severity` | what it says |
+|---|---|
+| `warning` | needs looking at |
+| `critical` | needs looking at now |
+
+**Delivery is at least once.** A retry has the same `delivery_id` and the same
+bytes; a receiver drops repetitions by it.
+
+**What is in it:** the names the operator gave to clusters and nodes, sensor
+names, and for `node-disk` the mountpoint of the node's filesystem, a volume
+somebody named themselves included (`/var/mnt/<name>`). A filesystem of the
+`host` is named by its role, not by its path. **What is never in it:** the
+webhook address, a node's hardware UUID, an error text of a node, a network
+address of a node or of a cluster endpoint, the subject of a certificate, a
+digest, a path of the holzkube-manager installation.
+
+### Delivery
+
+One attempt has 10 seconds. A redirect is not followed. The TLS certificate is
+always verified and that cannot be switched off; `http://` is allowed. The proxy
+variables of the environment apply. At most 4 KiB of the answer are read and
+thrown away. There are at least 30 seconds between two documents.
+
+| `class` | when | retried |
+|---|---|---|
+| `ok` | a 2xx answer | — |
+| `timeout` | no answer within the attempt's time | yes |
+| `unreachable` | no connection, or one that broke | yes |
+| `rate-limited` | `425` or `429` | yes |
+| `server-error` | `408`, `5xx` or another odd status | yes |
+| `tls` | a certificate that is not trusted, or no TLS at all | no |
+| `refused-by-endpoint` | any other `4xx` | no |
+| `redirect` | a `3xx` | no |
+| `bad-address` | no request could be made from the stored address | no |
+| `dry-run` | not sent because of `--dry-run`; no attempt is made | no |
+
+A failed attempt that is retried is tried again 1, 5 and 30 minutes after the
+failure, four attempts in all. `Retry-After` on `425`, `429` and `503` is waited
+for, up to 5 minutes, when it is longer than the step. After a document was
+given up, what has still not been told goes into a new one an hour later, and so
+on while it stays. The confirmation of a new address is not sent
+again once given up.
+
+The test message is one attempt with no retry, at most one every 10 seconds. It
+goes to the stored address, also while the channel is paused.
+
+### Errors
+
+| answer | when |
+|---|---|
+| `502` `upstream.alerting-unavailable` | this instance was started without alerting; all three routes |
+| `400` `validation.failed` | `errors[]` names `url` or `disabled_kinds` with a fixed reason, never with the input |
+| `409` `store.conflict` | the settings were written by something else at the same time, several times over; nothing was saved |
+| `409` `conflict.alerting-not-configured` | a test message with no stored address |
+| `403` `forbidden.dry-run` | a test message in a dry run |
+| `429` `ratelimit.delayed` | a test message within 10 seconds of the last one; `Retry-After` is set |
+
+A `PUT` in a dry run is stored: the setting is the operator's own act. Nothing
+is sent, and what was told is kept in memory only. This is the one place
+`--dry-run` reaches further than the Talos wire (see "Dry-run").
+
+### Audit
+
+`alerting.configure` records `enabled` and `disabled_kinds` in clear and the
+address as `<redacted>`: the record says that one was sent and never what it was.
+`url` is in no allowlist. `alerting.test` records nothing of the request.
+
+### Budget
+
+The `GET` and the `PUT` wait for nothing outside this process: saving an address
+sends nothing while the request is open. The test message waits for one attempt,
+10 seconds, under a route deadline of 15.
+
+### Metrics
+
+Four series in `/metrics` (see "`/metrics`: the one route outside the versioned
+API"), so that something outside can notice when the channel has gone quiet. Their
+only label is `kind`; they name no node, no cluster and no address.
+
+- `holzkube_alerting_enabled`: `1` when alerts go out (an address, switched on,
+  not a dry run).
+- `holzkube_alerting_conditions_firing`: open conditions by `kind`, all eight
+  written, zeros included.
+- `holzkube_alerting_last_delivery_age_seconds`: seconds since a document was
+  last delivered; absent when none ever was. It grows in quiet times too.
+- `holzkube_alerting_delivery_failing`: `1` when the last document was given up.
+
 ## Provisioning
 
 ### Three reads and one write
@@ -4688,16 +4937,15 @@ installation scanned 10.0.0.0/24" are different events, and the second is the
 one somebody reviewing an unexpected connection on their own network is looking
 for.
 
-### The allowlist may name a list
+### The allowlist names a type
 
-An allowlist entry written with a `[]` suffix — `patch_ids[]`, `addrs[]` —
-permits a list of scalars. Every element still goes through the same check, an
-over-long list is refused, and a list holding an object or another list is
-refused whole. A field **not** marked that way still refuses a list, so
-`username` is unchanged: a caller sending a list there is sending a shape that
-field does not have.
+An entry says what its field holds: a plain name is a string, `:bool` a boolean,
+`:number` a number, and a `[]` suffix — `patch_ids[]`, `addrs[]` — a list of
+strings. An over-long list is refused, and a list holding anything but strings is
+refused whole. `:structure` is an object or a list that the record does not write
+down (`labels`, `selector`, `groups`, `command`, `items`): it is `<redacted>`.
 
-It exists because a record can be incomplete in a way that matters.
+The list exists because a record can be incomplete in a way that matters.
 `config.apply` names its patches by id, and a run whose ids are `<redacted>` is a
 record that says a configuration was applied and cannot say which one.
 

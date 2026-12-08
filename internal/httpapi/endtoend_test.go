@@ -23,6 +23,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/holzcloud/holzkube-manager/internal/alerting"
 	"github.com/holzcloud/holzkube-manager/internal/audit"
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 	"github.com/holzcloud/holzkube-manager/internal/configdrift"
@@ -70,6 +71,9 @@ type harness struct {
 	// for a pass (Tick) instead of waiting three hours for one.
 	drift *configdrift.Service
 
+	// alerting is the service behind the alerting routes, set by withAlerting.
+	alerting *alerting.Service
+
 	// confirmer is the one the routes check tokens with: set by withJobs, and
 	// by withHostActions when withJobs was not given. A test that needs a
 	// token no route would issue -- a node's, to try on a host route -- issues
@@ -107,6 +111,20 @@ type harnessConfig struct {
 	allowedHosts         []string
 	factoryBase          string
 	wrapStore            func(store.Store) store.Store
+	alerting             func(*harness) *alerting.Service
+	logTo                io.Writer
+}
+
+// withAlerting adds the alerting service, built over the harness's own store
+// and data directory. Without it the routes are registered and answer 502.
+func withAlerting(build func(*harness) *alerting.Service) harnessOpt {
+	return func(c *harnessConfig) { c.alerting = build }
+}
+
+// withLogTo keeps what the HTTP layer logs, for a test about what may not be
+// in a log.
+func withLogTo(w io.Writer) harnessOpt {
+	return func(c *harnessConfig) { c.logTo = w }
 }
 
 // withAllowedHosts turns the host allowlist on.
@@ -305,11 +323,16 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 		seen = cfg.wrapStore(st)
 	}
 
+	logTo := cfg.logTo
+	if logTo == nil {
+		logTo = io.Discard
+	}
+
 	deps := httpapi.Deps{
 		Store:        seen,
 		Audit:        al,
 		Auth:         au,
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger:       slog.New(slog.NewTextHandler(logTo, nil)),
 		SudoWindow:   5 * time.Minute,
 		AuditChain:   httpapi.ChainStatus{OK: chainOK, BrokenAtLine: brokenLine, File: chainFile},
 		AllowedHosts: cfg.allowedHosts,
@@ -461,6 +484,12 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 	if cfg.upgrade != nil {
 		deps.Upgrade = cfg.upgrade(h2)
 	}
+	// Before the route list, like everything in deps: it is copied by value
+	// into each ...Routes call below.
+	if cfg.alerting != nil {
+		h2.alerting = cfg.alerting(h2)
+		deps.Alerting = h2.alerting
+	}
 	if cfg.registerProvisionJob != nil && h2.jobs != nil {
 		cfg.registerProvisionJob(h2.jobs, h2)
 	}
@@ -552,6 +581,7 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 		handlers.JobRoutes(deps),
 		handlers.ConfigRoutes(deps),
 		handlers.ConfigDriftRoutes(deps),
+		handlers.AlertingRoutes(deps),
 		handlers.ProvisionRoutes(deps),
 		handlers.UpgradeRoutes(deps),
 		handlers.AuthorityRoutes(deps),

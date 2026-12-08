@@ -407,3 +407,77 @@ func TestUnreadableIsNeverHealthy(t *testing.T) {
 		}
 	})
 }
+
+// Whoever watches the host needs every value that was judged, not only the ones
+// past their line: "back below the line" is a value too.
+func TestHealthCarriesEveryRatedValueItRead(t *testing.T) {
+	t.Parallel()
+
+	h := Assess(hostLive(sensorsRead(
+		sensorAt("cpu_thermal", "temp1", 50, 80, 110),
+		sensorAt("k10temp", "Tctl", 85, 80, 95),
+		sensorAt("nct6798", "SYSTIN", 40, 70, 85),
+		sensorAt("nct6798", "temp2", 41, 70, 85),
+	), fsRow("/", 20, 80), fsData("/srv/data", 90, 10)))
+
+	temps := []RatedTemperature{
+		{Key: "temperature/cpu_thermal/temp1", Name: "cpu_thermal", Celsius: 50, WarnC: 80, DangerC: 110},
+		{Key: "temperature/k10temp/Tctl", Name: "k10temp Tctl", Celsius: 85, WarnC: 80, DangerC: 95},
+		{Key: "temperature/nct6798/SYSTIN", Name: "nct6798 SYSTIN", Celsius: 40, WarnC: 70, DangerC: 85},
+		{Key: "temperature/nct6798/temp2", Name: "nct6798 temp2", Celsius: 41, WarnC: 70, DangerC: 85},
+	}
+	if !reflect.DeepEqual(h.Rated.Temperatures, temps) {
+		t.Errorf("temperatures = %+v, want %+v", h.Rated.Temperatures, temps)
+	}
+	rows := []RatedFilesystem{
+		{Key: "filesystem/root", Name: "/", UsedBytes: 20, TotalBytes: 100},
+		{Key: "filesystem/data-directory", Name: "data directory", UsedBytes: 90, TotalBytes: 100},
+	}
+	if !reflect.DeepEqual(h.Rated.Filesystems, rows) {
+		t.Errorf("filesystems = %+v, want %+v", h.Rated.Filesystems, rows)
+	}
+
+	// What was not read is not rated.
+	h = Assess(hostLive(Hidden[Sensors](failed), fsHidden("/", noStatfs), fsRow("/empty", 0, 0)))
+	if len(h.Rated.Temperatures) != 0 || len(h.Rated.Filesystems) != 0 {
+		t.Errorf("rated without a reading: %+v", h.Rated)
+	}
+}
+
+func TestRatedValuesNeverCarryAPath(t *testing.T) {
+	t.Parallel()
+
+	other := fsRow("/srv/path-marker/other", 90, 10)
+	other.Roles = []string{}
+	h := Assess(hostLive(sensorsRead(), fsData("/srv/path-marker/data", 90, 10), other))
+	if len(h.Rated.Filesystems) != 2 {
+		t.Fatalf("rated = %+v", h.Rated.Filesystems)
+	}
+	for _, f := range h.Rated.Filesystems {
+		if strings.Contains(f.Key, "path-marker") || strings.Contains(f.Name, "path-marker") {
+			t.Errorf("a path left in %+v", f)
+		}
+	}
+	if got := h.Rated.Filesystems[1]; got.Key != "filesystem/other" || got.Name != "a filesystem" {
+		t.Errorf("a row without a role = %+v", got)
+	}
+}
+
+func TestRatedIsNotSerialised(t *testing.T) {
+	t.Parallel()
+
+	h := Assess(hostLive(sensorsRead(sensorAt("cpu_thermal", "temp1", 43.21, 80, 110)),
+		fsRow("/", 123456789, 987654321)))
+	if len(h.Rated.Temperatures) != 1 || len(h.Rated.Filesystems) != 1 {
+		t.Fatalf("rated = %+v", h.Rated)
+	}
+	raw, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, not := range []string{"Rated", "rated", "43.21", "123456789", "1111111110", "filesystem/root"} {
+		if strings.Contains(string(raw), not) {
+			t.Errorf("%s carries %q", raw, not)
+		}
+	}
+}
