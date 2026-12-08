@@ -50,6 +50,24 @@ const (
 // allowlist maps an action token to the parameter paths that may appear in
 // clear. Nested paths are dotted; every entry names a leaf, never a branch.
 //
+// An entry also says what the field holds, and only a value of that JSON type is
+// written: a name alone would let whatever a client puts under it into the
+// archive, including from a request the route goes on to refuse.
+//
+//	"name"             a string
+//	"locked:bool"      true or false
+//	"keep:number"      a number
+//	"patch_ids[]"      a list of strings
+//	"items:structure"  an object or a list the record does not write down:
+//	                   whatever is sent is the marker
+//
+// The type is the one the route decodes the field into, so "graceful" in a map
+// of job parameters is a string. A null is written as null.
+//
+// labels, selector, groups, command and items are structures. Where a comment on
+// their entry below speaks of keeping them in clear, the record does not: it
+// holds the marker.
+//
 // The first two entries permit exactly one field each, both of them identifiers
 // the operator chose for themselves and neither of them a credential.
 // Everything else -- passwords on setup, login and password change, and every
@@ -108,7 +126,7 @@ var allowlist = map[string][]string{
 	// Whether the lock was opened or closed is the entire content of the
 	// event, and it is not a secret. A lock change with a redacted direction
 	// would be a record that says something happened and not what.
-	"cluster.lock": {"locked"},
+	"cluster.lock": {"locked:bool"},
 
 	// Account management. Four entries, and what they permit is
 	// decided by one question: six months from now, what does somebody
@@ -172,12 +190,12 @@ var allowlist = map[string][]string{
 	// relabelled a node" without saying to what answers nothing. What makes
 	// that safe here and not elsewhere is that nothing observed writes a
 	// label, so a label can never be a value a node reported.
-	"machine.labels": {"labels"},
+	"machine.labels": {"labels:structure"},
 
 	// The class as a whole: its name, what it is for, and the conditions it
 	// selects on. Six months later the archive is the only place that says
 	// what a class meant at the moment it was used.
-	"machine-class.put": {"name", "description", "selector"},
+	"machine-class.put": {"name", "description", "selector:structure"},
 
 	// The class is in the path and there is no body.
 	"machine-class.delete": {},
@@ -296,7 +314,7 @@ var allowlist = map[string][]string{
 	// reviewing an unexpected connection on their network is looking for.
 	"provision.scan": {"cidr", "addrs[]"},
 	"provision.confirm": {
-		"cluster", "addr", "uuid", "control_plane", "install_disk",
+		"cluster", "addr", "uuid", "control_plane:bool", "install_disk",
 		"schematic_id", "talos_version", "fingerprint", "hostname", "patch_ids[]",
 	},
 	"provision.inspect": {"addr", "fingerprint"},
@@ -305,11 +323,11 @@ var allowlist = map[string][]string{
 	// fields: what was shown on the screen is what was submitted, and a record
 	// where the two differ in shape would be a record that cannot be compared.
 	"provision.plan": {
-		"cluster", "addr", "uuid", "control_plane", "install_disk",
+		"cluster", "addr", "uuid", "control_plane:bool", "install_disk",
 		"schematic_id", "talos_version", "fingerprint", "hostname", "patch_ids[]",
 	},
 	"provision.apply": {
-		"cluster", "addr", "uuid", "control_plane", "install_disk",
+		"cluster", "addr", "uuid", "control_plane:bool", "install_disk",
 		"schematic_id", "talos_version", "fingerprint", "hostname", "patch_ids[]",
 	},
 
@@ -317,7 +335,7 @@ var allowlist = map[string][]string{
 	// This record is the only account anything will ever have of a bootstrap
 	// nothing could decide, and redacting the note would leave the archive
 	// saying that somebody decided, without what they decided or why.
-	"provision.bootstrap-resolve": {"bootstrapped", "note"},
+	"provision.bootstrap-resolve": {"bootstrapped:bool", "note"},
 
 	// Upgrades and etcd management.
 	//
@@ -359,8 +377,8 @@ var allowlist = map[string][]string{
 	// --delete-local-data are the decisions that can lose work, and six months
 	// later the archive is the only place it still says whether they were
 	// taken.
-	"cluster.kubernetes-cordon": {"unschedulable"},
-	"node.drain":                {"force", "delete_local_data"},
+	"cluster.kubernetes-cordon": {"unschedulable:bool"},
+	"node.drain":                {"force:bool", "delete_local_data:bool"},
 
 	// The pod and workload actions. The namespace and
 	// the name are in the path and on the record already; what is worth keeping
@@ -368,7 +386,7 @@ var allowlist = map[string][]string{
 	// to zero" and "somebody scaled it to ten" are different events and an
 	// archive that could not tell them apart would be recording neither.
 	"cluster.kubernetes-restart-pod":     {},
-	"cluster.kubernetes-scale":           {"replicas"},
+	"cluster.kubernetes-scale":           {"replicas:number"},
 	"cluster.kubernetes-rollout-restart": {},
 
 	// Applying a manifest. The manifest itself is
@@ -431,14 +449,14 @@ var allowlist = map[string][]string{
 	// string, and the answer is the cluster's RBAC rather than this
 	// installation's.
 	"cluster.kubernetes-identity":     {},
-	"cluster.kubernetes-set-identity": {"user", "groups"},
+	"cluster.kubernetes-set-identity": {"user", "groups:structure"},
 
 	// The other workload kinds. The kind, namespace and name are in the path
 	// and on the record already; the replica count is kept for the reason the
 	// deployment scale's is -- "scaled to zero" and "scaled to ten" are
 	// different events.
 	"cluster.kubernetes-workloads":        {},
-	"cluster.kubernetes-scale-workload":   {"replicas"},
+	"cluster.kubernetes-scale-workload":   {"replicas:number"},
 	"cluster.kubernetes-restart-workload": {},
 
 	// The objects beside the workloads, and removing one. WHAT was removed is
@@ -468,7 +486,7 @@ var allowlist = map[string][]string{
 	// record that cannot say what happened.
 	//
 	// The OUTPUT is never archived: it is whatever the workload printed.
-	"cluster.kubernetes-exec": {"container", "command"},
+	"cluster.kubernetes-exec": {"container", "command:structure"},
 
 	// How full the cluster is; stopping and starting; clearing out (2026-09-20).
 	//
@@ -549,7 +567,7 @@ var allowlist = map[string][]string{
 	"cluster.kubernetes-stop":       {},
 	"cluster.kubernetes-start":      {},
 	"cluster.kubernetes-sweep-plan": {},
-	"cluster.kubernetes-sweep":      {"items"},
+	"cluster.kubernetes-sweep":      {"items:structure"},
 
 	// Renewing this installation's own client certificate for a cluster.
 	// No parameters: the cluster is on the record already and the
@@ -567,7 +585,7 @@ var allowlist = map[string][]string{
 	// is asked six months later. A run-now and a download have a cluster in
 	// the path and nothing else; the download is AuditRead, because the file
 	// holds every Kubernetes secret of the cluster.
-	"cluster.backup-schedule": {"interval", "keep"},
+	"cluster.backup-schedule": {"interval", "keep:number"},
 	"etcd.backup-run":         {},
 	"etcd.backup-download":    {},
 
@@ -582,7 +600,7 @@ var allowlist = map[string][]string{
 	// be: it carries a token, and this archive is never deleted. The default
 	// branch writes it as the marker, so the record says that an address was
 	// sent and never what it was. The kinds are words from a fixed list.
-	"alerting.configure": {"enabled", "disabled_kinds[]"},
+	"alerting.configure": {"enabled:bool", "disabled_kinds[]"},
 	// The test message goes to the stored address and takes nothing from the
 	// request.
 	"alerting.test": {},
@@ -597,12 +615,12 @@ var allowlist = map[string][]string{
 	// The snapshot itself is the request body and never reaches the archive:
 	// the audit middleware captures a decoded JSON body, and this body is an
 	// etcd database.
-	"etcd.restore": {"skip_hash_check"},
+	"etcd.restore": {"skip_hash_check:bool"},
 
 	// Whether a node was locked, and why. The reason is the content: a lock
 	// record that says a lock happened and not why is a record of nothing, and
 	// the reason is an operator's own sentence about their own fleet.
-	"machine.lock": {"locked", "reason"},
+	"machine.lock": {"locked:bool", "reason"},
 
 	// The cluster a node was removed from. The node is in the path.
 	"node.remove-from-cluster": {"cluster"},
@@ -721,13 +739,7 @@ func Params(action string, raw map[string]any) map[string]any {
 	// the two namespaces have to be kept apart.
 	permitted := make([]leafRule, 0, len(allowlist[action]))
 	for _, f := range allowlist[action] {
-		rule := leafRule{}
-		if strings.HasSuffix(f, listSuffix) {
-			rule.list = true
-			f = strings.TrimSuffix(f, listSuffix)
-		}
-		rule.path = strings.Split(f, ".")
-		permitted = append(permitted, rule)
+		permitted = append(permitted, parseRule(f))
 	}
 
 	out := make(map[string]any, len(raw))
@@ -739,32 +751,63 @@ func Params(action string, raw map[string]any) map[string]any {
 
 // leafRule is one allowlist entry, parsed.
 //
-// list records that the entry was written with a `[]` suffix, which is the
-// author saying this field holds a list of identifiers rather than one. It is
-// spelled out per entry rather than inferred from what arrives, because
-// "username" is a scalar field and a caller sending a list there is a caller
-// sending a shape that field does not have -- which is exactly the smuggling
-// the allowlist is for.
+// The type is spelled out per entry rather than inferred from what arrives,
+// because a caller sending something else there is sending a shape that field
+// does not have -- which is exactly the smuggling the allowlist is for.
 type leafRule struct {
-	path []string
-	list bool
+	path  []string
+	shape shape
 }
 
-// listSuffix marks an allowlist entry as naming a list of scalars.
+// shape is the JSON type a permitted field holds.
+type shape int
+
+const (
+	// shapeStructure is the zero value so that a rule nobody typed properly
+	// writes nothing.
+	shapeStructure shape = iota
+	shapeString
+	shapeBool
+	shapeNumber
+	shapeStrings
+)
+
+// listSuffix marks an allowlist entry as naming a list of strings.
 const listSuffix = "[]"
+
+// parseRule reads one entry of the table. A suffix it does not know leaves the
+// rule a structure, which writes nothing.
+func parseRule(entry string) leafRule {
+	path, suffix, typed := strings.Cut(entry, ":")
+	rule := leafRule{}
+	switch {
+	case typed && suffix == "bool":
+		rule.shape = shapeBool
+	case typed && suffix == "number":
+		rule.shape = shapeNumber
+	case typed:
+	case strings.HasSuffix(path, listSuffix):
+		rule.shape = shapeStrings
+		path = strings.TrimSuffix(path, listSuffix)
+	default:
+		rule.shape = shapeString
+	}
+	rule.path = strings.Split(path, ".")
+	return rule
+}
 
 // redactValue decides one node of the parameter tree.
 //
 // There is no branch that returns an unrecognised value unchanged. Everything
-// either matches an allowlisted leaf path and is a scalar, or is a container on
-// the way to one, or becomes the marker.
+// either matches an allowlisted leaf path and has the type that leaf declares,
+// or is a container on the way to one, or becomes the marker.
 func redactValue(segments []string, permitted []leafRule, v any) any {
 	if leaf, ok := permittedLeaf(segments, permitted); ok {
-		if s, ok := permittedValue(v, leaf.list); ok {
+		if s, ok := permittedValue(v, leaf.shape); ok {
 			return s
 		}
-		// An allowlist entry names a leaf. A caller that sends an object where
-		// a string was expected would otherwise smuggle arbitrary content past
+		// An allowlist entry names a leaf and its type. A caller that sends
+		// something else there would otherwise smuggle arbitrary content past
 		// the list under a permitted name -- and walking it would publish its
 		// shape, which for a secrets bundle is itself a map of where to look.
 		return RedactedMarker
@@ -808,48 +851,38 @@ func leadsToPermitted(segments []string, permitted []leafRule) bool {
 	return false
 }
 
-// permittedValue accepts what a leaf may carry.
+// permittedValue accepts what a leaf of the given type may carry.
 //
-// list is the entry's own `[]` marking. A field marked as a list accepts a
-// list of scalars, and the reason it exists at all is a record that is
-// otherwise incomplete: `config.apply` names its patches by id, and a run
-// whose ids are `<redacted>` is a record that says a configuration was applied
-// and cannot say which one. It is not an exemption from the rule -- every
-// element goes through this function itself, an over-long list is refused, and
-// a list holding an object or another list is refused whole.
+// A list exists at all because a record is otherwise incomplete: `config.apply`
+// names its patches by id, and a run whose ids are `<redacted>` is a record that
+// says a configuration was applied and cannot say which one. It is not an
+// exemption from the rule -- every element has to be a string, an over-long list
+// is refused, and one element of another type refuses the list whole rather than
+// leaving a marker in it: a partially redacted list reads as a complete one.
 //
-// A field not marked as a list refuses one, exactly as before: "username" is a
-// scalar field, and a caller sending a list there is sending a shape that
-// field does not have.
-//
-// An object under a permitted name is always the marker, marked or not:
-// walking it would publish its shape, and the shape of a secrets bundle is
-// itself a map of where to look.
-func permittedValue(v any, list bool) (any, bool) {
+// An object under a permitted name is always the marker: walking it would
+// publish its shape, and the shape of a secrets bundle is itself a map of where
+// to look.
+func permittedValue(v any, want shape) (any, bool) {
 	switch t := v.(type) {
 	case nil:
 		return nil, true
 	case bool:
-		return t, true
-	case json.Number:
-		return t, true
-	case float64, int, int64, uint64:
-		return t, true
+		return t, want == shapeBool
+	case json.Number, float64, int, int64, uint64:
+		return t, want == shapeNumber
 	case string:
-		return capLength(t), true
+		return capLength(t), want == shapeString
 	case []any:
-		if !list || len(t) > maxParamItems {
+		if want != shapeStrings || len(t) > maxParamItems {
 			return nil, false
 		}
 		out := make([]any, 0, len(t))
 		for _, item := range t {
-			// Never `list` again: a list of lists is a structure, and this
-			// permits one list of scalars rather than a tree of them.
-			s, ok := permittedValue(item, false)
+			// shapeString and never shapeStrings again: this permits one list
+			// of strings rather than a tree of them.
+			s, ok := permittedValue(item, shapeString)
 			if !ok {
-				// One element that is not a scalar refuses the whole list
-				// rather than a list with a marker in it: a partially redacted
-				// list reads as a complete one.
 				return nil, false
 			}
 			out = append(out, s)

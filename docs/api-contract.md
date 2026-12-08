@@ -336,7 +336,11 @@ kept forever, and an internal message in it is free reconnaissance.
 `params` on the intent is the request body **after allowlist redaction**.
 A field that is not explicitly permitted for that action appears as the literal
 `"<redacted>"`; the key survives so the record shows what was sent, the value
-does not. An unknown nested object is replaced whole rather than walked. The
+does not. An unknown nested object is replaced whole rather than walked. A
+permitted field is written only when its value has the JSON type the field is
+declared to hold; anything else is the same `"<redacted>"`, also when the request
+is refused for it. `null` stays `null`. Records written before this check are
+read and verified as they stand. The
 allowlist lives in `internal/audit/redact.go`; adding a parameter to a later
 action requires adding it there on purpose. There is no list of forbidden
 fields, because such a list forgets the next secret.
@@ -2471,8 +2475,8 @@ archive useless, because it would record `sh -lc` and the interesting half would
 sit in an argument nobody reads. `command` is therefore a LIST: a string would
 have to be split by something, and whatever split it would be a shell.
 
-*The command is the event.* Every argument is archived in clear, which is only
-possible because of the first decision.
+*The archive does not hold the command.* The record names the container; the
+`command` list is written as `<redacted>`.
 
 *It runs as the operator.* A cluster with no `act_as` set refuses
 (`conflict.exec-refused`) rather than quietly using `system:masters` — a fallback
@@ -4925,16 +4929,15 @@ installation scanned 10.0.0.0/24" are different events, and the second is the
 one somebody reviewing an unexpected connection on their own network is looking
 for.
 
-### The allowlist may name a list
+### The allowlist names a type
 
-An allowlist entry written with a `[]` suffix — `patch_ids[]`, `addrs[]` —
-permits a list of scalars. Every element still goes through the same check, an
-over-long list is refused, and a list holding an object or another list is
-refused whole. A field **not** marked that way still refuses a list, so
-`username` is unchanged: a caller sending a list there is sending a shape that
-field does not have.
+An entry says what its field holds: a plain name is a string, `:bool` a boolean,
+`:number` a number, and a `[]` suffix — `patch_ids[]`, `addrs[]` — a list of
+strings. An over-long list is refused, and a list holding anything but strings is
+refused whole. `:structure` is an object or a list that the record does not write
+down (`labels`, `selector`, `groups`, `command`, `items`): it is `<redacted>`.
 
-It exists because a record can be incomplete in a way that matters.
+The list exists because a record can be incomplete in a way that matters.
 `config.apply` names its patches by id, and a run whose ids are `<redacted>` is a
 record that says a configuration was applied and cannot say which one.
 

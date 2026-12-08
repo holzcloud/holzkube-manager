@@ -1125,8 +1125,10 @@ non-zero on a break, so a cron entry or a monitoring check can use it without
 parsing output.
 
 Input parameters are redacted through an **allowlist**: a field not explicitly
-listed is written as `<redacted>`. The direction is the point — a denylist
-forgets the next secret, and this log is kept forever with no deletion path.
+listed is written as `<redacted>`, and so is a listed field whose value is not
+of the type it holds (text sent where a switch belongs). The direction is the
+point — a denylist forgets the next secret, and this log is kept forever with no
+deletion path. A secret typed into a listed text field is still written.
 `cmd/holzkube-managerd/allowlist_test.go` asserts that every audited route has an
 entry, in both directions.
 

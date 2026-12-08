@@ -608,3 +608,53 @@ func TestTheAuditRecordNeverHoldsTheURL(t *testing.T) {
 		t.Errorf("a log line carries the token: %s", a.log.String())
 	}
 }
+
+// A client that puts the address into the wrong field is refused, and the
+// intent of that refused request is in the archive for good: the address must
+// not be in it.
+func TestAnAddressInTheWrongFieldIsNotArchived(t *testing.T) {
+	a := newAlertingHarness(t, false)
+	a.openSudo(t)
+	address := a.address()
+
+	bodies := []map[string]any{
+		{"enabled": address},
+		{"disabled_kinds": address},
+		{"enabled": map[string]any{"url": address}},
+		{"enabled": []string{address}},
+		{"disabled_kinds": []any{map[string]any{"url": address}}},
+		{"disabled_kinds": map[string]any{"url": address}},
+	}
+	for _, body := range bodies {
+		if resp, raw := a.call(t, http.MethodPut, alertingPath, body); resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%v: %d (%s), want 400", body, resp.StatusCode, raw)
+		}
+	}
+
+	attempts, all := a.records(t, "alerting.configure")
+	if len(attempts) != len(bodies) {
+		t.Fatalf("%d intents of alerting.configure, want %d", len(attempts), len(bodies))
+	}
+	for _, rec := range attempts {
+		for key, value := range rec.Params {
+			if key != "request_id" && value != audit.RedactedMarker {
+				t.Errorf("%s was recorded as %#v, want %s", key, value, audit.RedactedMarker)
+			}
+		}
+	}
+	for _, rec := range all {
+		encoded, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if bytes.Contains(encoded, []byte(alertMark)) {
+			t.Errorf("the archive holds the token: %s", encoded)
+		}
+	}
+	for _, f := range a.filesHolding(t, alertMark) {
+		t.Errorf("the token is in %s", f)
+	}
+	if strings.Contains(a.log.String(), alertMark) {
+		t.Errorf("a log line carries the token: %s", a.log.String())
+	}
+}
