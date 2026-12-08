@@ -113,6 +113,11 @@ func (p *pass) addAll(w worstByKey) {
 // nodeHardware adds the temperature and disk conditions of one watched node.
 // Without a fresh, successful reading there are none, and neither scope is
 // looked at: what was remembered stands.
+//
+// The two differ in what a missing one means. The filesystems come in one
+// answer, so one that is not in it is not mounted. The sensors are read file by
+// file, and a file the node refuses -- a sensor with an I/O error does that --
+// is left out of an answer that otherwise succeeded.
 func (p *pass) nodeHardware(rec model.Machine, cluster model.Cluster) {
 	r, ok := p.in.Hardware[rec.ID]
 	if !ok || r.Failed || !p.fresh(r.At) {
@@ -121,7 +126,7 @@ func (p *pass) nodeHardware(rec model.Machine, cluster model.Cluster) {
 	id := string(rec.ID)
 	temps := Scope{Kind: KindNodeTemperature, Subject: id}
 	disks := Scope{Kind: KindNodeDisk, Subject: id}
-	p.out.Looked[temps] = true
+	p.out.GoneAfter[temps] = SensorGoneAfter
 	p.out.Looked[disks] = true
 
 	node, in := nodeRef(rec), clusterRef(cluster)

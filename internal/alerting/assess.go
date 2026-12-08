@@ -76,7 +76,7 @@ type pass struct {
 func Assess(in Input) Assessment {
 	p := &pass{
 		in:       in,
-		out:      Assessment{Looked: map[Scope]bool{}, Subjects: map[string]bool{}},
+		out:      Assessment{Looked: map[Scope]bool{}, GoneAfter: map[Scope]time.Duration{}, Subjects: map[string]bool{}},
 		machines: make(map[model.MachineID]model.Machine, len(in.Records.Machines)),
 		clusters: make(map[model.ClusterID]model.Cluster, len(in.Records.Clusters)),
 		busy:     map[model.ClusterID]bool{},

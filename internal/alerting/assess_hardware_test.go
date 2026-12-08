@@ -196,6 +196,9 @@ func notLookedAtHardware(t *testing.T, name string, in alerting.Input) {
 	if looked(a, alerting.KindNodeTemperature, "m1") || looked(a, alerting.KindNodeDisk, "m1") {
 		t.Errorf("%s: marked as looked at, so an earlier entry would vanish", name)
 	}
+	if len(a.GoneAfter) != 0 {
+		t.Errorf("%s: counts as a look a sensor can be missing from: %v", name, a.GoneAfter)
+	}
 	if !a.Subjects["m1"] {
 		t.Errorf("%s: the node is not a subject", name)
 	}
@@ -210,7 +213,7 @@ func TestAnOldHardwareReadingIsUnknown(t *testing.T) {
 	notLookedAtHardware(t, "none at all", oneNode(health.StageWatching))
 
 	a := alerting.Assess(reading(hotAndFull(now.Add(-alerting.HardwareFreshFor), false)))
-	if !looked(a, alerting.KindNodeTemperature, "m1") {
+	if !looked(a, alerting.KindNodeDisk, "m1") {
 		t.Error("three passes old is still good")
 	}
 }
@@ -222,8 +225,13 @@ func TestAFailedHardwareReadIsUnknown(t *testing.T) {
 
 func TestAFreshReadingLooksAtItsScope(t *testing.T) {
 	a := alerting.Assess(reading(alerting.HardwareReading{}))
-	if !looked(a, alerting.KindNodeTemperature, "m1") || !looked(a, alerting.KindNodeDisk, "m1") {
-		t.Error("a fresh reading without a sensor says the sensor is gone, and is not marked")
+	if !looked(a, alerting.KindNodeDisk, "m1") {
+		t.Error("a fresh reading without a filesystem says it is gone, and is not marked")
+	}
+	temps := alerting.Scope{Kind: alerting.KindNodeTemperature, Subject: "m1"}
+	if a.Looked[temps] || a.GoneAfter[temps] != time.Hour {
+		t.Errorf("a sensor is gone after an hour of readings without it, got looked %v and %v",
+			a.Looked[temps], a.GoneAfter[temps])
 	}
 }
 

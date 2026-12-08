@@ -111,9 +111,25 @@ func (t *Tracker) Apply(a Assessment, now time.Time, enabled func(Kind) bool) (c
 		case !enabled(e.Scope.Kind), !a.Subjects[e.Scope.Subject], !observed && a.Looked[e.Scope]:
 			t.drop(key)
 			changed = true
-		// Nobody looked. The entry stays, and the time does not count.
+		// Not read, or missing for not long enough to be gone. The entry stays,
+		// and the time does not count towards a hold.
 		case !observed:
 			changed = t.interrupt(key) || changed
+			switch grace, fades := a.GoneAfter[e.Scope]; {
+			// An absence is only counted while it is being looked at.
+			case !fades:
+				changed = !e.MissingSince.IsZero() || changed
+				e.MissingSince = time.Time{}
+			case e.MissingSince.IsZero():
+				e.MissingSince = now
+				changed = true
+			case now.Sub(e.MissingSince) >= grace:
+				t.drop(key)
+				changed = true
+			}
+		case !e.MissingSince.IsZero():
+			e.MissingSince = time.Time{}
+			changed = true
 		}
 	}
 	return changed

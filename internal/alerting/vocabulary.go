@@ -189,6 +189,11 @@ type Assessment struct {
 	// of them is gone; a key missing from any other scope is merely not known.
 	Looked map[Scope]bool
 
+	// GoneAfter are scopes this pass looked at where one missing key proves
+	// nothing yet: it is gone once it has been missing from every look for
+	// that long.
+	GoneAfter map[Scope]time.Duration
+
 	// Subjects are the machine ids, cluster ids and "host" this installation
 	// has. Whatever is remembered about anything else can be dropped.
 	Subjects map[string]bool

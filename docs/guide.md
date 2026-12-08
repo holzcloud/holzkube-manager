@@ -2727,7 +2727,9 @@ off.
 - What happens close together goes out in one document: at least 30 seconds lie
   between two, one names at most 20 events and the rest follow.
 - **Not read is never fine.** A node that cannot be read keeps what was said
-  about it, and a waiting time starts over.
+  about it, and a waiting time starts over. A sensor that is missing from a
+  reading is treated the same way; after an hour of readings without it, it is
+  dropped without an all-clear.
 - While a job (an upgrade, say) is pending or running in a cluster,
   `node-unreachable` is held back for its nodes, and so it is while the cluster's
   client certificate has expired: then the certificate is the one thing to

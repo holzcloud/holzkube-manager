@@ -75,6 +75,12 @@ const (
 
 func diskHold() Hold { return Hold{ForWarning: DiskFor, ForCritical: DiskFor, Clear: DiskClear} }
 
+// SensorGoneAfter is how long a node's sensor has to be missing from every
+// successful reading before it counts as gone. A sensor file that will not be
+// read looks the same as one that is not there, so one reading without it says
+// nothing. Our own judgement.
+const SensorGoneAfter = time.Hour
+
 // HardwareFreshFor is how old a hardware or host reading may be: three missed
 // passes of the sampler, after which the wall turns grey too.
 const HardwareFreshFor = 3 * history.FineStep

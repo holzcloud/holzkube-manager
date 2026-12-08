@@ -127,6 +127,10 @@ type Entry struct {
 	// ClearSince is uninterrupted fine.
 	ClearSince time.Time `json:"clear_since,omitzero"`
 
+	// MissingSince is uninterrupted absence from looks that succeeded, for what
+	// is only gone after a while.
+	MissingSince time.Time `json:"missing_since,omitzero"`
+
 	// Announced says the receiver was told, and has not yet been told the
 	// recovery.
 	Announced bool `json:"announced"`
