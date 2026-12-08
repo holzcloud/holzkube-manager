@@ -2747,7 +2747,8 @@ message too.
 
 A state file that is missing or cannot be used counts as a first start: what is
 open at that first look is taken as known and is not sent. What has not been read
-yet at that moment is reported when it is.
+yet at that moment is reported when it is. What was recorded as known gets its
+recovery like anything that was reported.
 
 ### The webhook
 
