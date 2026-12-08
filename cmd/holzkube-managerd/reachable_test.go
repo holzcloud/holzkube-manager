@@ -75,9 +75,6 @@ func interfaceInFlight() []map[string]bool {
 		// The metrics history (2026-09-26): the charts that open on the last
 		// day are being written against the contract in parallel.
 		group(handlers.HistoryRoutes(httpapi.Deps{})),
-		// Alerting (2026-12-07): the card in the settings is written against
-		// the contract in a change of its own.
-		group(handlers.AlertingRoutes(httpapi.Deps{})),
 	}
 }
 

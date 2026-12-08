@@ -6,6 +6,7 @@ import { createRoute } from '@tanstack/react-router'
 import { Activity, AlertTriangle, Download, Info, ShieldCheck, Sparkles } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { api, roleAtLeast } from '@/api'
+import { AlertingCard } from '@/components/Alerting'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -60,7 +61,7 @@ export function SettingsPage() {
         </p>
       </div>
 
-      {/* Two columns from xl: the short cards sit side by side, and the two
+      {/* Two columns from xl: the short cards sit side by side, and those
           that hold tables go across both. An admin-only wrapper that renders
           nothing is hidden, so a reader does not get an empty row. */}
       <div className="grid items-start gap-5 xl:grid-cols-2">
@@ -74,6 +75,11 @@ export function SettingsPage() {
         <div className="empty:hidden xl:col-span-2">
           <AdminOnly>
             <WallLinksCard />
+          </AdminOnly>
+        </div>
+        <div className="empty:hidden xl:col-span-2">
+          <AdminOnly>
+            <AlertingCard />
           </AdminOnly>
         </div>
         <MetricsCard />
@@ -330,8 +336,9 @@ export function MetricsCard() {
           expired certificate is a state and not a missing number — job records by kind, confirmed
           etcd members, and whether the audit chain verified at startup. No node ever appears as a
           label, so the number of series follows the number of clusters rather than the size of the
-          fleet. This exports; it does not alert, and it keeps no history — that is the scraper's
-          job.
+          fleet. The endpoint sends nothing by itself and keeps no history — that is the scraper's
+          job. The messages this product sends on its own are set up on the Alerts card, for an
+          administrator.
         </p>
       </CardContent>
     </Card>
