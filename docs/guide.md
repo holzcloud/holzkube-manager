@@ -2776,7 +2776,8 @@ not carry it.
   `http://` request, token included.
 - **Send test message** makes one attempt to the stored address, at most every
   10 seconds, also while alerts are off. The card says how it went in a sentence
-  of its own; nothing the other end answered is shown.
+  of its own; nothing the other end answered is shown. A test that arrives also
+  ends the wait after a failure: what was held up is sent right away.
 
 ### The document
 

@@ -199,7 +199,8 @@ func deliveryView(r *DeliveryRecord) *DeliveryView {
 // It takes no address on purpose: a way to try one that is not saved would be a
 // way to make this machine post to anything. A paused channel can be tried.
 // Nothing about the conditions changes; a success ends the wait after a failure,
-// since the other end is evidently back.
+// since the other end is evidently back: also that of a document still on its
+// way, which a pass out of turn then sends.
 func (s *Service) SendTest(ctx context.Context) (TestResult, error) {
 	if s.deps.DryRun {
 		return TestResult{}, ErrDryRun
@@ -232,6 +233,11 @@ func (s *Service) SendTest(ctx context.Context) (TestResult, error) {
 		if s.st.LastDelivery != nil {
 			s.st.LastDelivery.NextAttemptAt = time.Time{}
 		}
+		if p := s.st.Pending; p != nil {
+			p.NextAttemptAt = time.Time{}
+		}
+		// It never blocks, and the pass waits for the lock held here.
+		s.Poke()
 	}
 	s.persist()
 	return result, nil

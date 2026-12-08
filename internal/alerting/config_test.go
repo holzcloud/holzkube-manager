@@ -501,9 +501,14 @@ func TestATestMessageLeavesTheConditionsAlone(t *testing.T) {
 	if last == nil || !last.OK || last.Attempts != 1 || !last.At.Equal(r.now()) {
 		t.Fatalf("last test %+v", last)
 	}
+	// That and the wait before the next attempt, which a success ends.
 	after.LastTest = before.LastTest
+	if before.Pending == nil || after.Pending == nil || before.Pending.NextAttemptAt.IsZero() {
+		t.Fatalf("no document was waiting: %+v, %+v", before.Pending, after.Pending)
+	}
+	after.Pending.NextAttemptAt = before.Pending.NextAttemptAt
 	if !reflect.DeepEqual(before, after) {
-		t.Fatalf("a test message changed more than its own record:\n%s\n%s", asJSON(t, before), asJSON(t, after))
+		t.Fatalf("a test message changed more than its own record and the wait:\n%s\n%s", asJSON(t, before), asJSON(t, after))
 	}
 	if st, _ := r.stored(); st.LastTest == nil {
 		t.Fatal("the last test is not on disk")
@@ -532,6 +537,38 @@ func TestASuccessfulTestClearsTheBackoff(t *testing.T) {
 	doc := decoded(t, r.wantRequests(4, "the open difference")[3])
 	if doc.Kind != "attention" || len(doc.Events) != 1 {
 		t.Fatalf("document %+v", doc)
+	}
+}
+
+// The same while a document is still waiting for its next attempt: whoever
+// repaired the receiver and tried it should not wait half an hour for what was
+// held up.
+func TestASuccessfulTestSendsTheDocumentThatWasWaiting(t *testing.T) {
+	r := newRig(t)
+	r.answerWith(status(http.StatusInternalServerError))
+	r.firstDocument()
+	r.tick(2) // the second attempt, after which the third is five minutes off
+	held := decoded(t, r.wantRequests(2, "two failed attempts")[1])
+	r.svc.Poked() // whatever the setting up of this test asked for
+
+	// A test that fails changes nothing.
+	r.test()
+	if r.svc.Poked() {
+		t.Error("a failed test asked for a pass")
+	}
+	r.tick(1)
+	r.wantRequests(3, "still waiting after a failed test")
+
+	r.answerWith(nil)
+	r.advance(alerting.TestMinGap)
+	r.test()
+	if !r.svc.Poked() {
+		t.Error("nothing asked for a pass, so the document waits for the next one")
+	}
+	r.tick(1)
+	doc := decoded(t, r.wantRequests(5, "the pass after a successful test")[4])
+	if doc.DeliveryID != held.DeliveryID {
+		t.Errorf("delivery %s, want the one that was waiting, %s", doc.DeliveryID, held.DeliveryID)
 	}
 }
 

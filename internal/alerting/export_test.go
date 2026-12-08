@@ -20,3 +20,13 @@ func (s *Service) StateInMemory() *State {
 	}
 	return out
 }
+
+// Poked takes a pass that was asked for out of turn, if one is waiting.
+func (s *Service) Poked() bool {
+	select {
+	case <-s.poke:
+		return true
+	default:
+		return false
+	}
+}
