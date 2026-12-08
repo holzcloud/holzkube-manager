@@ -506,6 +506,11 @@ func TestAWorsenedIsAnEventAndAnImprovementIsNot(t *testing.T) {
 	h.pass(warm)
 	h.send(h.after(30*time.Minute, warm), delivered)
 
+	// Red has to last like it would have to for a first message.
+	h.at = h.at.Add(30 * time.Second)
+	h.pass(hot)
+	h.quiet()
+	h.watch(hot, 4*time.Minute+30*time.Second)
 	e := h.one(h.after(30*time.Second, hot), alerting.TransitionWorsened)
 	if e.Severity != alerting.SeverityCritical {
 		t.Fatalf("event %+v", e)
@@ -515,6 +520,22 @@ func TestAWorsenedIsAnEventAndAnImprovementIsNot(t *testing.T) {
 	if ev := h.after(time.Hour, warm); len(ev) != 0 {
 		t.Fatalf("an improvement is no event: %+v", ev)
 	}
+}
+
+// One reading past the red line is not "critical now", and it must not use up
+// the one message the episode has for becoming critical.
+func TestASpikePastTheRedLineDoesNotUseUpTheWorsened(t *testing.T) {
+	h := newHarness(t)
+	warm, hot := sensor(alerting.Firing, alerting.SeverityWarning), sensor(alerting.Firing, alerting.SeverityCritical)
+	h.pass(warm)
+	h.send(h.after(30*time.Minute, warm), delivered)
+
+	if ev := h.after(30*time.Second, hot); len(ev) != 0 {
+		t.Fatalf("one reading past the red line: %+v", ev)
+	}
+	h.watch(warm, 10*time.Minute)
+	h.watch(hot, 5*time.Minute) // the first of these passes starts the wait
+	h.one(h.after(30*time.Second, hot), alerting.TransitionWorsened)
 }
 
 func TestAFlappingSeverityDoesNotNotifyTwice(t *testing.T) {

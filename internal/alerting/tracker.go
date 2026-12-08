@@ -240,20 +240,22 @@ func (t *Tracker) inFlight(key string, tr Transition) bool {
 	})
 }
 
+// lasted says whether what started at since has gone on for hold.
+func lasted(since, now time.Time, hold time.Duration) bool {
+	return !since.IsZero() && now.Sub(since) >= hold
+}
+
 // due says whether a firing entry has lasted long enough to be told.
 func due(e *Entry, c Condition, now time.Time) bool {
-	lasted := func(since time.Time, hold time.Duration) bool {
-		return !since.IsZero() && now.Sub(since) >= hold
-	}
 	switch {
 	case e.Announced:
 		return true
 	case c.Hold.ForWarning == 0 && c.Hold.ForCritical == 0:
 		return true
-	case c.Severity == SeverityCritical && lasted(e.CriticalSince, c.Hold.ForCritical):
+	case c.Severity == SeverityCritical && lasted(e.CriticalSince, now, c.Hold.ForCritical):
 		return true
 	}
-	return lasted(e.PendingSince, c.Hold.ForWarning)
+	return lasted(e.PendingSince, now, c.Hold.ForWarning)
 }
 
 // Derive is what needs saying now: the difference between the last pass and
@@ -273,7 +275,10 @@ func (t *Tracker) Derive(now time.Time) []Event {
 		switch {
 		case c.Verdict == Firing && !e.Announced && due(e, c, now):
 			ev.Transition = TransitionAttention
-		case c.Verdict == Firing && e.Announced && c.Severity.Rank() > e.AnnouncedSeverity.Rank():
+		// Worse than told, which only critical can be, and for as long as a
+		// first message about it would have taken.
+		case c.Verdict == Firing && e.Announced && c.Severity.Rank() > e.AnnouncedSeverity.Rank() &&
+			lasted(e.CriticalSince, now, c.Hold.ForCritical):
 			ev.Transition = TransitionWorsened
 		case c.Verdict == OK && e.Announced && !e.Firing &&
 			!e.ClearSince.IsZero() && now.Sub(e.ClearSince) >= c.Hold.Clear:

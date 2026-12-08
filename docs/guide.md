@@ -2718,8 +2718,9 @@ off.
 
 - **One message per change, not one per check.** `attention` when something has
   lasted long enough, `worsened` when what was reported as a warning is critical
-  now, `recovered` when it has been fine for long enough. A recovery is only sent
-  for something that had been reported.
+  now and has stayed so for as long as the table says for critical, `recovered`
+  when it has been fine for long enough. A recovery is only sent for something
+  that had been reported.
 - What stays is not sent again, and there are no reminders: the card shows what
   is open. Getting better without being over says nothing, and the highest
   severity told is remembered, so a value swinging around a line is not news
