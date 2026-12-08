@@ -8,7 +8,14 @@
 // insurance policy: the compiler finds every place a scope was forgotten.
 package model
 
-import "time"
+import (
+	"fmt"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/holzcloud/holzkube-manager/internal/secretval"
+)
 
 // UserID identifies an operator account.
 type UserID string
@@ -245,8 +252,65 @@ type Settings struct {
 	// something done twice a year.
 	WallLinks []WallLink `json:"wall_links,omitempty"`
 
+	// Alerting is where notifications go. Nil means nothing was ever set up,
+	// which is what a record written before the field existed says.
+	//
+	// On this record for the reason WallLinks is: one address and a few
+	// switches, changed twice a year, and the price is that saving them
+	// contends with other settings writes through Rev. It is an added field and
+	// no new version of the data directory, which has a consequence worth
+	// knowing: a binary rolled back to before it drops the field when it next
+	// writes the record, and the address is gone.
+	Alerting *AlertingSettings `json:"alerting,omitempty"`
+
 	Rev uint64 `json:"rev"`
 }
+
+// LogValue prints the record the way fmt does. Without it slog's JSON handler
+// would encode the record, which is how the file is written, address and all.
+func (s Settings) LogValue() slog.Value {
+	type fields Settings // without this method
+	return slog.StringValue(fmt.Sprintf("%+v", fields(s)))
+}
+
+// AlertingSettings is the stored setting of the webhook.
+//
+// It never prints URL: fmt with any verb and slog say that there is one. Only
+// encoding it as JSON gives it out, because that is the file. So no response,
+// bundle or log may encode this type or the record that carries it.
+type AlertingSettings struct {
+	// URL is the webhook address, and it is a secret: such an address usually
+	// carries its token. In the clear here because this is the record on disk,
+	// a file of mode 0600 in a directory of mode 0700.
+	URL string `json:"url,omitempty"`
+
+	Enabled bool `json:"enabled"`
+
+	// DisabledKinds are the conditions that are not reported. A list of what is
+	// off, so that a kind added later is on.
+	DisabledKinds []string `json:"disabled_kinds,omitempty"`
+
+	ChangedAt time.Time `json:"changed_at,omitzero"`
+}
+
+// String says whether an address is set, and never which.
+func (a AlertingSettings) String() string {
+	url := ""
+	if a.URL != "" {
+		url = secretval.Redacted
+	}
+	return fmt.Sprintf("{url:%s enabled:%t disabled_kinds:%v changed_at:%s}",
+		url, a.Enabled, a.DisabledKinds, a.ChangedAt.Format(time.RFC3339))
+}
+
+// GoString is String, for %#v.
+func (a AlertingSettings) GoString() string { return a.String() }
+
+// Format writes String for every verb.
+func (a AlertingSettings) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, a.String()) }
+
+// LogValue is String, for slog.
+func (a AlertingSettings) LogValue() slog.Value { return slog.StringValue(a.String()) }
 
 // WallLink is a credential that opens exactly one route.
 //

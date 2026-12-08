@@ -667,8 +667,12 @@ func (o *observation) enter(stage health.Stage) {
 	defer o.mu.Unlock()
 
 	// connecting never overwrites a live stage: a heartbeat that is about to
-	// re-confirm a watching node must not make it look like it dropped.
-	if stage == health.StageConnecting && o.stage.Live() {
+	// re-confirm a watching node must not make it look like it dropped. Nor
+	// does it overwrite down: the node stays down until a pass reads it. A
+	// pass over a dead node lasts as long as it takes to fail, and a node that
+	// read "connecting" for that time flickered on the cards and started the
+	// alert's waiting time over on every heartbeat.
+	if stage == health.StageConnecting && (o.stage.Live() || o.stage == health.StageDown) {
 		return
 	}
 	o.stage = stage
@@ -737,11 +741,11 @@ func (o *observation) fail(level health.Level, reason string, expired bool) bool
 	o.expired = expired
 	o.failures++
 
-	// The COUNT decides, not the stage. Refresh calls enter(StageConnecting)
-	// before every attempt, so by the time this runs the stage says "trying"
-	// and never "already down" -- deriving the answer from it logged the same
-	// failure on every heartbeat, which is the defect this returns a bool for
-	// in the first place. Found by the test, not by reading.
+	// The COUNT decides, not the stage. The stage is moved by more than this
+	// function -- enter() before an attempt, a confirmation of another level --
+	// and deriving the answer from it once logged the same failure on every
+	// heartbeat, which is the defect this returns a bool for in the first
+	// place. Found by the test, not by reading.
 	crossed := o.failures == downgradeAfter
 	if o.failures >= downgradeAfter {
 		o.stage = health.StageDown

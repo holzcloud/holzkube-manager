@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/alerting"
 	"github.com/holzcloud/holzkube-manager/internal/audit"
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 	"github.com/holzcloud/holzkube-manager/internal/auth/oidc"
@@ -234,6 +235,13 @@ type Deps struct {
 	// instance started without the watch, and the drift routes answer 502
 	// rather than panicking if it is.
 	Drift *configdrift.Service
+
+	// Alerting is the webhook channel: it watches the read model, tells what
+	// changed and keeps the setting. It is nil in an instance started without
+	// it, and the alerting routes answer 502 rather than panicking if it is.
+	// It has to be set inside the literal that builds Deps: every ...Routes
+	// call gets its own copy, so a later assignment reaches no handler.
+	Alerting *alerting.Service
 
 	// Provision is the provisioning wizard's service: scanning, inspecting,
 	// planning and the etcd bootstrap lease. It is nil in a deployment that

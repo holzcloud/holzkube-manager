@@ -705,6 +705,15 @@ const ACTION_LABELS: ReadonlyArray<{
   { match: /^\/api\/v1\/host\/actions\/restart-service$/, action: 'Restart holzkube-manager' },
   { match: /^\/api\/v1\/host\/actions\/update$/, action: 'Check for updates and install' },
   { match: /^\/api\/v1\/host\/actions\/check-update$/, action: 'Check for updates' },
+  // Anchored: the test message below this path is not gated and must not
+  // borrow this name.
+  {
+    match: /^\/api\/v1\/alerting$/,
+    action: 'Change where alerts are sent',
+    because:
+      'decides where this installation sends the names of your clusters and nodes, so it asks ' +
+      'for your password again before it runs',
+  },
 ]
 
 function challengeFor(path: string): { action: string; because?: string } {
@@ -2892,6 +2901,100 @@ export const createdWallLinkSchema = z.object({
 
 export type WallLink = z.infer<typeof wallLinkSchema>
 
+/**
+ * The alert channel as the settings card is shown it.
+ *
+ * No field carries the webhook address. An object schema drops what it does not
+ * name, so an answer that held one by mistake would not reach a cache either.
+ */
+const alertingDeliverySchema = z.object({
+  at: z.string(),
+  ok: z.boolean(),
+  class: z.string().default(''),
+  status: z.number().default(0),
+  attempts: z.number().default(0),
+  next_attempt_at: z.string().optional(),
+})
+
+export const alertingSchema = z.object({
+  state: z.enum(['not-set-up', 'paused', 'dry-run', 'on']),
+  configured: z.boolean(),
+  enabled: z.boolean(),
+  dry_run: z.boolean(),
+  /** Where the address goes, and nothing of what lets somebody in there. */
+  target: z
+    .object({
+      display: z.string(),
+      scheme: z.string(),
+      host: z.string(),
+      port: z.string().default(''),
+      /** http: what the address carries travels unencrypted. */
+      plain: z.boolean(),
+      loopback: z.boolean(),
+    })
+    .nullable(),
+  kinds: z
+    .array(z.object({ kind: z.string(), label: z.string(), enabled: z.boolean() }))
+    .nullish()
+    .transform(orEmpty),
+  changed_at: z.string().optional(),
+  delivering: z
+    .object({
+      at: z.string(),
+      attempts: z.number().default(0),
+      next_attempt_at: z.string().optional(),
+      class: z.string().default(''),
+    })
+    .nullable(),
+  last_delivery: alertingDeliverySchema.nullable(),
+  last_test: alertingDeliverySchema.nullable(),
+  open: z
+    .array(
+      z.object({
+        kind: z.string(),
+        severity: z.string().default(''),
+        sentence: z.string(),
+        since: z.string().optional(),
+        announced: z.boolean(),
+      }),
+    )
+    .nullish()
+    .transform(orEmpty),
+  events: z
+    .array(
+      z.object({
+        id: z.string(),
+        at: z.string(),
+        /** Empty for the line that stands for what was open at the start. */
+        kind: z.string().default(''),
+        transition: z.string(),
+        severity: z.string().default(''),
+        sentence: z.string(),
+        delivery: z.string(),
+      }),
+    )
+    .nullish()
+    .transform(orEmpty),
+})
+
+export const alertingTestSchema = z.object({
+  at: z.string(),
+  ok: z.boolean(),
+  /** One of a fixed set of words, never a text of the other end. */
+  class: z.string(),
+  status: z.number().default(0),
+})
+
+export type AlertingView = z.infer<typeof alertingSchema>
+export type AlertingTest = z.infer<typeof alertingTestSchema>
+
+/** A field left out stays as it is; an empty url removes the address. */
+export interface AlertingUpdate {
+  url?: string
+  enabled?: boolean
+  disabled_kinds?: string[]
+}
+
 export type Wall = z.infer<typeof wallSchema>
 export type WallTile = z.infer<typeof wallTileSchema>
 export type WallNamespace = z.infer<typeof wallNamespaceSchema>
@@ -4317,6 +4420,21 @@ export const api = {
       sendJSON('POST', '/api/v1/wall-links', createdWallLinkSchema, { label }),
     revoke: (id: string) =>
       send('DELETE', `/api/v1/wall-links/${encodeURIComponent(id)}`).then(() => undefined),
+  },
+
+  /**
+   * The webhook that is told when something needs attention. Administrator only,
+   * the read too.
+   *
+   * The address goes in and never comes out: no answer here holds it, the one to
+   * the save included. The test message takes no address on purpose and goes to
+   * the stored one.
+   */
+  alerting: {
+    get: () => sendJSON('GET', '/api/v1/alerting', alertingSchema),
+    configure: (update: AlertingUpdate) =>
+      sendJSON('PUT', '/api/v1/alerting', alertingSchema, update),
+    test: () => sendJSON('POST', '/api/v1/alerting/test', alertingTestSchema, {}),
   },
 
   kubernetes: {
