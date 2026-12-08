@@ -1,5 +1,35 @@
 [
   {
+    "version": "v0.12.0",
+    "date": "2026-12-08",
+    "changes": [
+      {
+        "icon": "🔔",
+        "text": "Alerts. The manager can now tell you when something needs attention: a node that cannot be reached, a disk filling up, a temperature over its line, an overdue snapshot, a certificate nearing its end, or configuration drift. An admin enters one webhook address under Settings and sends a test message from there. Alerts are off until you do."
+      },
+      {
+        "icon": "🔁",
+        "text": "Each change is told once, including the recovery, and what was already told survives a restart. Something that could not be read is never reported as fine."
+      },
+      {
+        "icon": "🔐",
+        "text": "The webhook address is a secret: the screen and the API show only where it points, and nodes are named to the receiver by a derived identifier instead of their hardware ID. A disk alert does name the mount point, including a volume name you chose."
+      },
+      {
+        "icon": "🛡️",
+        "text": "The audit log now writes a permitted value only when it has the type that field expects; anything else is recorded as redacted."
+      },
+      {
+        "icon": "🔧",
+        "text": "A node that is down stays down on screen while the manager keeps trying to reach it. Uploading a talosconfig with an empty context no longer crashes the request."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. The product is alpha and breaking changes are possible in any release. If you roll back to an older version, the webhook address is lost and has to be entered again. Alerts have not yet been tried against a real receiver."
+      }
+    ]
+  },
+  {
     "version": "v0.11.8",
     "date": "2026-12-07",
     "changes": [
