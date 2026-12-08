@@ -326,7 +326,7 @@ flag > environment > default.
 | `--tls-cert` | `HOLZKUBE_MANAGER_TLS_CERT` | generated on first run |
 | `--tls-key` | `HOLZKUBE_MANAGER_TLS_KEY` | generated on first run |
 | `--insecure-http` | `HOLZKUBE_MANAGER_INSECURE_HTTP` | `false` |
-| `--dry-run` | `HOLZKUBE_MANAGER_DRY_RUN` | `false` |
+| `--dry-run` | `HOLZKUBE_MANAGER_DRY_RUN` | `false`; when on, no change reaches a node and the service sends no alerts |
 | `--allow-prerelease` | `HOLZKUBE_MANAGER_ALLOW_PRERELEASE` | `false` |
 | `--image-factory` | `HOLZKUBE_MANAGER_IMAGE_FACTORY_URL` | `https://factory.talos.dev` |
 | `--sudo-window` | `HOLZKUBE_MANAGER_SUDO_WINDOW` | `5m` |
@@ -961,11 +961,12 @@ Everything lives in one directory, `0700`, with `0600` contents:
 
 ```
 cert.pem  key.pem      TLS material
-settings.json          instance settings
+settings.json          instance settings: wall links, and the webhook address of the alerts
 VERSION                the schema version, for forward-only migrations
 users/                 operator accounts
 sessions/              server-side sessions
 audit/                 append-only JSONL, one file per day
+alerting/              what was announced, the last events and delivery; no address
 clusters/              the clusters this instance manages
 cluster-secrets/       each cluster's PKI, separate from the cluster record
 machines/              the node inventory, flat and keyed by UUID
@@ -2687,6 +2688,147 @@ never opens it.
 the foot of the navigation. Older releases are the other tabs; the arrow keys,
 Home and End move between them.
 
+## Alerts
+
+Every 30 seconds holzkube-manager looks at what it already knows and tells **one
+webhook** when something starts needing attention, gets worse, or is fine again.
+An administrator sets it up on the Alerts card in Settings. The card also shows
+what is open now (with or without an address), how the last delivery went and the
+recent events. No node is asked anything extra for it.
+
+### What is reported
+
+| Kind | Reported when | It has to last | Over when |
+|---|---|---|---|
+| `node-unreachable` | a node of a cluster stops answering (critical) | 5 minutes | it has answered for 2 minutes |
+| `node-temperature` | a sensor of a node is past its own warning or critical line, the ones the node page draws | 30 minutes (warning), 5 minutes (critical) | it has stayed more than 3 °C below the warning line for 5 minutes |
+| `node-disk` | a filesystem of a node is 80 % full (warning) or 90 % (critical) | 15 minutes | it has stayed below 75 % for 5 minutes |
+| `host` | a temperature or a filesystem of the machine holzkube-manager runs on, by the same lines | as for a node | as for a node |
+| `backup-overdue` | a cluster with a snapshot schedule has had no scheduled snapshot for twice the interval (warning) | no wait | a snapshot is on schedule again |
+| `client-certificate` | the certificate this installation talks to a cluster with has 30 days left (warning), 7 or none (critical) | no wait | it has more time again, for instance after a renewal |
+| `cluster-certificate` | an authority on the control planes has 30 days left (critical at 7), or an issued certificate 14 days (critical at 3) | no wait | it has more time again |
+| `config-drift` | a node differs from its baseline (warning) | a day | it matches again, or you confirm the difference |
+
+Each kind has its own switch on the card; all eight are on until you turn one
+off.
+
+### How a message comes about
+
+- **One message per change, not one per check.** `attention` when something has
+  lasted long enough, `worsened` when what was reported as a warning is critical
+  now, `recovered` when it has been fine for long enough. A recovery is only sent
+  for something that had been reported.
+- What stays is not sent again, and there are no reminders: the card shows what
+  is open. Getting better without being over says nothing, and the highest
+  severity told is remembered, so a value swinging around a line is not news
+  each time.
+- What happens close together goes out in one document: at least 30 seconds lie
+  between two, one names at most 20 events and the rest follow.
+- **Not read is never fine.** A node that cannot be read keeps what was said
+  about it, and a waiting time starts over.
+- While a job (an upgrade, say) is pending or running in a cluster,
+  `node-unreachable` is held back for its nodes, and so it is while the cluster's
+  client certificate has expired: then the certificate is the one thing to
+  report.
+- Only the nodes of a cluster are watched. A node or a cluster that is switched
+  off reports nothing, and neither does a kind you switched off; what had been
+  reported about it is dropped without an all-clear.
+
+### Restarts and the first start
+
+What the receiver was told is kept in `alerting/state.json` in the [data
+directory](#data-directory), so a restart, the hourly update included, does not
+report it all again.
+
+Switching alerts on, which saving the first address does, does not report what
+already stands one problem at a time. It is recorded as known, and **one
+confirmation message** goes to the address and names it. A new address gets that
+message too.
+
+A state file that is missing or cannot be used counts as a first start: what is
+open at that first look is taken as known and is not sent. What has not been read
+yet at that moment is reported when it is.
+
+### The webhook
+
+The address is a **secret**: it usually carries its token. It is stored in
+`settings.json` in the data directory and so is in every backup and copy of that
+directory, like the other secrets there. No answer of the API gives it back (the
+card shows scheme, host and port), the audit log records the address field as
+`<redacted>`, and the state file, the logs, the support bundle and the wall do
+not carry it.
+
+- With `https://` the certificate is always verified and that cannot be switched
+  off. A service with a self-signed certificate is reached over `http://`, or
+  with a certificate authority this machine trusts.
+- `http://` is allowed, and the token then travels unencrypted; the card warns
+  about it for any machine but this one. Addresses in your own network and on
+  this machine are allowed.
+- A redirect is not followed: enter the final address.
+- The proxy variables of the environment apply. A proxy sees the whole of an
+  `http://` request, token included.
+- **Send test message** makes one attempt to the stored address, at most every
+  10 seconds, also while alerts are off. The card says how it went in a sentence
+  of its own; nothing the other end answered is shown.
+
+### The document
+
+Each message is a `POST` with a JSON document, version 1; every key is described
+in the [API contract](api-contract.md#alerting). `events` holds the facts,
+`title`, `message` and `text` say the same as prose for receivers that know
+nothing of this document, and `delivery_id` is the same for every retry.
+**Delivery is at least once**, so a receiver that must not act twice drops
+repetitions by that id.
+
+**What the receiver learns:** the names you gave your clusters and nodes, sensor
+names, and for `node-disk` the mountpoint of the filesystem. A volume you named
+yourself is part of that path (`/var/mnt/<name>`), **so its name is sent to the
+webhook receiver**. A filesystem of the host is named by its role, not by its
+path. The document never holds the address, an error text of a node, a network
+address, the subject of a certificate or a digest.
+
+Two receivers, **from their own documentation and not tried by this project
+against a real service**:
+
+- **ntfy** takes templates in the address, which turn the document into a title
+  and a text:
+  `https://ntfy.example.com/holzkube?tpl=yes&t={{.title}}&m={{.message}}`
+- **Slack** incoming webhooks ask for a `text` key, which the document has: the
+  webhook address is entered as it is.
+
+### Delivery
+
+One attempt has 10 seconds. A timeout, no connection, a `408`, `425`, `429` or
+`5xx` is tried again after 1, 5 and 30 minutes, four attempts in all; a
+`Retry-After` of up to 5 minutes is waited for. Any other `4xx`, a certificate
+that is not trusted and a redirect are not retried, because only you can fix
+them. After a message was given up, what has still not been told goes into a new
+one an hour later, and so on while it stays. The confirmation of a new address is
+not repeated.
+
+The card shows the last delivery, and [`/metrics`](#metrics) says whether the
+last one failed.
+
+### `--dry-run`
+
+A dry run evaluates and lists, and **sends nothing**: no alert, no confirmation
+and no test message. It writes no alert state either; `alerting/state.json` stays
+as it was. What would have been sent is listed on the card as not sent. An
+address you save is stored all the same, because that is your own act.
+
+### What alerts do not do
+
+- **Nothing leaves while the machine holzkube-manager runs on is off**, or the
+  service is not running. There is no heartbeat that would tell the receiver, so
+  silence is not proof that all is well.
+- **A version rolled back to one without alerts loses the address.** It does not
+  know the setting, and the next time it writes `settings.json` the address is no
+  longer in it. A wall link in use on a screen is enough to make it write, within
+  about a minute. Enter the address again after updating.
+- A running job holds back "not reachable" for the nodes of its cluster until it
+  ends, however long that takes.
+- No quiet hours, no escalation, no second receiver and no rules per node.
+
 ## Metrics
 
 ```
@@ -2718,10 +2860,16 @@ configuration differs from its baseline
 (`holzkube_node_config_drift`, `holzkube_cluster_config_drift`,
 `holzkube_cluster_config_nodes_judged`,
 `holzkube_node_config_read_age_seconds`; see [Configuration
-drift](#configuration-drift)).
+drift](#configuration-drift)). And how the [alert channel](#alerts) stands:
+whether it sends (`holzkube_alerting_enabled`), what is open by kind
+(`holzkube_alerting_conditions_firing`), how long ago a message was last
+delivered (`holzkube_alerting_last_delivery_age_seconds`) and whether the last
+one was given up (`holzkube_alerting_delivery_failing`). Their only label is
+`kind`.
 
-**Export, never ingest.** This does not become a monitoring pipeline: it keeps
-no history and it does not alert.
+**Export, never ingest.** This endpoint does not become a monitoring pipeline:
+it sends nothing by itself, keeps no history and holds no time series. What
+holzkube-manager sends on its own is described under [Alerts](#alerts).
 
 Two properties are deliberate and worth knowing before writing a rule against
 it. **The counts per stage never carry a node as a label value**, so those

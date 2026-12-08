@@ -470,10 +470,11 @@ Maintenance mode is not an exemption — `ApplyConfiguration` on an unconfigured
 node is refused like everything else, because it is the most consequential
 mutation the product performs.
 
-The scope is deliberately the Talos wire and nothing else. A schematic created
-while dry-run is on still writes a record to the store and to the audit archive,
-and still contacts the Image Factory. `--dry-run` is about what reaches a
-**node**.
+The scope is deliberately the Talos wire, with one addition: alerts. A dry run
+sends nothing to the webhook and writes no alert state, because a rehearsal must
+not bother a third party (see "Alerting"). Everything else is as it was: a
+schematic created while dry-run is on still writes a record to the store and to
+the audit archive, and still contacts the Image Factory.
 
 A mutation refused by dry-run answers **403 `forbidden.dry-run`**. It is its own
 code rather than a generic refusal because the remedy is not on the operator's
