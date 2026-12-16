@@ -257,7 +257,7 @@ describe('the schematic control on the plan step', () => {
     renderPlan()
 
     const control = await screen.findByRole('combobox', { name: 'Image Factory schematic' })
-    expect(control).toHaveTextContent(/Stock Talos/)
+    expect(control).toMatchTextContent(/Stock Talos/)
   })
 
   /**

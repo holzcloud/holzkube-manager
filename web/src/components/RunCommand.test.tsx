@@ -66,7 +66,7 @@ describe('running a command', () => {
 
     // Attributed to the person, not to the product.
     await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(/ran as admin@example\.com/i),
+      expect(screen.getByRole('status')).toMatchTextContent(/ran as admin@example\.com/i),
     )
   })
 
