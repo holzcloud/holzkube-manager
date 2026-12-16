@@ -83,8 +83,7 @@ function wallAt(when: Date, overrides: Partial<Wall> = {}): Wall {
 }
 
 beforeEach(() => {
-  // biome-ignore lint/suspicious/noExplicitAny: the clusters list carries more
-  // fields than this screen reads, and it reads only the id.
+  // biome-ignore lint/suspicious/noExplicitAny: the list carries more fields than this screen reads
   vi.spyOn(api.clusters, 'list').mockResolvedValue([cluster] as any)
 })
 
