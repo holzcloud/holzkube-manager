@@ -1,5 +1,19 @@
 [
   {
+    "version": "v0.12.1",
+    "date": "2026-12-16",
+    "changes": [
+      {
+        "icon": "🔐",
+        "text": "Security. Built with Go 1.27.5 and a newer networking library, which fix published flaws in how HTTP connections and uploads are handled."
+      },
+      {
+        "icon": "🔁",
+        "text": "Talos support is built against the v1.14.8 library. The supported range stays v1.14."
+      }
+    ]
+  },
+  {
     "version": "v0.12.0",
     "date": "2026-12-08",
     "changes": [
