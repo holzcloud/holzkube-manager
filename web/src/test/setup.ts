@@ -3,7 +3,33 @@
 
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
+
+/**
+ * `toMatchTextContent`: the partial / RegExp text match that vitest's browser
+ * runner has since version 5, where `toHaveTextContent` became an exact match.
+ * jest-dom's own `toHaveTextContent` is a partial match, so the same assertion
+ * would mean two things in the two projects. Tests that want a partial or
+ * RegExp match say `toMatchTextContent`, and this gives the jsdom project the
+ * browser runner's meaning: whitespace is collapsed unless asked otherwise.
+ */
+expect.extend({
+  toMatchTextContent(
+    received: Node | null,
+    expected: string | number | RegExp,
+    options: { normalizeWhitespace: boolean } = { normalizeWhitespace: true },
+  ) {
+    const raw = received?.textContent ?? ''
+    const actual = options.normalizeWhitespace ? raw.replace(/\s+/g, ' ').trim() : raw
+    const pass =
+      expected instanceof RegExp ? expected.test(actual) : actual.includes(String(expected))
+    return {
+      pass,
+      message: () =>
+        `Expected element ${pass ? 'not to' : 'to'} match text content ${String(expected)}\nReceived: ${actual}`,
+    }
+  },
+})
 
 /**
  * jsdom implements neither matchMedia nor the layout APIs Radix reaches for.
