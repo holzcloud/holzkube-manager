@@ -33,6 +33,11 @@ linters:
   exclusions:
     generated: lax
 
+    # Some npm packages ship Go files (flatted does, through vitest). They are
+    # not ours to lint.
+    paths:
+      - node_modules
+
     # The linter's own curated set for deferred Close, Fprintf to a buffer and
     # the other cases where the returned error carries nothing a caller could
     # act on. A published list, not a hand-drawn one.

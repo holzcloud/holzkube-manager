@@ -100,7 +100,7 @@ describe('applying a manifest', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }))
 
     await waitFor(() => expect(apply).toHaveBeenCalledWith('c-1', 'kind: ConfigMap'))
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/applied 1 object/i))
+    await waitFor(() => expect(screen.getByRole('status')).toMatchTextContent(/applied 1 object/i))
   })
 
   it('shows a conflict per object instead of calling the apply a success', async () => {
@@ -124,7 +124,7 @@ describe('applying a manifest', () => {
 
     // The count that failed, and the reason, per object. Five of ten applied is
     // not "applied" and it is not "failed" either.
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/1 did not apply/i))
+    await waitFor(() => expect(screen.getByRole('status')).toMatchTextContent(/1 did not apply/i))
     expect(screen.getByText(/another field manager/i)).toBeInTheDocument()
   })
 
@@ -139,7 +139,7 @@ describe('applying a manifest', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Plan' }))
 
     await waitFor(() =>
-      expect(screen.getByRole('list', { name: 'Warnings' })).toHaveTextContent(/no namespace/i),
+      expect(screen.getByRole('list', { name: 'Warnings' })).toMatchTextContent(/no namespace/i),
     )
   })
 })
