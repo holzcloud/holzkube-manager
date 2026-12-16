@@ -470,12 +470,12 @@ describe('what happened, on the alerts card', () => {
 
     const delivering = screen.getByRole('region', { name: 'Delivering now' })
     expect(delivering).toHaveTextContent('2 attempts so far')
-    expect(delivering).toHaveTextContent(/next attempt/i)
+    expect(delivering).toMatchTextContent(/next attempt/i)
 
     const last = screen.getByRole('region', { name: 'Last delivery' })
-    expect(last).toHaveTextContent(/refused the message \(status 403\)/i)
+    expect(last).toMatchTextContent(/refused the message \(status 403\)/i)
     expect(last).toHaveTextContent('1 attempt')
-    expect(last).toHaveTextContent(/tried again/i)
+    expect(last).toMatchTextContent(/tried again/i)
 
     const open = within(screen.getByRole('region', { name: 'Open now' })).getAllByRole('listitem')
     expect(open).toHaveLength(2)
