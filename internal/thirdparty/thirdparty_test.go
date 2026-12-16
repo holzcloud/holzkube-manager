@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // The opening sentences that identify each licence. Enough to classify, and
@@ -86,6 +87,10 @@ func TestClassify(t *testing.T) {
 }
 
 func TestFinish(t *testing.T) {
+	saved := overrides
+	t.Cleanup(func() { overrides = saved })
+	overrides = fstest.MapFS{"overrides/ships-none.txt": {Data: []byte("Source: https://example.com/LICENSE\n\n" + mitText)}}
+
 	t.Run("no licence file is refused", func(t *testing.T) {
 		c := Component{Name: "nothing-here", Version: "1.0.0"}
 		if err := finish(&c); err == nil {
@@ -93,19 +98,19 @@ func TestFinish(t *testing.T) {
 		}
 	})
 	t.Run("an override supplies the text of a package that ships none", func(t *testing.T) {
-		c := Component{Name: "react-remove-scroll-bar", Version: "2.3.8"}
+		c := Component{Name: "ships-none", Version: "1.0.0"}
 		if err := finish(&c); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(c.Granted, []License{MIT}) || c.Supplied == "" {
 			t.Fatalf("got %v supplied=%q", c.Granted, c.Supplied)
 		}
-		if !strings.Contains(c.Licenses[0].Text, "Source: https://github.com/theKashey/react-remove-scroll-bar") {
+		if !strings.Contains(c.Licenses[0].Text, "Source: https://example.com/LICENSE") {
 			t.Fatal("the override does not name where its text came from")
 		}
 	})
 	t.Run("an override is refused once the package ships its own licence", func(t *testing.T) {
-		c := Component{Name: "react-remove-scroll-bar", Version: "9.9.9", Licenses: []File{{Name: "LICENSE", Text: mitText}}}
+		c := Component{Name: "ships-none", Version: "9.9.9", Licenses: []File{{Name: "LICENSE", Text: mitText}}}
 		if err := finish(&c); err == nil {
 			t.Fatal("a stale override was accepted")
 		}
