@@ -90,12 +90,7 @@ export class ProblemError extends Error {
  * - `toast`  everything else, as one readable sentence
  */
 export type Presentation =
-  | 'field-errors'
-  | 'login-transition'
-  | 'setup-transition'
-  | 'sudo-prompt'
-  | 'wait'
-  | 'toast'
+  'field-errors' | 'login-transition' | 'setup-transition' | 'sudo-prompt' | 'wait' | 'toast'
 
 /**
  * The full closed taxonomy from `docs/api-contract.md` § Error Taxonomy, one

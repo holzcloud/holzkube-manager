@@ -137,52 +137,50 @@ export function DataTable<T>({
   }
 
   return (
-    <>
-      <div className={className}>
-        <table className="w-full caption-bottom text-sm" aria-label={label}>
-          <thead>
-            <tr className="border-b text-left text-muted-foreground">
+    <div className={className}>
+      <table className="w-full caption-bottom text-sm" aria-label={label}>
+        <thead>
+          <tr className="border-b text-left text-muted-foreground">
+            {columns.map((column) => (
+              <th key={column.key} scope="col" className="py-1 pr-4 font-medium">
+                {column.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={keyOf(row)}
+              className={cn('border-b last:border-0', onRowClick && 'cursor-pointer')}
+              {...(onRowClick
+                ? {
+                    role: 'button',
+                    tabIndex: 0,
+                    'aria-label': rowLabel?.(row),
+                    onClick: () => onRowClick(row),
+                    onKeyDown: (event: React.KeyboardEvent) => {
+                      // A key pressed on a control inside the row belongs to that
+                      // control; only the row itself opens the row.
+                      if (event.target !== event.currentTarget) return
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        onRowClick(row)
+                      }
+                    },
+                  }
+                : {})}
+            >
               {columns.map((column) => (
-                <th key={column.key} scope="col" className="py-1 pr-4 font-medium">
-                  {column.label}
-                </th>
+                <td key={column.key} className={cn('py-2 pr-4 align-top', column.className)}>
+                  {column.render(row)}
+                </td>
               ))}
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={keyOf(row)}
-                className={cn('border-b last:border-0', onRowClick && 'cursor-pointer')}
-                {...(onRowClick
-                  ? {
-                      role: 'button',
-                      tabIndex: 0,
-                      'aria-label': rowLabel?.(row),
-                      onClick: () => onRowClick(row),
-                      onKeyDown: (event: React.KeyboardEvent) => {
-                        // A key pressed on a control inside the row belongs to that
-                        // control; only the row itself opens the row.
-                        if (event.target !== event.currentTarget) return
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault()
-                          onRowClick(row)
-                        }
-                      },
-                    }
-                  : {})}
-              >
-                {columns.map((column) => (
-                  <td key={column.key} className={cn('py-2 pr-4 align-top', column.className)}>
-                    {column.render(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

@@ -90,7 +90,11 @@ func split(files []File) (lic, notice []File) {
 // it was added.
 //
 //go:embed overrides
-var overrides embed.FS
+var embedded embed.FS
+
+// overrides is what finish reads; a test puts its own entries in its place,
+// so the mechanism stays tested while no component needs one.
+var overrides fs.FS = embedded
 
 func override(name string) (File, bool) {
 	file := strings.ReplaceAll(name, "/", "__") + ".txt"
