@@ -105,7 +105,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # go.mod carries `toolchain go1.27.4` and setup-go honours that line, so
+      # go.mod carries `toolchain go1.27.5` and setup-go honours that line, so
       # the Go version is pinned in one place and CI cannot drift from a local
       # build.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

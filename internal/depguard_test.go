@@ -55,11 +55,12 @@ const (
 	//
 	// cosiVersion moves with it. It arrives with machinery rather than by
 	// choice, which is why it is asserted here at all.
-	// Raised to v1.14.7 on 2026-11-25, the newest stable release (a patch,
-	// released 2026-11-24; the supported range stays v1.14). Before that
+	// Raised to v1.14.8 on 2026-12-16 after the weekly upstream check failed.
+	// Before that v1.14.7, from 2026-11-25, a patch
+	// released 2026-11-24. Before that
 	// v1.14.6, from 2026-11-24, after the weekly upstream check failed on
 	// 2026-11-23; v1.14.5, from 2026-11-01; and v1.14.2, from 2026-10-05.
-	machineryVersion = "v1.14.7"
+	machineryVersion = "v1.14.8"
 	cosiVersion      = "v1.16.3"
 
 	// clientGoVersion is the second upstream, and it became one on 2026-09-19:
