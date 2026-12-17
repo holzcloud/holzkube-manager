@@ -233,10 +233,11 @@ func TestReleaseComponentsShippable(t *testing.T) {
 	}
 
 	// A licence file below a module's root, beside code the binary links:
-	// kube-openapi carries go-json-experiment with the Go Authors' BSD text
-	// in its own folder. Reading only the module root misses it.
-	const nestedModule = "k8s.io/kube-openapi"
-	const nestedFile = "pkg/internal/third_party/go-json-experiment/json/LICENSE"
+	// go-jose carries a fork of encoding/json with the Go Authors' BSD text
+	// in its own folder. Reading only the module root misses it. (This was
+	// kube-openapi's go-json-experiment until a newer kube-openapi dropped it.)
+	const nestedModule = "github.com/go-jose/go-jose/v4"
+	const nestedFile = "json/LICENSE"
 	found := false
 	for _, c := range cs {
 		if c.Name != nestedModule {

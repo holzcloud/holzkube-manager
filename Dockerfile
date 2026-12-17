@@ -29,7 +29,7 @@
 #
 # Built first and separately, because it changes for different reasons than the
 # Go code and because `go build` needs its output embedded before it runs.
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS web
+FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
 
 # /src/web, not /src, because vite.config.ts writes its bundle to
 # `../internal/httpapi/dist` -- the path go:embed reads. The web stage therefore

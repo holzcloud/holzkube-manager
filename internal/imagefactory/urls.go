@@ -131,7 +131,7 @@ func (r AssetRequest) assetURL(base, prefix, file string) (string, error) {
 	if err := r.validate(); err != nil {
 		return "", err
 	}
-	return u.JoinPath(prefix, r.SchematicID, r.Version, file).String(), nil
+	return u.JoinPath(prefix, r.SchematicID, r.Version, file).String(), nil //nolint:gosec // G125: r.validate() above allows only 64 hex and vX.Y.Z; prefix and file are constants
 }
 
 // parseAssetBase turns a Factory base URL into something safe to join onto.

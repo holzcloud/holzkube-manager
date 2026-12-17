@@ -817,7 +817,7 @@ func (c *Client) resolveInstallerRepo(ctx context.Context, r AssetRequest, candi
 			defer wg.Done()
 			defer close(done[i])
 
-			u := c.base.JoinPath("v2", repo, r.SchematicID, "manifests", r.Version).String()
+			u := c.base.JoinPath("v2", repo, r.SchematicID, "manifests", r.Version).String() //nolint:gosec // G125: r is validated in InstallerImage (64 hex, vX.Y.Z); repo is one of our fixed candidates
 
 			// classManifest, not classProbe and not the JSON budget: this is
 			// one registry manifest GET, whose budget was derived from the
