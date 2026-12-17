@@ -84,7 +84,11 @@ const (
 	// Raised to v0.34.13 on 2026-11-25, the newest patch of the 0.34 line, from
 	// v0.34.1. Patches only: the minor is the supported Kubernetes, and moving
 	// it is the decision this pin exists to make visible.
-	clientGoVersion = "v0.38.0"
+	//
+	// Raised to v0.37.4 on 2026-12-17: Talos v1.14 targets Kubernetes 1.37, and
+	// client-go 0.37 is the matching minor. The 0.38 line was tried and is one
+	// minor ahead of the cluster; the matching one is what this pin is for.
+	clientGoVersion = "v0.37.4"
 	clientGoModule  = "k8s.io/client-go"
 )
 
