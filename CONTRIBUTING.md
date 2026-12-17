@@ -30,12 +30,12 @@ are the ones known to.
 - **Go 1.27.4.** `go.mod` declares `go 1.27.0` with `toolchain go1.27.4`, so a machine
   whose Go predates 1.27.4 fetches the pinned toolchain by itself.
 - **Node 22** with **npm 10**.
-- **go-task 3.54.0**, **golangci-lint 2.15.0**, **goreleaser 2.20.3**.
+- **go-task 3.55.0**, **golangci-lint 2.16.0**, **goreleaser 2.20.6**.
 
 ```sh
 brew install go-task/tap/go-task
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-go install github.com/goreleaser/goreleaser/v2@v2.20.3
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+go install github.com/goreleaser/goreleaser/v2@v2.20.6
 ```
 
 `go install` writes to `$(go env GOPATH)/bin`. Put it on your `PATH`, or the

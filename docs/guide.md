@@ -44,7 +44,7 @@ go build -o bin/holzkubectl ./cmd/holzkubectl   # or: task build:cli
 
 Toolchain: Go 1.27.5 (pinned in `go.mod`), Node with npm, and — for the full
 task, lint and release chain — [`go-task`](https://taskfile.dev),
-`golangci-lint` v2.15.0 and `goreleaser` v2.20.3.
+`golangci-lint` v2.16.0 and `goreleaser` v2.20.6.
 
 ## Run
 

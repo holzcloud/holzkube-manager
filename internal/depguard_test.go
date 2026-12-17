@@ -61,7 +61,7 @@ const (
 	// v1.14.6, from 2026-11-24, after the weekly upstream check failed on
 	// 2026-11-23; v1.14.5, from 2026-11-01; and v1.14.2, from 2026-10-05.
 	machineryVersion = "v1.14.8"
-	cosiVersion      = "v1.16.3"
+	cosiVersion      = "v1.17.1"
 
 	// clientGoVersion is the second upstream, and it became one on 2026-09-19:
 	// the operator asked for Kubernetes and pod management, which lifted the
@@ -84,7 +84,7 @@ const (
 	// Raised to v0.34.13 on 2026-11-25, the newest patch of the 0.34 line, from
 	// v0.34.1. Patches only: the minor is the supported Kubernetes, and moving
 	// it is the decision this pin exists to make visible.
-	clientGoVersion = "v0.34.13"
+	clientGoVersion = "v0.38.0"
 	clientGoModule  = "k8s.io/client-go"
 )
 
