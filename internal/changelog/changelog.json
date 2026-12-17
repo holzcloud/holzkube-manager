@@ -1,5 +1,19 @@
 [
   {
+    "version": "v0.12.3",
+    "date": "2026-12-17",
+    "changes": [
+      {
+        "icon": "🔐",
+        "text": "Operators can no longer apply machine-configuration changes that amount to admin power: files, pods, udev rules, image registries, trust roots and cluster manifests on a node need an admin. The guide says plainly what an operator can still reach."
+      },
+      {
+        "icon": "🛡️",
+        "text": "The metrics page is no longer served on the host name you publish behind a reverse proxy (SSO-only). A scraper on your LAN address is unaffected."
+      }
+    ]
+  },
+  {
     "version": "v0.12.2",
     "date": "2026-12-17",
     "changes": [
