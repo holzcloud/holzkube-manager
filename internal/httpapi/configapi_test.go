@@ -594,3 +594,70 @@ func TestAnApplyWithoutAUsableDigestIsRefusedOverTheRoute(t *testing.T) {
 		})
 	}
 }
+
+// filesPatch writes a file on the node as root: the kind of change an
+// Operator must not make, because it is the credentials the Admin-only routes
+// guard by another door.
+const filesPatch = "machine:\n  files:\n    - content: hello\n      permissions: 0o644\n      path: /var/tmp/hello\n      op: create\n"
+
+// TestAnOperatorCannotApplyAnAdminOnlyConfigPath: an Operator may change a
+// node's configuration, but a patch that writes files, pods or manifests is the
+// same power as exec or the manifest apply, which are Admin-only. The refusal
+// is on the diff, names the path, and the node hears nothing; an ordinary
+// patch from the same Operator, and the same files patch from an Admin, are
+// not refused.
+func TestAnOperatorCannotApplyAnAdminOnlyConfigPath(t *testing.T) {
+	h := newConfigHarness(t)
+	id := h.adoptedMachine(t)
+	h.openSudo(t)
+	h.unlockEverything(t)
+	cluster := h.onlyClusterID(t)
+
+	if resp, raw := h.do(t, http.MethodPost, "/api/v1/users", map[string]string{
+		"username": "operator-account", "password": newAccountPass, "role": string(model.RoleOperator),
+	}); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("creating the operator: %d (%s)", resp.StatusCode, raw)
+	}
+	op := h.asUser(t, "operator-account", newAccountPass)
+	if got, raw := op.status(t, http.MethodPost, "/api/v1/auth/sudo",
+		map[string]string{"password": newAccountPass}); got != http.StatusNoContent {
+		t.Fatalf("operator sudo: %d (%s)", got, raw)
+	}
+
+	apply := func(c interface {
+		status(*testing.T, string, string, any, ...reqOpt) (int, []byte)
+	}, patch string) (int, []byte) {
+		digest := h.planDigest(t, id, patch)
+		return c.status(t, http.MethodPost, "/api/v1/machines/"+string(id)+"/config/apply", map[string]any{
+			"cluster": cluster, "patches": []string{patch}, "mode": "no-reboot", "base_digest": digest,
+		})
+	}
+
+	sent := h.sim.Calls("ApplyConfiguration")
+	got, raw := apply(op, filesPatch)
+	if got != http.StatusForbidden || !strings.Contains(string(raw), "config.admin_only_paths") ||
+		!strings.Contains(string(raw), ".machine.files") {
+		t.Errorf("an operator applies a files patch: %d (%s), want 403 config.admin_only_paths naming .machine.files", got, raw)
+	}
+	if h.sim.Calls("ApplyConfiguration") != sent {
+		t.Error("the node heard an apply the Operator was refused")
+	}
+
+	if got, raw := apply(op, certSANPatch); got != http.StatusOK {
+		t.Errorf("an operator applies an ordinary patch: %d (%s), want 200", got, raw)
+	}
+
+	adm := &adminClient{h: h}
+	if got, raw := apply(adm, filesPatch); got == http.StatusForbidden {
+		t.Errorf("an admin applies the files patch: %d (%s), want it not refused for role", got, raw)
+	}
+}
+
+// adminClient sends as the harness's own signed-in admin.
+type adminClient struct{ h *inventoryHarness }
+
+func (a *adminClient) status(t *testing.T, method, path string, body any, opts ...reqOpt) (int, []byte) {
+	t.Helper()
+	resp, raw := a.h.do(t, method, path, body, opts...)
+	return resp.StatusCode, raw
+}
