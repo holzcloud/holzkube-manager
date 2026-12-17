@@ -110,9 +110,13 @@ fine and gets an answer sooner.
 
 ## Security model
 
-One binary, one operator, one data directory. There are no roles, no second
-account and no server-side multi-tenancy, so every control below is about
-keeping a stranger out rather than about separating insiders.
+One binary, one data directory, no server-side multi-tenancy. Accounts have
+one of three roles (reader, operator, admin), and the admin-only routes guard the
+credentials. An operator can still change a node's machine configuration; the
+paths that amount to the admin's power are refused to them, but that list cannot
+be complete (see "What an operator can still reach" in the guide), so an
+operator is a trusted role and not a sandboxed one. Most controls below are about
+keeping a stranger out.
 
 ### What holzkube-manager defends against
 

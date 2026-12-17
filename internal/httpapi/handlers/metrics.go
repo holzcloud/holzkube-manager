@@ -47,6 +47,19 @@ func MetricsRoutes(d httpapi.Deps) []httpapi.Route {
 
 func serveMetrics(d httpapi.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// A name that is SSO-only is the one that is meant to be reachable
+		// from outside, behind a reverse proxy. The export is a map of the
+		// fleet -- host names, when each certificate ends, how stale the
+		// backups are -- and a scraper does not use that name: it sits on the
+		// LAN and reaches the daemon by its own address. So the public name
+		// answers as if the route did not exist.
+		if d.SSOOnly(r) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("not found\n"))
+			return
+		}
+
 		if d.Metrics == nil {
 			// Plain text and 503, not a problem document. A scraper does not
 			// read RFC 9457; what it does with a non-200 is mark the target
