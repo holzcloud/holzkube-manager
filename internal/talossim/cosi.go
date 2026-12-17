@@ -17,6 +17,7 @@ import (
 	"time"
 
 	cosiapi "github.com/cosi-project/runtime/api/v1alpha1"
+	"github.com/cosi-project/runtime/pkg/resource"
 	"github.com/cosi-project/runtime/pkg/safe"
 	"github.com/cosi-project/runtime/pkg/state"
 	"github.com/cosi-project/runtime/pkg/state/impl/inmem"
@@ -63,7 +64,7 @@ func (s *Server) COSI() state.State { return s.cosi }
 // test the real client could not -- is the whole thing this simulator must
 // never do.
 func (s *Server) registerCOSI(srv *grpc.Server) {
-	s.cosi = state.WrapCore(namespaced.NewState(inmem.Build))
+	s.cosi = state.WrapCore(namespaced.NewState(func(resource.Namespace) state.CoreState { return inmem.NewState() }))
 
 	cosiapi.RegisterStateServer(srv, cosiserver.NewState(s.cosi))
 }

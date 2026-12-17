@@ -228,9 +228,8 @@ func GoComponents(ctx context.Context, o GoOptions) ([]Component, error) {
 	}
 
 	// A module's licence is at its root, but a module may carry code under a
-	// licence file of its own further down -- kube-openapi vendors a copy of
-	// go-json-experiment under pkg/internal/third_party with the Go Authors'
-	// BSD text beside it. So every linked package's directory is walked up to
+	// licence file of its own further down -- go-jose carries a fork of
+	// encoding/json under json/ with the Go Authors' BSD text beside it. So every linked package's directory is walked up to
 	// its module root, and each licence or notice file on the way is kept,
 	// named by its path inside the module.
 	type mod struct {

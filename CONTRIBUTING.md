@@ -29,13 +29,13 @@ are the ones known to.
 
 - **Go 1.27.4.** `go.mod` declares `go 1.27.0` with `toolchain go1.27.4`, so a machine
   whose Go predates 1.27.4 fetches the pinned toolchain by itself.
-- **Node 22** with **npm 10**.
-- **go-task 3.54.0**, **golangci-lint 2.15.0**, **goreleaser 2.20.3**.
+- **Node 26** with **npm 11**.
+- **go-task 3.55.0**, **golangci-lint 2.16.0**, **goreleaser 2.20.6**.
 
 ```sh
 brew install go-task/tap/go-task
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-go install github.com/goreleaser/goreleaser/v2@v2.20.3
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+go install github.com/goreleaser/goreleaser/v2@v2.20.6
 ```
 
 `go install` writes to `$(go env GOPATH)/bin`. Put it on your `PATH`, or the
@@ -226,6 +226,11 @@ Two more that are not in the five but are worth knowing:
 
 - `task test` runs the same Go suite with `-count=1 -race`. Run it before you
   push anything touching concurrency; `go test ./...` alone will not catch it.
+- `tools/release-local.sh vX.Y.Z "annotation"` cuts a release on your own
+  machine when GitHub Actions cannot: it builds with goreleaser, signs
+  `checksums.txt` with the release key (the one whose public half is
+  `RELEASE_SIGNER_KEY` in the update script), tags, uploads with `gh` and runs
+  `verify-release.py --local`. Hosts install nothing that is not signed.
 - `task release:snapshot` builds the cross-compiled archives locally without
   tagging or publishing. Run it if you touch `.goreleaser.yaml`, the build flags
   or anything that could pull in cgo — `CGO_ENABLED=0` is what lets one machine

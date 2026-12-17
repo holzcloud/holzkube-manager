@@ -72,7 +72,7 @@ func EnsureDir(path string) error {
 	}
 
 	if parent := filepath.Dir(path); parent != path {
-		if err := os.MkdirAll(parent, parentPerm); err != nil {
+		if err := os.MkdirAll(parent, parentPerm); err != nil { //nolint:gosec // G301: only intermediate dirs such as ~/.local/share, which are shared by design; the data directory itself gets DirPerm
 			return fmt.Errorf("config: create %s: %w", parent, err)
 		}
 	}
