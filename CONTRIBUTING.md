@@ -29,7 +29,7 @@ are the ones known to.
 
 - **Go 1.27.4.** `go.mod` declares `go 1.27.0` with `toolchain go1.27.4`, so a machine
   whose Go predates 1.27.4 fetches the pinned toolchain by itself.
-- **Node 22** with **npm 10**.
+- **Node 26** with **npm 11**.
 - **go-task 3.55.0**, **golangci-lint 2.16.0**, **goreleaser 2.20.6**.
 
 ```sh
