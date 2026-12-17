@@ -226,6 +226,11 @@ Two more that are not in the five but are worth knowing:
 
 - `task test` runs the same Go suite with `-count=1 -race`. Run it before you
   push anything touching concurrency; `go test ./...` alone will not catch it.
+- `tools/release-local.sh vX.Y.Z "annotation"` cuts a release on your own
+  machine when GitHub Actions cannot: it builds with goreleaser, signs
+  `checksums.txt` with the release key (the one whose public half is
+  `RELEASE_SIGNER_KEY` in the update script), tags, uploads with `gh` and runs
+  `verify-release.py --local`. Hosts install nothing that is not signed.
 - `task release:snapshot` builds the cross-compiled archives locally without
   tagging or publishing. Run it if you touch `.goreleaser.yaml`, the build flags
   or anything that could pull in cgo — `CGO_ENABLED=0` is what lets one machine

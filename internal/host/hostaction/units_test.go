@@ -1133,7 +1133,7 @@ func scriptFunctionBody(t *testing.T, script, name string) string {
 //   - The helper's update arm queues the start without waiting for it:
 //     exactly start --no-block and the update unit's name.
 //
-// The shape is held too: exactly two download call sites, one api call
+// The shape is held too: exactly three download call sites (archive, checksums.txt, signature), one api call
 // site, three `systemctl restart "$SERVICE"` lines (--rollback's, the
 // install's, the roll back's; one run reaches at most two) and one seq health
 // loop, wait_healthy, called twice: before anything is touched and after the
@@ -1159,7 +1159,7 @@ func TestTheUpdateTimingContract(t *testing.T) {
 		re   *regexp.Regexp
 		want int
 	}{
-		{"download call sites", regexp.MustCompile(`(?m)(^|[^\w-])download -o `), 2},
+		{"download call sites", regexp.MustCompile(`(?m)(^|[^\w-])download -o `), 3},
 		{"api call sites", regexp.MustCompile(`(?m)(^|[^\w-])api "`), 1},
 		// Any line that runs it, bare or as an if's condition (a failed
 		// restart goes to the roll back, not out under set -e).
@@ -1225,12 +1225,12 @@ func TestTheUpdateTimingContract(t *testing.T) {
 		t.Errorf("wait_stable() pauses %v between tries, wait_healthy() %v; the timing model assumes one pause", got, pause)
 	}
 
-	worst := updateLock + apiMax + 2*downloadMax + 2*daemonRestartWorstCase +
+	worst := updateLock + apiMax + 3*downloadMax + 2*daemonRestartWorstCase +
 		time.Duration(tries)*(healthMax+pause) + time.Duration(busyAsks)*healthMax + updateLocalWork
 
 	unit := readUnitFile(t, shippedUpdateUnit)
 	start, stop := unitSpan(t, unit, "Service", "TimeoutStartSec"), unitSpan(t, unit, "Service", "TimeoutStopSec")
-	t.Logf("update worst case %v (lock %v + list %v + 2 x download %v + 2 x restart %v + %d health tries x (%v + %v) + "+
+	t.Logf("update worst case %v (lock %v + list %v + 3 x download %v + 2 x restart %v + %d health tries x (%v + %v) + "+
 		"%d busy question x %v + local %v); TimeoutStartSec %v leaves %v above it, margin wanted %v",
 		worst, updateLock, apiMax, downloadMax, daemonRestartWorstCase, tries, healthMax, pause, busyAsks, healthMax, updateLocalWork,
 		start, start-worst, updateUnitMargin)

@@ -91,7 +91,18 @@ To use your own certificate instead, pass `--tls-cert` and `--tls-key`.
 
 Every release archive comes with two things beside it that say what it is.
 
-**Where it was built.** Each archive, its SBOM and `checksums.txt` carry a
+**Who made it.** `checksums.txt.sig` is an SSH signature of `checksums.txt`
+(namespace `holzkube-manager-release`); the public key it must match is
+`RELEASE_SIGNER_KEY` in `deploy/holzkube-manager-update.sh`. The update checks
+it on every run, and you can check it by hand:
+
+```sh
+echo "holzkube-manager-release $(sed -n "s/^RELEASE_SIGNER_KEY='\(.*\)'/\1/p" holzkube-manager-update.sh)" > signers
+ssh-keygen -Y verify -f signers -I holzkube-manager-release -n holzkube-manager-release \
+  -s checksums.txt.sig < checksums.txt
+```
+
+**Where it was built.** Releases made by the release workflow carry for each archive, its SBOM and `checksums.txt` a
 signed [build provenance
 attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
 a statement, signed through Sigstore while the release workflow ran, that names
@@ -192,7 +203,9 @@ A run of the update looks for the highest release version that is a plain
 skipped) and installs it only if it is newer than what is installed; an older
 release never replaces a newer installation unless you run
 `holzkube-manager-update --allow-downgrade`. It downloads the release, checks
-its checksum -- a release without `checksums.txt` is refused -- and runs the new
+its checksum and the signature on it -- a release without `checksums.txt` or
+without `checksums.txt.sig`, or whose signature `ssh-keygen` (package
+`openssh-client`) does not accept, is refused -- and runs the new
 binary's `--version` before the service is touched. Then it installs the binary
 (written next to its place and moved into it, so a power cut leaves the old or
 the new binary, never half of one), restarts the service and checks that it
@@ -207,17 +220,20 @@ again until a newer release is published (`--force` installs it anyway).
 as the other runs and records **rolled-back**; the version it leaves is
 remembered as well.
 
-**What the checksum proves, and what it does not.** `checksums.txt` comes from
-the same GitHub release as the archive. It catches a download that broke on the
-way; it does not prove who built the release. The release does carry that proof
--- a signed build provenance, see [Checking a download](#checking-a-download)
--- but the hourly update does not check it: that takes `gh` and a GitHub
-login, which the update deliberately does not need. So an update is exactly as
-trustworthy as GitHub and this repository's release workflow: whoever could
-publish a release there could publish a matching checksum with it, and every
-installation that updates hourly would install it within the hour. Checking the
-provenance of the archive you installed by hand is how you know the first one
-came from here.
+**What the checksum and the signature prove.** `checksums.txt` comes from the
+same GitHub release as the archive. Alone it would catch a download that broke
+on the way and nothing more: whoever could edit a release could publish a
+matching checksum with a swapped archive. So every release also carries
+`checksums.txt.sig`, a signature made with a release key whose private half is
+not on GitHub; the matching public key is written into the update script
+(`RELEASE_SIGNER_KEY`), and the update checks the signature before it believes
+a single line of `checksums.txt`. Someone who can only write to the release
+cannot produce it. What the signature does not cover is the person holding the
+key: it says the release was made by whoever has it, not that its source is
+sound. A release built on the maintainer's own machine carries no build
+provenance (see [Checking a download](#checking-a-download)); its anchor is the
+signature alone. Checking the provenance of an archive you install by hand
+still tells you where a CI-built one came from.
 
 **An update waits for a running job.** The restart an update ends with
 interrupts whatever the daemon is doing, so before it downloads anything the

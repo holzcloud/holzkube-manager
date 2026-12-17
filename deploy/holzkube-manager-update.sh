@@ -98,6 +98,15 @@ PREVIOUS=${HOLZKUBE_MANAGER_PREVIOUS:-/usr/local/lib/holzkube-manager/holzkube-m
 TOKEN_FILE=${HOLZKUBE_MANAGER_TOKEN_FILE:-/etc/holzkube-manager/github-token}
 HEALTH_URL=${HOLZKUBE_MANAGER_HEALTH_URL:-https://127.0.0.1:8443/api/v1/system/status}
 STATUS_DIR=${HOLZKUBE_MANAGER_UPDATE_STATUS_DIR:-/var/lib/holzkube-manager-update}
+# Wer Releases signieren darf. Leer: der eingebettete oeffentliche Schluessel
+# unten. Nur ein Test setzt das.
+SIGNERS_FILE=${HOLZKUBE_MANAGER_RELEASE_SIGNERS:-}
+# Der oeffentliche Teil des Schluessels, mit dem checksums.txt jedes Releases
+# signiert wird (ssh-keygen -Y sign, Namespace holzkube-manager-release). Der
+# private Teil liegt nicht bei GitHub: wer nur Schreibrechte auf ein Release
+# hat, kann dort eine Pruefsumme austauschen, aber keine gueltige Signatur dazu
+# liefern.
+RELEASE_SIGNER_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINg4v7jDsz88brUAWFm/PSsOQbCzbxA6njNrz81hV5KP'
 
 # Die Architektur wird nicht angenommen, sondern gelesen: dasselbe Skript soll
 # auf dem Pi und auf einem amd64-Host dasselbe tun.
@@ -740,19 +749,20 @@ json.dump(max(published, key=key), sys.stdout)
 # Auswahl auf das Ende des Namens prueft und nicht bloss auf ein Vorkommen darin,
 # ist darum keine Zierde (die Tests unter internal/host/updatestatus fuehren
 # SBOMs vor dem Archiv auf).
-read -r TAG ASSET_ID ASSET_NAME SUMS_ID < <(printf '%s' "$LATEST_JSON" | python3 -I -c "
+read -r TAG ASSET_ID ASSET_NAME SUMS_ID SIG_ID < <(printf '%s' "$LATEST_JSON" | python3 -I -c "
 import json,sys
 r = json.load(sys.stdin)
 want = 'linux_${ARCH}.tar.gz'
 hits = [a for a in r['assets']
         if a['name'].startswith('holzkube-manager_') and a['name'].endswith(want)]
 sums = next((a for a in r['assets'] if a['name'] == 'checksums.txt'), None)
+sig = next((a for a in r['assets'] if a['name'] == 'checksums.txt.sig'), None)
 if not hits:
     sys.exit('kein holzkube-manager-Archiv fuer ' + want + ' in ' + r['tag_name'])
 if len(hits) > 1:
     sys.exit('mehrdeutig: ' + ', '.join(a['name'] for a in hits))
 asset = hits[0]
-print(r['tag_name'], asset['id'], asset['name'], sums['id'] if sums else '')
+print(r['tag_name'], asset['id'], asset['name'], sums['id'] if sums else '-', sig['id'] if sig else '-')
 ") || fail "Release-Metadaten nicht lesbar"
 
 REMOTE_VERSION=${TAG#v}
@@ -820,7 +830,11 @@ clear_deferred
 # Ohne Pruefsumme wird nichts installiert. Ein Release ohne checksums.txt ist
 # kaputt oder manipuliert, und eine Warnung, die niemand liest, lieferte ein
 # ungeprueftes Binary als root aus.
-[[ -n $SUMS_ID ]] || fail "das Release $TAG enthaelt keine checksums.txt - Integritaet nicht pruefbar, nichts installiert."
+[[ $SUMS_ID != - ]] || fail "das Release $TAG enthaelt keine checksums.txt - Integritaet nicht pruefbar, nichts installiert."
+# Dasselbe fuer die Signatur: eine Pruefsumme aus demselben Release wie das
+# Archiv beweist nichts, wenn jemand beides austauschen kann.
+[[ $SIG_ID != - ]] || fail "das Release $TAG enthaelt keine checksums.txt.sig - Herkunft nicht pruefbar, nichts installiert."
+command -v ssh-keygen >/dev/null || fail "ssh-keygen fehlt (Paket openssh-client) - die Signatur von $TAG ist nicht pruefbar, nichts installiert."
 
 # --- Herunterladen und pruefen ----------------------------------------------
 # Aufgeraeumt wird es von on_exit. Eine zweite EXIT-Falle hier wuerde die
@@ -839,6 +853,22 @@ download -o "$TMP/$ASSET_NAME" \
 download -o "$TMP/checksums.txt" \
   "https://api.github.com/repos/$REPO/releases/assets/$SUMS_ID" \
   || fail "checksums.txt nicht ladbar"
+
+download -o "$TMP/checksums.txt.sig" \
+  "https://api.github.com/repos/$REPO/releases/assets/$SIG_ID" \
+  || fail "checksums.txt.sig nicht ladbar"
+
+# Erst die Signatur, dann wird irgendeine Zeile aus checksums.txt geglaubt.
+SIGNERS="$TMP/allowed_signers"
+if [[ -n $SIGNERS_FILE ]]; then
+  cp "$SIGNERS_FILE" "$SIGNERS" || fail "Signaturschluessel $SIGNERS_FILE nicht lesbar"
+else
+  printf 'holzkube-manager-release %s\n' "$RELEASE_SIGNER_KEY" > "$SIGNERS"
+fi
+ssh-keygen -Y verify -f "$SIGNERS" -I holzkube-manager-release -n holzkube-manager-release \
+  -s "$TMP/checksums.txt.sig" < "$TMP/checksums.txt" >/dev/null 2>&1 \
+  || fail "die Signatur von checksums.txt ($TAG) ist ungueltig - nichts installiert."
+log "Signatur ok."
 
 # Nur die eine Zeile pruefen. `sha256sum -c` ueber die ganze Datei wuerde an
 # den Archiven scheitern, die hier gar nicht liegen, und ein Fehler waere
