@@ -31,7 +31,7 @@ func litteredCluster(t *testing.T) (*kubesim.Server, *kube.Client) {
 			// Still doing something. None of these may be touched.
 			{Namespace: "default", Name: "website-abc", Phase: corev1.PodRunning},
 			{Namespace: "default", Name: "waiting", Phase: corev1.PodPending},
-			{Namespace: "default", Name: "lost-contact", Phase: corev1.PodUnknown},
+			{Namespace: "default", Name: "lost-contact", Phase: corev1.PodPhase("Unknown")},
 		},
 		ReplicaSets: []kubesim.ReplicaSet{
 			// The current one, running nothing -- which is what a STOPPED

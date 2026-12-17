@@ -1,5 +1,19 @@
 [
   {
+    "version": "v0.12.2",
+    "date": "2026-12-17",
+    "changes": [
+      {
+        "icon": "🔐",
+        "text": "Signed releases. The checksum list of every release now carries a signature, and the update checks it before it installs anything. A release whose files were swapped on GitHub is refused, because the signing key is not on GitHub. The update needs ssh-keygen on the host for this (package openssh-client)."
+      },
+      {
+        "icon": "🔁",
+        "text": "Everything updated: Go libraries and the Kubernetes client (v0.37, the minor Talos v1.14 targets), the web build tools, and Node 26 for the build. No known vulnerabilities in the Go or npm dependencies at release time."
+      }
+    ]
+  },
+  {
     "version": "v0.12.1",
     "date": "2026-12-16",
     "changes": [

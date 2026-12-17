@@ -586,7 +586,7 @@ func (c *Client) getJSON(ctx context.Context, dst any, segments ...string) error
 	callCtx, cancel := c.withBudget(ctx, classJSON)
 	defer cancel()
 
-	u := c.base.JoinPath(segments...)
+	u := c.base.JoinPath(segments...) //nolint:gosec // G125: callers pass constants and a version checked against talosVersionPattern
 	req, err := http.NewRequestWithContext(callCtx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("imagefactory: build request: %w", err)

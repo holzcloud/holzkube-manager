@@ -39,7 +39,16 @@ about the bytes themselves:
     repository by this workflow on a GitHub-hosted runner. That is the check
     docs/guide.md tells operators to run, run here first.
 
-Usage: verify-release.py <repo> <tag>   (GITHUB_TOKEN in the environment)
+Both kinds of release carry checksums.txt.sig, a signature over checksums.txt
+made with the release key whose public half is embedded in the update script
+(RELEASE_SIGNER_KEY). That signature, not GitHub, is what the update script
+trusts, so it is checked here against the very key the script carries.
+
+A release built on the operator's own machine (--local) has no CI run behind it
+and therefore no build provenance: the signature is then the only anchor, and
+the provenance checks are skipped. Without --local both are required.
+
+Usage: verify-release.py [--local] <repo> <tag>   (GITHUB_TOKEN in the environment)
 """
 
 import hashlib
@@ -67,6 +76,37 @@ SBOM_SUFFIX = ".sbom.json"
 # The workflow whose release job signs the attestation. An attestation signed by
 # any other workflow of the repository is not one this release produced.
 SIGNER_WORKFLOW = ".github/workflows/ci.yml"
+
+SIGNATURE_NAMESPACE = "holzkube-manager-release"
+UPDATE_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "deploy", "holzkube-manager-update.sh")
+
+
+def release_signer_key() -> str:
+    """The public key the update script trusts, read from the script itself so
+    this check and the host can never disagree about who signs."""
+    with open(UPDATE_SCRIPT) as f:
+        m = re.search(r"^RELEASE_SIGNER_KEY='(ssh-ed25519 [A-Za-z0-9+/=]+)'", f.read(), re.M)
+    if not m:
+        sys.exit("::error::RELEASE_SIGNER_KEY not found in deploy/holzkube-manager-update.sh")
+    return m.group(1)
+
+
+def check_signature(sums_path: str, sig_path: str) -> list:
+    """ssh-keygen -Y verify, the same command the update script runs."""
+    with tempfile.TemporaryDirectory() as tmp:
+        signers = os.path.join(tmp, "allowed_signers")
+        with open(signers, "w") as f:
+            f.write(f"{SIGNATURE_NAMESPACE} {release_signer_key()}\n")
+        with open(sums_path, "rb") as sums:
+            result = subprocess.run(
+                ["ssh-keygen", "-Y", "verify", "-f", signers, "-I", SIGNATURE_NAMESPACE,
+                 "-n", SIGNATURE_NAMESPACE, "-s", sig_path],
+                stdin=sums, capture_output=True, text=True,
+            )
+    if result.returncode != 0:
+        return ["checksums.txt.sig is not a valid signature of checksums.txt by the release "
+                "key; the update script would refuse this release"]
+    return []
 
 
 def fetch(repo: str, tag: str) -> dict:
@@ -107,7 +147,7 @@ def download(repo: str, tag: str, name: str, into: str) -> str:
     return os.path.join(into, name)
 
 
-def check_bytes(repo: str, tag: str, archive: str) -> list:
+def check_bytes(repo: str, tag: str, archive: str, local: bool = False) -> list:
     """Downloads the daemon archive and checksums.txt and checks the bytes: the
     checksum the update script compares, and the provenance attestation."""
     problems = []
@@ -115,6 +155,7 @@ def check_bytes(repo: str, tag: str, archive: str) -> list:
         try:
             archive_path = download(repo, tag, archive, tmp)
             sums_path = download(repo, tag, "checksums.txt", tmp)
+            sig_path = download(repo, tag, "checksums.txt.sig", tmp)
         except (subprocess.CalledProcessError, OSError) as err:
             return [f"could not download {archive} and checksums.txt from {tag}: {err}"]
 
@@ -135,6 +176,10 @@ def check_bytes(repo: str, tag: str, archive: str) -> list:
                 f"checksums.txt gives {archive} as {listed}, the served bytes are {actual}; "
                 f"the update script would refuse it"
             )
+
+        problems.extend(check_signature(sums_path, sig_path))
+        if local:
+            return problems
 
         # gh reads GITHUB_TOKEN from the environment. --signer-workflow and
         # --deny-self-hosted-runners narrow "some workflow of this repository"
@@ -161,7 +206,9 @@ def check_bytes(repo: str, tag: str, archive: str) -> list:
 
 
 def main() -> int:
-    repo, tag = sys.argv[1], sys.argv[2]
+    args = [a for a in sys.argv[1:] if a != "--local"]
+    local = len(args) != len(sys.argv) - 1
+    repo, tag = args[0], args[1]
     release = fetch(repo, tag)
     names = [a["name"] for a in release.get("assets", [])]
 
@@ -197,7 +244,11 @@ def main() -> int:
     for name in names:
         if name.endswith(".tar.gz") and f"{name}{SBOM_SUFFIX}" not in names:
             problems.append(f"no {name}{SBOM_SUFFIX}: the archive has no SBOM beside it")
-    if "provenance.intoto.jsonl" not in names:
+    if "checksums.txt.sig" not in names:
+        problems.append(
+            "no checksums.txt.sig; the update script refuses to install from this release"
+        )
+    if not local and "provenance.intoto.jsonl" not in names:
         problems.append(
             "no provenance.intoto.jsonl: the release carries no signed provenance "
             "file beside the archives (ci.yml, 'Put the provenance bundle on the release')"
@@ -234,7 +285,7 @@ def main() -> int:
     if not problems:
         for arch in REQUIRED_LINUX_ARCHES:
             archive = f"{DAEMON_PREFIX}{version}_linux_{arch}.tar.gz"
-            problems.extend(check_bytes(repo, tag, archive))
+            problems.extend(check_bytes(repo, tag, archive, local))
 
     if problems:
         for problem in problems:
@@ -242,8 +293,9 @@ def main() -> int:
         return 1
 
     print(f"::notice::{tag} carries linux/{' and linux/'.join(REQUIRED_LINUX_ARCHES)}, "
-          f"checksums, SBOMs and its changelog, is a published prerelease, and its "
-          f"archive matches checksums.txt and carries a verified build provenance")
+          f"checksums, a valid signature, SBOMs and its changelog, is a published "
+          f"prerelease, and its archive matches checksums.txt"
+          + ("" if local else " and carries a verified build provenance"))
     return 0
 
 

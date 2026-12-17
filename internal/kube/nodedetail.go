@@ -264,7 +264,7 @@ func addQuantity(into *resource.Quantity, list corev1.ResourceList, name corev1.
 func maxQuantity(into *resource.Quantity, list corev1.ResourceList, name corev1.ResourceName) {
 	q, ok := list[name]
 	if ok && q.Cmp(*into) > 0 {
-		*into = q.DeepCopy()
+		*into = q
 	}
 }
 

@@ -59,7 +59,7 @@ func requireScriptTools(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("the update script targets Linux hosts (GNU install, sha256sum); this is %s", runtime.GOOS)
 	}
-	for _, tool := range []string{"bash", "python3", "tar", "sha256sum"} {
+	for _, tool := range []string{"bash", "python3", "tar", "sha256sum", "ssh-keygen"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is not installed here; the update script needs it", tool)
 		}
@@ -110,7 +110,7 @@ func newScriptEnv(t *testing.T, installed string, checksumOK bool) *scriptEnv {
 		otherAssets(fakeRelease)+
 		`{"id":11,"name":"holzkube-manager_`+fakeRelease+`_linux_arm64.tar.gz"},`+
 		`{"id":12,"name":"holzkube-manager_`+fakeRelease+`_linux_amd64.tar.gz"},`+
-		`{"id":13,"name":"checksums.txt"}]}]`, 0o644)
+		`{"id":13,"name":"checksums.txt"},{"id":14,"name":"checksums.txt.sig"}]}]`, 0o644)
 
 	e.write(filepath.Join(e.stubs, "curl"), curlStub, 0o755)
 	e.write(filepath.Join(e.stubs, "systemctl"), systemctlStub, 0o755)
@@ -157,6 +157,46 @@ func (e *scriptEnv) setReleaseWith(daemon, script string, checksumOK bool) {
 	e.write(filepath.Join(e.dir, "fixtures", "checksums.txt"),
 		hexSum+"  holzkube-manager_"+fakeRelease+"_linux_arm64.tar.gz\n"+
 			hexSum+"  holzkube-manager_"+fakeRelease+"_linux_amd64.tar.gz\n", 0o644)
+	e.sign()
+}
+
+// sign signs the checksums.txt the curl stub serves, the way the release
+// signs it: ssh-keygen -Y sign in the namespace the script verifies. The key
+// is the test's own, and the script is pointed at its public half through
+// HOLZKUBE_MANAGER_RELEASE_SIGNERS, so the key embedded for production is
+// never what a test depends on.
+func (e *scriptEnv) sign() {
+	e.t.Helper()
+	e.signWith(e.keyPath())
+}
+
+// keyPath is this run's signing key, made on first use.
+func (e *scriptEnv) keyPath() string {
+	e.t.Helper()
+	key := filepath.Join(e.dir, "release-key")
+	if _, err := os.Stat(key); err == nil {
+		return key
+	}
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key).CombinedOutput(); err != nil {
+		e.t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	pub, err := os.ReadFile(key + ".pub")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	fields := strings.Fields(string(pub))
+	e.write(filepath.Join(e.dir, "signers"), "holzkube-manager-release "+fields[0]+" "+fields[1]+"\n", 0o644)
+	return key
+}
+
+// signWith signs fixtures/checksums.txt with the given key.
+func (e *scriptEnv) signWith(key string) {
+	e.t.Helper()
+	sums := filepath.Join(e.dir, "fixtures", "checksums.txt")
+	_ = os.Remove(sums + ".sig")
+	if out, err := exec.Command("ssh-keygen", "-Y", "sign", "-q", "-f", key, "-n", "holzkube-manager-release", sums).CombinedOutput(); err != nil {
+		e.t.Fatalf("ssh-keygen -Y sign: %v\n%s", err, out)
+	}
 }
 
 // setReleases replaces the release list the curl stub serves with one
@@ -177,7 +217,7 @@ func (e *scriptEnv) setReleases(tags ...string) {
 			otherAssets(v)+
 			`{"id":11,"name":"holzkube-manager_`+v+`_linux_arm64.tar.gz"},`+
 			`{"id":12,"name":"holzkube-manager_`+v+`_linux_amd64.tar.gz"},`+
-			`{"id":13,"name":"checksums.txt"}]}`)
+			`{"id":13,"name":"checksums.txt"},{"id":14,"name":"checksums.txt.sig"}]}`)
 	}
 	e.write(filepath.Join(e.dir, "fixtures", "releases.json"), "["+strings.Join(parts, ",")+"]", 0o644)
 	// checksums.txt must name the archives of these tags.
@@ -194,6 +234,7 @@ func (e *scriptEnv) setReleases(tags ...string) {
 		}
 	}
 	e.write(filepath.Join(e.dir, "fixtures", "checksums.txt"), lines, 0o644)
+	e.sign()
 }
 
 // countCalls is how many lines of the stub log named by name contain substr.
@@ -237,6 +278,7 @@ func (e *scriptEnv) env() []string {
 		"HOLZKUBE_MANAGER_TOKEN_FILE=" + filepath.Join(e.dir, "etc", "github-token"),
 		"HOLZKUBE_MANAGER_HEALTH_URL=" + testHealthURL,
 		"HOLZKUBE_MANAGER_UPDATE_STATUS_DIR=" + e.statusDir,
+		"HOLZKUBE_MANAGER_RELEASE_SIGNERS=" + filepath.Join(e.dir, "signers"),
 		"HKM_STUB_FLOCK_REAL=" + e.flock,
 	}, e.extra...)
 }
@@ -592,6 +634,7 @@ case "$url" in
     cat "$HKM_STUB_FIXTURES/releases.json" ;;
   */releases/assets/11|*/releases/assets/12) cp "$HKM_STUB_FIXTURES/archive.tar.gz" "$out" ;;
   */releases/assets/13) cp "$HKM_STUB_FIXTURES/checksums.txt" "$out" ;;
+  */releases/assets/14) cp "$HKM_STUB_FIXTURES/checksums.txt.sig" "$out" ;;
   "$HKM_STUB_HEALTH_URL")
     [[ -n ${HKM_STUB_HEALTH_GATE:-} && -e $HKM_STUB_HEALTH_GATE.armed ]] && gate "$HKM_STUB_HEALTH_GATE"
     [[ ${HKM_STUB_HEALTHY:-1} == 1 ]] || exit 7
@@ -984,6 +1027,53 @@ func TestUpdateScriptAsRoot(t *testing.T) {
 			t.Errorf("installed binary answers %q, want it untouched", got)
 		}
 	})
+
+	// The signature is what stops a release whose assets someone with write
+	// access to GitHub replaced: a checksum from the same release proves
+	// nothing, a signature from a key that is not on GitHub does.
+	for _, tc := range []struct {
+		name   string
+		tamper func(t *testing.T, e *scriptEnv)
+	}{
+		{"checksums changed after signing", func(t *testing.T, e *scriptEnv) {
+			// The attacker swaps the archive and rewrites its checksum;
+			// the old signature no longer covers the file.
+			sums := filepath.Join(e.dir, "fixtures", "checksums.txt")
+			b, err := os.ReadFile(sums)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.write(sums, string(b)+"# tampered\n", 0o644)
+		}},
+		{"signed by another key", func(t *testing.T, e *scriptEnv) {
+			other := filepath.Join(e.dir, "other-key")
+			if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", other).CombinedOutput(); err != nil {
+				t.Fatalf("ssh-keygen: %v\n%s", err, out)
+			}
+			e.signWith(other)
+		}},
+		{"no signature in the release", func(t *testing.T, e *scriptEnv) {
+			rel := filepath.Join(e.dir, "fixtures", "releases.json")
+			b, err := os.ReadFile(rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.write(rel, strings.ReplaceAll(string(b), `,{"id":14,"name":"checksums.txt.sig"}`, ""), 0o644)
+		}},
+	} {
+		t.Run("refuses: "+tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newScriptEnv(t, fakeInstalled, true)
+			tc.tamper(t, e)
+			if rc := e.run(true); rc != 1 {
+				t.Fatalf("exit = %d, want 1", rc)
+			}
+			e.wantStatus(OutcomeFailed, ptr(fakeInstalled), ptr(fakeRelease))
+			if got := e.binVersion(); got != "holzkube-managerd "+fakeInstalled {
+				t.Errorf("installed binary answers %q, want it untouched", got)
+			}
+		})
+	}
 
 	// The script replaces $BIN and restarts $SERVICE, and
 	// "updated" or "current" is true only where $SERVICE runs $BIN and
