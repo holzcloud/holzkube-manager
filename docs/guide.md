@@ -684,6 +684,18 @@ kubeconfig is: a manifest can be any object, including a binding to
 the cluster's administrator. An operator may still plan one; the form to apply
 it is shown only to admins.
 
+**What an operator can still reach.** An operator may change a node's machine
+configuration, and some of that is as powerful as the admin-only routes above:
+files and pods that run as root on the node, manifests the cluster applies at
+boot, trust roots, and where images are pulled from. An apply whose diff touches
+those paths (`.machine.files`, `.machine.pods`, `.machine.udev`,
+`.machine.registries`, `.machine.install`, the CA and token fields,
+`.machine.kubelet.extraMounts`/`extraArgs`/`extraConfig`, and
+`.cluster.inlineManifests`, `extraManifests`, `apiServer`, `controllerManager`,
+`scheduler`, `etcd`) is refused with 403 unless an admin makes it. That list is
+a deny-list and cannot be complete: treat an operator as someone who can
+reach the nodes, and give the role to people you would give them to.
+
 Every route names the least privileged role that may use it, and **a route that
 names none cannot be registered**: the process refuses to start. A permission
 nobody chose is not a permission anybody reviewed.
@@ -2869,7 +2881,10 @@ Prometheus text exposition. **No session** — a scraper has none, and an endpoi
 behind the session cookie is one nobody can scrape, whose usual consequence is a
 second listener with no authentication at all. What guards it is the host
 allowlist that guards everything else here, and a listener that stays on
-loopback unless you moved it.
+loopback unless you moved it. On a host name that is SSO-only (the name you
+publish behind a reverse proxy) the route answers 404: the export names your
+nodes and says when their certificates end, and a scraper reaches the daemon
+on its LAN address instead.
 
 ```yaml
 scrape_configs:

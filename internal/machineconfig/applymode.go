@@ -254,3 +254,56 @@ func plural(n int, one, many string) string {
 // NoRebootPaths returns the whitelist, so a test can walk it rather than
 // restate it.
 func NoRebootPaths() []string { return append([]string(nil), noRebootPaths...) }
+
+// adminOnlyPaths are the configuration paths whose change gives whoever makes
+// it more than node settings: code or files on the node as root, a manifest
+// applied to the cluster, new trust roots, or where the node pulls images
+// from. An Operator may change a node's configuration; these are the places
+// where doing so is the same as holding the credentials the Admin-only routes
+// guard (kubeconfig, exec, the manifest apply), so a change that touches them
+// asks for an Admin. A list like this is a deny-list and cannot be complete;
+// it narrows the way round the Admin routes and does not close it, which is
+// why the guide also says what an Operator can reach.
+var adminOnlyPaths = []string{
+	".cluster.inlineManifests",
+	".cluster.extraManifests",
+	".cluster.apiServer",
+	".cluster.controllerManager",
+	".cluster.scheduler",
+	".cluster.etcd",
+	".cluster.adminKubeconfig",
+	".cluster.ca",
+	".cluster.token",
+	".cluster.secret",
+	".cluster.aescbcEncryptionSecret",
+	".cluster.secretboxEncryptionSecret",
+	".cluster.serviceAccount",
+	".machine.pods",
+	".machine.files",
+	".machine.udev",
+	".machine.registries",
+	".machine.install",
+	".machine.ca",
+	".machine.acceptedCAs",
+	".machine.token",
+	".machine.kubelet.extraMounts",
+	".machine.kubelet.extraArgs",
+	".machine.kubelet.extraConfig",
+	".machine.kubelet.credentialProviderConfig",
+}
+
+// AdminOnlyPaths returns, sorted, the changed paths among paths that only an
+// Admin may change. A prefix matches its children, as in noReboot.
+func AdminOnlyPaths(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		for _, prefix := range adminOnlyPaths {
+			if p == prefix || strings.HasPrefix(p, prefix+".") || strings.HasPrefix(p, prefix+"[") {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
