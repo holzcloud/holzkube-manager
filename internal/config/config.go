@@ -163,6 +163,13 @@ type Config struct {
 	// from the internet is a password on the public net guarding cluster PKI.
 	SSOOnlyHosts []string
 
+	// ShowLocalSignIn lets the page on an SSO-only host name offer the address
+	// where the local account still works. Off by default: that address is
+	// usually a LAN one, and the status answers before anyone has signed in,
+	// so on a name published to the internet it tells every visitor about the
+	// inside of the network.
+	ShowLocalSignIn bool
+
 	OIDCIssuer       string
 	OIDCClientID     string
 	OIDCClientSecret string
@@ -268,6 +275,19 @@ func optionTable(defaultDataDir string) []option {
 				return nil
 			},
 			render: func(c Config) string { return strings.Join(c.SSOOnlyHosts, ",") },
+		},
+		{
+			name: "show-local-sign-in", env: "SHOW_LOCAL_SIGN_IN", def: "false", boolean: true,
+			usage: "on SSO-only hosts, show where the local account signs in; off because the address is shown before login (env " + EnvPrefix + "SHOW_LOCAL_SIGN_IN)",
+			apply: func(c *Config, raw string) error {
+				v, err := strconv.ParseBool(raw)
+				if err != nil {
+					return errors.New("not a boolean")
+				}
+				c.ShowLocalSignIn = v
+				return nil
+			},
+			render: func(c Config) string { return strconv.FormatBool(c.ShowLocalSignIn) },
 		},
 		{
 			name: "data-dir", env: "DATA_DIR", def: defaultDataDir,

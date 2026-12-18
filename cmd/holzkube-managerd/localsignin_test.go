@@ -129,3 +129,24 @@ func TestTheDefaultPortIsLeftOut(t *testing.T) {
 		t.Errorf("local address = %q, want no port for the default one", got)
 	}
 }
+
+// TestTheLocalAddressIsOfferedOnlyWhenAskedFor: the status that carries it
+// answers before login, and the address is normally a LAN one, so it is off
+// until the operator turns it on.
+func TestTheLocalAddressIsOfferedOnlyWhenAskedFor(t *testing.T) {
+	t.Parallel()
+
+	cfg := configFor(t,
+		"192.168.1.30:8443",
+		[]string{"manager.example.com", "lab-node-01.lan"},
+		[]string{"manager.example.com"},
+		false,
+	)
+	if got := localSignInIfEnabled(cfg)(); got != "" {
+		t.Errorf("by default the address is %q, want none", got)
+	}
+	cfg.ShowLocalSignIn = true
+	if got := localSignInIfEnabled(cfg)(); got != "https://lab-node-01.lan:8443" {
+		t.Errorf("when enabled the address is %q, want the configured LAN name", got)
+	}
+}
