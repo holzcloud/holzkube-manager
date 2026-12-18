@@ -171,6 +171,7 @@ func TestEveryOptionIsSettableByFlagAndByEnvironment(t *testing.T) {
 		"listen":                  "127.0.0.1:9443",
 		"allowed-hosts":           "manager.example.com,192.168.1.10",
 		"sso-only-hosts":          "manager.example.com",
+		"show-local-sign-in":      "true",
 		"data-dir":                "/data",
 		"update-status-file":      "/run/holzkube-manager-update/status.json",
 		"tls-cert":                "/tls/cert.pem",
