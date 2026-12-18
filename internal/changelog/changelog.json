@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.12.4",
+    "date": "2026-12-18",
+    "changes": [
+      {
+        "icon": "🛡️",
+        "text": "On a host name that is SSO-only, the sign-in page no longer tells every visitor where the local account works. That hint is off by default; set --show-local-sign-in (or HOLZKUBE_MANAGER_SHOW_LOCAL_SIGN_IN) if your SSO-only name is not public and you want it back."
+      }
+    ]
+  },
+  {
     "version": "v0.12.3",
     "date": "2026-12-17",
     "changes": [

@@ -832,7 +832,7 @@ func run(args []string) error {
 		AllowedHosts:   allowedHosts(cfg),
 		OIDC:           provider,
 		IsSSOOnly:      ssoOnly(cfg),
-		LocalSignInURL: localSignInURL(cfg),
+		LocalSignInURL: localSignInIfEnabled(cfg),
 		WallLinkValid: func(ctx context.Context, token string) bool {
 			_, err := authSvc.AuthenticateWallLink(ctx, token)
 			return err == nil
@@ -1229,4 +1229,14 @@ func defaultPortFor(scheme string) string {
 		return "80"
 	}
 	return "443"
+}
+
+// localSignInIfEnabled offers the local sign-in address only when the operator
+// asked for it. The status that carries it answers before login, and the
+// address is normally a LAN one.
+func localSignInIfEnabled(cfg config.Config) func() string {
+	if !cfg.ShowLocalSignIn {
+		return func() string { return "" }
+	}
+	return localSignInURL(cfg)
 }
