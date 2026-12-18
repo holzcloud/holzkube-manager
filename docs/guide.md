@@ -337,6 +337,7 @@ flag > environment > default.
 | `--listen` | `HOLZKUBE_MANAGER_LISTEN` | `127.0.0.1:8443` |
 | `--allowed-hosts` | `HOLZKUBE_MANAGER_ALLOWED_HOSTS` | (none) |
 | `--sso-only-hosts` | `HOLZKUBE_MANAGER_SSO_ONLY_HOSTS` | (none) |
+| `--show-local-sign-in` | `HOLZKUBE_MANAGER_SHOW_LOCAL_SIGN_IN` | `false` |
 | `--data-dir` | `HOLZKUBE_MANAGER_DATA_DIR` | `$XDG_DATA_HOME/holzkube-manager`, else `~/.local/share/holzkube-manager` |
 | `--update-status-file` | `HOLZKUBE_MANAGER_UPDATE_STATUS_FILE` | `/var/lib/holzkube-manager-update/status.json` |
 | `--tls-cert` | `HOLZKUBE_MANAGER_TLS_CERT` | generated on first run |
@@ -783,6 +784,12 @@ Two consequences follow, and both are deliberate:
 `--sso-only-hosts` names the hosts on which the local password is refused --
 to sign in, to open the sudo window, and to run setup. Everything else about
 those hosts is unchanged.
+
+On such a name the sign-in page can also say where the local account still
+works (the address of a host you did not mark SSO-only). That address is shown
+before anyone has signed in, and it is usually a LAN one, so it is **off**:
+turn it on with `--show-local-sign-in` only when the SSO-only name is not
+published to the internet.
 
 ```sh
 holzkube-managerd \
