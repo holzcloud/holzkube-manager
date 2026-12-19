@@ -103,7 +103,7 @@ func NewClient(cfg Config) (*Client, error) {
 	// The token is a bearer credential: over plain http it crosses the network
 	// readable by anyone on the path. Loopback is the one honest exception.
 	u, err := url.Parse(cfg.URL)
-	if err != nil || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname()))) {
+	if err != nil || (u.Scheme != "https" && (u.Scheme != "http" || !isLoopbackHost(u.Hostname()))) {
 		return nil, fmt.Errorf("%w: HOLZKUBE_URL must be an https:// address "+
 			"(http:// is accepted for localhost only), got %q", ErrNotConfigured, cfg.URL)
 	}

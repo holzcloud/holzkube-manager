@@ -28,7 +28,7 @@ const MIN_PASSWORD_LENGTH = 12
  * refusal is the rule. The direct hit is what proves the difference, so the
  * page renders the server's sentence rather than an empty form.
  */
-function SetupPage() {
+export function SetupPage() {
   const status = useSystemStatus()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -36,6 +36,7 @@ function SetupPage() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [setupToken, setSetupToken] = useState('')
   const [message, setMessage] = useState('')
   const [refusal, setRefusal] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -69,7 +70,7 @@ function SetupPage() {
 
     setBusy(true)
     try {
-      await api.setup(username, password)
+      await api.setup(username, password, setupToken.trim())
       setPassword('')
       setConfirm('')
       await queryClient.invalidateQueries()
@@ -129,6 +130,23 @@ function SetupPage() {
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
+              {status.data?.setup_token_required === true && (
+                <div className="space-y-2">
+                  <Label htmlFor="setup-token">Setup token</Label>
+                  <Input
+                    id="setup-token"
+                    value={setupToken}
+                    onChange={(event) => setSetupToken(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    required
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    The daemon wrote it to its journal when it started:{' '}
+                    <code>journalctl -u holzkube-manager | grep setup_token</code>
+                  </p>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="setup-username">Username</Label>
                 <Input
