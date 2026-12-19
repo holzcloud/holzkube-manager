@@ -216,7 +216,13 @@ jobs:
       # In the chain rather than opt-in on purpose: this project has twice had a
       # drift watcher that existed, was never scheduled, and therefore never
       # watched anything.
+      #
+      # Not on a pull request (about two of the nine minutes): Actions minutes
+      # are the scarce thing here, and the same check runs on the machine that
+      # cuts the release (`task ci:fast`, tools/release-local.sh) and in this
+      # job again when a release is cut here.
       - name: Measure the layout at a phone width and a desk width
+        if: github.event_name != 'pull_request'
         run: npm --prefix web run test:layout
 
   release:

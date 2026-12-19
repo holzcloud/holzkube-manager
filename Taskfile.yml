@@ -36,13 +36,25 @@ tasks:
     cmds:
       - task: build
 
-  build:web:
-    desc: Build the web UI into the directory the binary embeds.
+  web:install:
+    desc: Install the frontend dependencies exactly as the lockfile pins them.
+    # `run: once`, so that several tasks in one invocation that all need
+    # node_modules (the parallel gates in ci:fast) share one install instead of
+    # racing two `npm ci` over the same directory.
+    run: once
     cmds:
       # `npm ci`, not `npm install`: ci installs exactly what web/package-lock.json
       # pins and fails if the lockfile and the manifest disagree, which is the
       # difference between a build that succeeds and a build that is reproducible.
       - npm --prefix web ci
+
+  build:web:
+    desc: Build the web UI into the directory the binary embeds.
+    # Once per invocation: in ci:fast four gates need the bundle, and two vite
+    # builds writing the same directory refuse each other (and would corrupt it).
+    run: once
+    deps: ["web:install"]
+    cmds:
       - npm --prefix web run build
       # The third-party notices, into the same directory, before anything
       # embeds it. The web build leaves the list of bundled npm packages there;
@@ -72,6 +84,7 @@ tasks:
 
   build:go:
     desc: Compile the binary with the UI embedded.
+    run: once
     # Hard dependency, not a convention: go:embed reads the dist directory at
     # compile time, so a stale or missing bundle is baked into the binary.
     # `go generate` is deliberately not used -- it does not run during `go build`
@@ -95,6 +108,10 @@ tasks:
 
   test:
     desc: Run the Go tests with the release toolchain (and the race detector where it runs).
+    # The bundle first: internal/httpapi's tests read the embedded web build and
+    # fail on the empty placeholder directory, so a test run that has not built
+    # it is not a test run.
+    deps: ["build:web"]
     cmds:
       - go test ./... -count=1 {{.RACE}}
 
@@ -121,6 +138,7 @@ tasks:
 
   test:web:
     desc: Run the frontend tests.
+    deps: ["web:install"]
     cmds:
       # Both vitest projects: the jsdom suite and the browser one that measures
       # layout. The command did not change when the second project was added, so
@@ -149,6 +167,11 @@ tasks:
 
   lint:go:
     desc: Lint the Go sources.
+    # After the bundle, not beside it: the linter type-checks the package that
+    # go:embeds the dist directory, and the web build empties that directory
+    # while it writes it. Run side by side in ci:fast they would read it half
+    # empty.
+    deps: ["build:web"]
     cmds:
       # The version is printed rather than merely used. CI pins
       # {{.GOLANGCI_VERSION}} in .github/workflows/ci.yml, and a local binary
@@ -207,8 +230,14 @@ tasks:
 
   lint:web:
     desc: Lint and format-check the frontend sources.
+    deps: ["web:install"]
     cmds:
       - npm --prefix web run lint
+
+  headers:
+    desc: Fail when a file lacks its copyright and licence header.
+    cmds:
+      - go run ./tools/headers -check
 
   lint:
     desc: Lint everything.
@@ -226,12 +255,12 @@ tasks:
     # the web gates come first because they are the quickest to fail, and the
     # build precedes the Go steps because go:embed reads the bundle.
     cmds:
-      - npm --prefix web ci
       - task: lint:web
       - task: test:web
       - task: build
       - task: lint:go
       - task: test
+      - task: headers
       - task: vuln
       # Last because it is the slowest: it starts the product and drives a
       # browser over every route. In the chain rather than opt-in, because
@@ -240,6 +269,24 @@ tasks:
       - task: test:layout
       # After every gate, and never able to fail the chain (see test:next).
       - task: test:next
+
+  ci:fast:
+    desc: Every gate CI runs, all at once. A few minutes instead of a queue of them.
+    # The gates do not depend on each other, only on what they read: the web
+    # gates on node_modules, the Go tests on the embedded bundle, the layout
+    # check on the binary. `deps` runs them side by side and each pulls in what
+    # it needs, so the wall clock is the slowest gate and not their sum. It is
+    # the same set `ci` runs (and the release script runs it, with the race
+    # detector, before it builds anything); `ci` keeps its sequence for the
+    # reader who wants to see the first failure in CI's order.
+    deps:
+      - lint:web
+      - test:web
+      - lint:go
+      - test
+      - vuln
+      - headers
+      - test:layout
 
   fmt:
     desc: Format Go and frontend sources in place.
