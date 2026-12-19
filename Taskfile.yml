@@ -113,10 +113,18 @@ tasks:
     # it is not a test run.
     deps: ["build:web"]
     cmds:
-      - go test ./... -count=1 {{.RACE}}
+      # internal/publicrepo is a scan of the tree and of every commit for known
+      # values: ten seconds as it is, over three minutes under the race
+      # detector, which has no goroutine there to watch. It runs once, without.
+      - go test $(go list ./... | grep -v /internal/publicrepo) -count=1 {{.RACE}}
+      - go test ./internal/publicrepo -count=1
 
   vuln:
     desc: Fail when the code calls a function with a known vulnerability.
+    # After the install: `./...` also walks web/node_modules, which `npm ci`
+    # deletes and rewrites, and a package walk that meets it half-written
+    # fails with a missing directory (seen in ci:fast).
+    deps: ["web:install"]
     # govulncheck reports only vulnerabilities the code can reach, so a finding
     # is a reason to act and not a feed to read. It needs the network (the
     # vulnerability database), which the gates here and in CI have; the version
