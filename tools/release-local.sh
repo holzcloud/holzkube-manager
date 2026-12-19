@@ -10,6 +10,8 @@
 #
 #   tools/release-local.sh v0.12.2 "annotation text"
 #
+# Runs `task ci:fast` first (race detector on, all gates in parallel).
+#
 # Needs: a clean checkout of main that equals origin/main, `gh` logged in,
 # goreleaser and syft on PATH (versions as in .github/workflows/ci.yml), Node
 # for the web build, and the private release key. A release built here carries
@@ -52,6 +54,12 @@ releases = json.load(open('internal/changelog/changelog.json'))
 if releases[0]['version'] != tag:
     sys.exit(f"internal/changelog/changelog.json must start with {tag}; it starts with {releases[0]['version']}")
 PY
+
+# Every gate, at once and with the race detector, on the commit being
+# released: the full gate belongs to a release, and here it costs no Actions
+# minutes. Before the tag exists, so a red gate leaves nothing to clean up.
+if command -v task >/dev/null; then TASK=task; else TASK=./bin/task; fi
+"$TASK" ci:fast
 
 REPO=${HKM_REPO:-$(git remote get-url origin | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')}
 

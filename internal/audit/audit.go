@@ -217,8 +217,10 @@ func (l *Logger) append(rec Record) (Record, error) {
 	}
 	// fsync per record. The volume is a handful per minute at most, and an
 	// intent that is not durable before the action happens is not an intent.
-	if err := l.file.Sync(); err != nil {
-		return Record{}, fmt.Errorf("audit: fsync record: %w", err)
+	if !skipRecordSync.Load() {
+		if err := l.file.Sync(); err != nil {
+			return Record{}, fmt.Errorf("audit: fsync record: %w", err)
+		}
 	}
 
 	l.seq = rec.Seq

@@ -295,6 +295,10 @@ export default defineConfig({
           environment: 'jsdom',
           globals: true,
           setupFiles: ['./src/test/setup.ts'],
+          // vitest's 5 s per test is a limit for a hang, and a few of these
+          // tests render whole routes: beside the Go suite and the linter on one
+          // machine they have been measured at 5.2 s with nothing wrong.
+          testTimeout: 20000,
           css: false,
           // The default include pattern matches `*.browser.test.tsx` too, so the
           // browser suite has to be excluded by name or it would run here as
