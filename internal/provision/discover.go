@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -262,8 +263,22 @@ func (s *Scanner) probe(ctx context.Context, addr string) (Found, bool) {
 
 // expand turns a scan request into a list of addresses.
 func expand(req ScanRequest) ([]string, error) {
+	// The same ceiling as a /23 scan: a named list is no reason to hold a
+	// request open longer than a subnet would, and an unbounded list is a way
+	// to make the daemon probe arbitrary hosts for as long as it is fed.
+	const maxNamedAddrs = 512
+	if len(req.Addrs) > maxNamedAddrs {
+		return nil, fmt.Errorf("provision: %d addresses named, more than the %d one request can scan",
+			len(req.Addrs), maxNamedAddrs)
+	}
 	out := make([]string, 0, 256)
-	out = append(out, req.Addrs...)
+	for _, a := range req.Addrs {
+		ip, err := netip.ParseAddr(strings.TrimSpace(a))
+		if err != nil {
+			return nil, fmt.Errorf("provision: %q is not an IP address: %w", a, err)
+		}
+		out = append(out, ip.String())
+	}
 
 	if req.CIDR == "" {
 		return out, nil

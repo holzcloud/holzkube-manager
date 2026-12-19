@@ -138,7 +138,11 @@ export function WallView() {
   // proxy sits between, and a credential in all three outlives its screen.
   const [link] = useState(() => {
     try {
-      return new URLSearchParams(window.location.search).get('k') ?? ''
+      // The fragment first: new links keep the token out of the request the
+      // server sees. The query form is read too, so a screen bookmarked
+      // before the change keeps working.
+      const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('k')
+      return fromHash ?? new URLSearchParams(window.location.search).get('k') ?? ''
     } catch {
       return ''
     }

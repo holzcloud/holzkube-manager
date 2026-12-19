@@ -28,6 +28,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -96,6 +98,14 @@ func NewClient(cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("%w: set HOLZKUBE_TOKEN to a service-account token. "+
 			"Create one under Settings, Accounts; it is shown once",
 			ErrNotConfigured)
+	}
+
+	// The token is a bearer credential: over plain http it crosses the network
+	// readable by anyone on the path. Loopback is the one honest exception.
+	u, err := url.Parse(cfg.URL)
+	if err != nil || (u.Scheme != "https" && (u.Scheme != "http" || !isLoopbackHost(u.Hostname()))) {
+		return nil, fmt.Errorf("%w: HOLZKUBE_URL must be an https:// address "+
+			"(http:// is accepted for localhost only), got %q", ErrNotConfigured, cfg.URL)
 	}
 
 	transport := &http.Transport{}
@@ -243,4 +253,13 @@ func problemFrom(status int, raw []byte) error {
 		fmt.Fprintf(&b, "\n  %s: %s", fe.Field, fe.Reason)
 	}
 	return errors.New(b.String())
+}
+
+// isLoopbackHost reports whether host names this machine.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
 }

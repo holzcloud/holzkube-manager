@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -330,6 +331,9 @@ func TestSessionCookieFollowsTheTransportContract(t *testing.T) {
 
 	if sm.Lifetime != 24*time.Hour {
 		t.Errorf("lifetime = %v, want 24h", sm.Lifetime)
+	}
+	if !strings.HasPrefix(CookieName, "__Host-") {
+		t.Errorf("cookie name %q lacks the __Host- prefix", CookieName)
 	}
 	if sm.Cookie.Name != CookieName {
 		t.Errorf("cookie name = %q, want %q", sm.Cookie.Name, CookieName)

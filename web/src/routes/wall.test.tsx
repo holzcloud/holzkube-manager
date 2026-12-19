@@ -93,6 +93,25 @@ afterEach(() => {
 })
 
 describe('the wall', () => {
+  it('reads the kiosk link from the fragment, and still from the query of an old bookmark', async () => {
+    const wall = vi
+      .spyOn(api.kubernetes, 'wall')
+      .mockResolvedValue(wallAt(new Date(), { summary: { ok: 1 } }))
+
+    window.history.replaceState(null, '', '/wall?cluster=c-1#k=from-fragment')
+    const first = wrap(<WallView />)
+    await waitFor(() => expect(wall).toHaveBeenCalled())
+    expect(wall.mock.calls[0]?.[2]).toBe('from-fragment')
+    first.unmount()
+
+    wall.mockClear()
+    window.history.replaceState(null, '', '/wall?cluster=c-1&k=from-query')
+    wrap(<WallView />)
+    await waitFor(() => expect(wall).toHaveBeenCalled())
+    expect(wall.mock.calls[0]?.[2]).toBe('from-query')
+    window.history.replaceState(null, '', '/')
+  })
+
   it('leads with the worst thing, in words', async () => {
     vi.spyOn(api.kubernetes, 'wall').mockResolvedValue(
       wallAt(new Date(), { summary: { ok: 4, warn: 1, down: 2 } }),

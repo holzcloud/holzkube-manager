@@ -666,6 +666,7 @@ func etcdSnapshot(d httpapi.Deps) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition",
 			fmt.Sprintf("attachment; filename=%q", "etcd-"+string(cluster)+".snapshot"))
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Holzkube-Snapshot-Notice", "an incomplete download is a truncated file, not an error page")
 
 		if _, err := d.Upgrade.Snapshot(r.Context(), cluster, w); err != nil {
