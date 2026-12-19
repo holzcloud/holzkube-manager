@@ -5,6 +5,7 @@ package talossim
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
@@ -67,7 +68,42 @@ func (c *Cluster) OSKeyPEM() []byte {
 	return c.Secrets.Certs.OS.Key
 }
 
-// NewCluster generates a simulated cluster.
+// bundles holds one secrets bundle per cluster name for the life of the
+// process. Generating a bundle means several RSA keys, which is most of the
+// CPU a test binary that builds a few hundred simulated clusters spends: three
+// quarters of internal/httpapi's profile, and far worse under the race
+// detector. Nothing in a test needs two clusters of the SAME name to hold
+// different authorities, and clusters of different names still do -- the
+// distinction the tests that mix clusters rely on is the name.
+var (
+	bundlesMu sync.Mutex
+	bundles   = map[string]*bundleEntry{}
+)
+
+type bundleEntry struct {
+	once   sync.Once
+	bundle *secrets.Bundle
+	err    error
+}
+
+func bundleFor(name string) (*secrets.Bundle, error) {
+	bundlesMu.Lock()
+	e, ok := bundles[name]
+	if !ok {
+		e = &bundleEntry{}
+		bundles[name] = e
+	}
+	bundlesMu.Unlock()
+
+	e.once.Do(func() {
+		// The system clock, not a fixed one: see NewCluster.
+		e.bundle, e.err = secrets.NewBundle(secrets.NewClock(), nil)
+	})
+	return e.bundle, e.err
+}
+
+// NewCluster generates a simulated cluster. Clusters of the same name share
+// their secrets within one process; see bundles.
 //
 // endpoint is the Kubernetes API endpoint, in the https://host:port form the
 // generator expects; it never has to be reachable.
@@ -77,7 +113,7 @@ func NewCluster(name, endpoint string) (*Cluster, error) {
 	// certificates that are already expired -- which would make every
 	// connection in every test fail for a reason that has nothing to do with
 	// what the test is about.
-	bundle, err := secrets.NewBundle(secrets.NewClock(), nil)
+	bundle, err := bundleFor(name)
 	if err != nil {
 		return nil, fmt.Errorf("talossim: generate secrets bundle: %w", err)
 	}
