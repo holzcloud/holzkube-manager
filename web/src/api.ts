@@ -68,6 +68,8 @@ export type AuditChain = z.infer<typeof auditChainSchema>
 
 export const systemStatusSchema = z.object({
   setup_required: z.boolean(),
+  /** The wizard must be given the one-time token the daemon wrote to its journal. */
+  setup_token_required: z.boolean().default(false),
   audit_chain: auditChainSchema,
 
   // The two ways in, as they apply to the address this page was loaded from.
@@ -3760,11 +3762,11 @@ export const api = {
       interceptUnauthenticated: false,
     }),
 
-  setup: async (username: string, password: string): Promise<void> => {
+  setup: async (username: string, password: string, setupToken = ''): Promise<void> => {
     await send(
       'POST',
       '/api/v1/setup',
-      { username, password },
+      { username, password, setup_token: setupToken },
       {
         interceptUnauthenticated: false,
       },

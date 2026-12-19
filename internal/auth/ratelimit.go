@@ -4,6 +4,7 @@
 package auth
 
 import (
+	"sort"
 	"sync"
 	"time"
 )
@@ -38,6 +39,11 @@ const (
 	// is indistinguishable from a stranger, and keeping it is a slow leak in a
 	// process meant to run for months.
 	idleForget = time.Hour
+
+	// maxSources caps the table. Sweeping only drops what has been idle for an
+	// hour, so a flood of source addresses inside that hour would otherwise be
+	// remembered all at once.
+	maxSources = 100_000
 
 	// sweepInterval bounds how often the map is walked.
 	sweepInterval = time.Minute
@@ -105,6 +111,7 @@ func (l *Limiter) Fail(ip string) {
 
 	now := l.now()
 	l.sweep(now)
+	l.evictIfFull()
 
 	s, ok := l.sources[ip]
 	if !ok {
@@ -146,6 +153,7 @@ func (l *Limiter) Reserve(keys ...string) (time.Duration, *Reservation) {
 	}
 
 	l.sweep(now)
+	l.evictIfFull()
 	for _, k := range keys {
 		s, ok := l.sources[k]
 		if !ok {
@@ -266,6 +274,28 @@ func (l *Limiter) sweep(now time.Time) {
 		if now.Sub(s.touched) >= idleForget {
 			delete(l.sources, ip)
 		}
+	}
+}
+
+// evictIfFull makes room when the table is at its cap by dropping the tenth
+// that is nearest to forgotten: the sources whose wait has been served longest
+// ago. A source that is still waiting is the last to go, so rotating addresses
+// cannot be used to wipe an entry that is being slowed down.
+func (l *Limiter) evictIfFull() {
+	if len(l.sources) < maxSources {
+		return
+	}
+	type entry struct {
+		key  string
+		free time.Time
+	}
+	all := make([]entry, 0, len(l.sources))
+	for k, s := range l.sources {
+		all = append(all, entry{k, s.nextAllowed})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].free.Before(all[j].free) })
+	for _, e := range all[:len(all)/10] {
+		delete(l.sources, e.key)
 	}
 }
 

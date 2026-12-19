@@ -5,6 +5,7 @@ package middleware
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -68,7 +69,7 @@ func (l *anonBuckets) take(peer string, now time.Time) time.Duration {
 				}
 			}
 			if len(l.byPeer) >= maxAnonPeers {
-				clear(l.byPeer)
+				l.evictLeastThrottled(now)
 			}
 		}
 		b = &bucket{tokens: l.burst, at: now}
@@ -84,4 +85,24 @@ func (l *anonBuckets) take(peer string, now time.Time) time.Duration {
 	}
 	b.tokens--
 	return 0
+}
+
+// evictLeastThrottled drops the quarter of the table that remembers least: the
+// buckets that are fullest once refilled, which differ from an absent peer the
+// least. A peer that is being throttled is the last to go. Wiping the table
+// instead would hand every throttled peer a fresh bucket the moment somebody
+// rotated enough source addresses.
+func (l *anonBuckets) evictLeastThrottled(now time.Time) {
+	type entry struct {
+		peer   string
+		tokens float64
+	}
+	all := make([]entry, 0, len(l.byPeer))
+	for k, v := range l.byPeer {
+		all = append(all, entry{k, min(l.burst, v.tokens+float64(now.Sub(v.at))/float64(l.refill))})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].tokens > all[j].tokens })
+	for _, e := range all[:len(all)/4] {
+		delete(l.byPeer, e.peer)
+	}
 }

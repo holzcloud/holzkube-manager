@@ -53,8 +53,11 @@ task, lint and release chain — [`go-task`](https://taskfile.dev),
 ```
 
 Then open <https://127.0.0.1:8443> and complete the setup wizard. The first
-account is created in the browser; no terminal step is required, and there is
-no second account.
+account is created in the browser; there is no second account. When the daemon
+listens beyond loopback, the wizard also asks for a one-time token that the
+daemon writes to its journal at start
+(`journalctl -u holzkube-manager | grep setup_token`), so that whoever loads the
+page first on a shared network does not become the operator.
 
 ### The certificate warning is expected
 
