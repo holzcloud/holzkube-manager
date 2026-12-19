@@ -12,7 +12,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/holzcloud/holzkube-manager/internal/secretval"
@@ -123,7 +125,14 @@ func NewSender() *Sender { return &Sender{Client: newClient()} }
 // document, and with a Location the other end chose, to somebody the operator
 // never named.
 func newClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   refuseMetadataRanges,
+	}).DialContext
 	return &http.Client{
+		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -233,4 +242,32 @@ func retryAfter(value string, now time.Time) time.Duration {
 		return 0
 	}
 	return max(0, min(at.Sub(now), MaxRetryAfter))
+}
+
+// errBlockedTarget is what a refused dial reports. The sender turns every
+// error into a Class and drops it, so the text is for tests.
+var errBlockedTarget = errors.New("alerting: the address is link-local or unspecified")
+
+// refuseMetadataRanges runs after name resolution, on the address about to be
+// dialled, so a host name that resolves into the range -- or is rebound to it
+// between the check and the call -- is refused as well.
+//
+// Link-local is where cloud metadata services live (169.254.169.254) and where
+// a device's own unauthenticated services sit; a webhook has no business
+// there. The LAN and loopback stay reachable: a receiver on the home network is
+// the ordinary case.
+func refuseMetadataRanges(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return errBlockedTarget
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return errBlockedTarget
+	}
+	ip = ip.Unmap()
+	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+		return errBlockedTarget
+	}
+	return nil
 }
