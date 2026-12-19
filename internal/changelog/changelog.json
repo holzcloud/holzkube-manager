@@ -22,6 +22,10 @@
       {
         "icon": "📦",
         "text": "Support bundle, etcd backup and snapshot downloads are sent with Cache-Control: no-store. A scan names at most 512 addresses and each must be an IP address. holzkubectl accepts http:// for localhost only."
+      },
+      {
+        "icon": "🚦",
+        "text": "The sign-in and anonymous-request limiters are capped, and a flood of source addresses no longer wipes the entries of sources that are still being slowed down."
       }
     ]
   },
