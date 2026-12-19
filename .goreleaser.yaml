@@ -15,7 +15,7 @@ before:
     # The frontend is built before the Go compiler runs, here as in the
     # Taskfile: go:embed reads internal/httpapi/dist at compile time, so a
     # missing or stale bundle is silently baked into every archive.
-    - npm --prefix web ci
+    - npm --prefix web ci --ignore-scripts
     - npm --prefix web run build
     # The notices of every third-party component, written beside the bundle so
     # go:embed takes them into the daemon, and the archives below take them
