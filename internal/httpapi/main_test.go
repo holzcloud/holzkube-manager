@@ -9,6 +9,7 @@ import (
 
 	"github.com/alexedwards/argon2id"
 
+	"github.com/holzcloud/holzkube-manager/internal/audit"
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 )
 
@@ -31,5 +32,9 @@ func TestMain(m *testing.M) {
 		SaltLength:  16,
 		KeyLength:   32,
 	})
+	// Likewise the audit log's fsync per record: every request writes one and
+	// a few hundred parallel tests queued behind the disk for it. Durability
+	// has its own tests in internal/audit.
+	audit.SkipRecordSyncForTest()
 	os.Exit(m.Run())
 }
