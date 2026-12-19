@@ -55,6 +55,7 @@ func supportBundle(d httpapi.Deps) http.HandlerFunc {
 			cluster, time.Now().UTC().Format("20060102T150405Z"))
 
 		w.Header().Set("Content-Type", "application/gzip")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 
 		// The collector never fails on a node; it records gaps and carries on,

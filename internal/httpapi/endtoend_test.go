@@ -622,7 +622,7 @@ func (h *harness) sessionCookie(t *testing.T) string {
 		t.Fatalf("parse server url: %v", err)
 	}
 	for _, c := range h.client.Jar.Cookies(u) {
-		if c.Name == "holzkube-manager_session" {
+		if c.Name == "__Host-holzkube-manager_session" {
 			return c.Value
 		}
 	}
@@ -753,7 +753,7 @@ func TestEndToEndSetupLoginAudit(t *testing.T) {
 	}
 	afterSetup := h.sessionCookie(t)
 	if afterSetup == "" {
-		t.Fatalf("setup did not set a %q cookie", "holzkube-manager_session")
+		t.Fatalf("setup did not set a %q cookie", "__Host-holzkube-manager_session")
 	}
 	assertSessionCookieFlags(t, resp)
 
@@ -977,7 +977,7 @@ func TestEndToEndSetupLoginAudit(t *testing.T) {
 func assertSessionCookieFlags(t *testing.T, resp *http.Response) {
 	t.Helper()
 	for _, c := range resp.Cookies() {
-		if c.Name != "holzkube-manager_session" {
+		if c.Name != "__Host-holzkube-manager_session" {
 			continue
 		}
 		if !c.HttpOnly {

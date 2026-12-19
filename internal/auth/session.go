@@ -19,8 +19,10 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/store"
 )
 
-// CookieName is the session cookie's name.
-const CookieName = "holzkube-manager_session"
+// CookieName is the session cookie's name. The __Host- prefix makes the browser
+// refuse the cookie unless it is Secure, has Path=/ and carries no Domain, so a
+// sibling subdomain cannot plant or overwrite a session for this host.
+const CookieName = "__Host-holzkube-manager_session"
 
 // Session state keys. The values live in the session record, which travels
 // through store.Sessions() like every other record.

@@ -46,7 +46,7 @@ tasks:
       # `npm ci`, not `npm install`: ci installs exactly what web/package-lock.json
       # pins and fails if the lockfile and the manifest disagree, which is the
       # difference between a build that succeeds and a build that is reproducible.
-      - npm --prefix web ci
+      - npm --prefix web ci --ignore-scripts
 
   build:web:
     desc: Build the web UI into the directory the binary embeds.
