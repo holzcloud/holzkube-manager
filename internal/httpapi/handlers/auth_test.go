@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/httpapi"
 	"github.com/holzcloud/holzkube-manager/internal/talos"
 )
 
@@ -99,5 +100,32 @@ func TestSetupRefusesTheReservedActorUsername(t *testing.T) {
 	})
 	if resp.StatusCode != http.StatusCreated {
 		t.Errorf("setup as %q = %d, want 201 (body %s)", "systems-admin", resp.StatusCode, body)
+	}
+}
+
+// With a setup token configured the wizard refuses a request without it, and
+// the status says the token is wanted.
+func TestSetupNeedsTheTokenWhenOneIsConfigured(t *testing.T) {
+	t.Parallel()
+
+	s := newServerWith(t, 5*time.Minute, nil, talos.Mode{}, func(d *httpapi.Deps) { d.SetupToken = "tok-123" })
+	c := s.newClient(t)
+	creds := map[string]string{"username": "operator", "password": "correct-horse-battery-staple"}
+
+	resp, body := c.do(http.MethodGet, "/api/v1/system/status", nil)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"setup_token_required":true`) {
+		t.Errorf("status = %d %s, want setup_token_required true", resp.StatusCode, body)
+	}
+
+	for name, token := range map[string]string{"missing": "", "wrong": "tok-124"} {
+		creds["setup_token"] = token
+		if resp, body := c.do(http.MethodPost, "/api/v1/setup", creds); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s token: setup = %d, want 403 (body %s)", name, resp.StatusCode, body)
+		}
+	}
+
+	creds["setup_token"] = "tok-123"
+	if resp, body := c.do(http.MethodPost, "/api/v1/setup", creds); resp.StatusCode != http.StatusCreated {
+		t.Errorf("right token: setup = %d, want 201 (body %s)", resp.StatusCode, body)
 	}
 }

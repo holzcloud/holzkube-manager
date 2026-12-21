@@ -7,7 +7,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -45,6 +47,7 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/power"
 	"github.com/holzcloud/holzkube-manager/internal/provision"
 	"github.com/holzcloud/holzkube-manager/internal/rotateca"
+	"github.com/holzcloud/holzkube-manager/internal/store"
 	"github.com/holzcloud/holzkube-manager/internal/store/fsstore"
 	"github.com/holzcloud/holzkube-manager/internal/store/migrate/backup"
 	"github.com/holzcloud/holzkube-manager/internal/streamhub"
@@ -785,6 +788,8 @@ func run(args []string) error {
 		// The same variable --version prints and the support bundle records,
 		// so the number in the sidebar cannot disagree with either.
 		Version: version,
+		// Inside the literal for the reason above.
+		SetupToken: firstRunToken(context.Background(), st, cfg, logger),
 		// Inside the literal, deliberately. Deps is copied by value into each
 		// …Routes(deps) call below, so a field assigned after this literal is
 		// the zero value inside every handler closure -- a nil dependency with
@@ -1239,4 +1244,29 @@ func localSignInIfEnabled(cfg config.Config) func() string {
 		return func() string { return "" }
 	}
 	return localSignInURL(cfg)
+}
+
+// firstRunToken returns the token the setup wizard has to be given, or "".
+//
+// It is needed only while no account exists and the daemon listens beyond
+// loopback: there, whoever loads the wizard first becomes the operator. It is
+// written to the journal, which only the operator can read, and it is new on
+// every start, so an old one in a log proves nothing.
+func firstRunToken(ctx context.Context, st store.Store, cfg config.Config, logger *slog.Logger) string {
+	if loopback, err := config.IsLoopback(cfg.Listen); err == nil && loopback {
+		return ""
+	}
+	// A store that cannot be read fails closed: better a token nobody needs
+	// than a wizard that is open when the question could not be answered.
+	if users, err := st.Users().List(ctx); err == nil && len(users) > 0 {
+		return ""
+	}
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	token := hex.EncodeToString(b[:])
+	logger.Warn("no operator account exists yet: the setup wizard asks for this one-time token",
+		slog.String("setup_token", token))
+	return token
 }

@@ -13,8 +13,11 @@ import (
 )
 
 type systemStatus struct {
-	SetupRequired bool                `json:"setup_required"`
-	AuditChain    httpapi.ChainStatus `json:"audit_chain"`
+	SetupRequired bool `json:"setup_required"`
+	// SetupTokenRequired says the wizard must be given the token the daemon
+	// wrote to its journal. False once an account exists.
+	SetupTokenRequired bool                `json:"setup_token_required"`
+	AuditChain         httpapi.ChainStatus `json:"audit_chain"`
 
 	// Busy says a job is executing right now, so that whatever is about to
 	// restart this process -- the hourly update first of all -- can wait
@@ -180,10 +183,11 @@ func SystemRoutes(d httpapi.Deps) []httpapi.Route {
 				}
 
 				writeJSON(w, http.StatusOK, systemStatus{
-					SetupRequired: len(users) == 0,
-					Busy:          d.Jobs != nil && d.Jobs.Busy(),
-					OIDCEnabled:   d.OIDC != nil,
-					PasswordLogin: !d.SSOOnly(r),
+					SetupRequired:      len(users) == 0,
+					SetupTokenRequired: len(users) == 0 && d.SetupToken != "",
+					Busy:               d.Jobs != nil && d.Jobs.Busy(),
+					OIDCEnabled:        d.OIDC != nil,
+					PasswordLogin:      !d.SSOOnly(r),
 					// Only on an address that refuses the local account: on one
 					// that accepts it, a link to somewhere else is an invitation
 					// to leave a page that already works.

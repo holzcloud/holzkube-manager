@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"net/http"
 	"strings"
@@ -25,6 +26,10 @@ const (
 type setupRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+
+	// SetupToken is the one-time token the daemon wrote to its journal. It is
+	// only checked when the daemon asked for one.
+	SetupToken string `json:"setup_token"`
 }
 
 type setupResponse struct {
@@ -86,6 +91,12 @@ func createFirstUser(d httpapi.Deps, w http.ResponseWriter, r *http.Request) {
 	var req setupRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		httpapi.WriteProblem(w, r, httpapi.Validation("The request body could not be read as a setup request."))
+		return
+	}
+
+	if d.SetupToken != "" && subtle.ConstantTimeCompare([]byte(req.SetupToken), []byte(d.SetupToken)) != 1 {
+		httpapi.WriteProblem(w, r, httpapi.Forbidden("setup.token",
+			"The setup token is missing or wrong. It is in the daemon's journal, written when it started."))
 		return
 	}
 

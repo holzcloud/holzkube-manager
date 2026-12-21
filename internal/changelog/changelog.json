@@ -1,5 +1,45 @@
 [
   {
+    "version": "v0.12.6",
+    "date": "2026-12-21",
+    "changes": [
+      {
+        "icon": "🔧",
+        "text": "Upgrade planning is no longer blocked on Talos 1.13 and newer by module.sig_enforce=1 and proc_mem.force_override=never. Both are Talos's own hardening defaults and are no longer reported as kernel-argument drift."
+      }
+    ]
+  },
+  {
+    "version": "v0.12.5",
+    "date": "2026-12-19",
+    "changes": [
+      {
+        "icon": "🔐",
+        "text": "The setup wizard asks for a one-time token whenever the daemon listens beyond loopback and no account exists yet. The token is written to the journal at start (journalctl -u holzkube-manager | grep setup_token), so only whoever can read the journal can create the first account."
+      },
+      {
+        "icon": "🍪",
+        "text": "The session cookie is now __Host- prefixed. Everyone signs in once more after this update."
+      },
+      {
+        "icon": "🛰️",
+        "text": "Alert webhooks can no longer connect to link-local or unspecified addresses (169.254.0.0/16, fe80::/10), checked after the name is resolved. Receivers on your LAN and on this machine keep working."
+      },
+      {
+        "icon": "🖥️",
+        "text": "New wall links carry their token after the # so it never reaches a log or proxy. Existing links with ?k= keep working."
+      },
+      {
+        "icon": "📦",
+        "text": "Support bundle, etcd backup and snapshot downloads are sent with Cache-Control: no-store. A scan names at most 512 addresses and each must be an IP address. holzkubectl accepts http:// for localhost only."
+      },
+      {
+        "icon": "🚦",
+        "text": "The sign-in and anonymous-request limiters are capped, and a flood of source addresses no longer wipes the entries of sources that are still being slowed down."
+      }
+    ]
+  },
+  {
     "version": "v0.12.4",
     "date": "2026-12-18",
     "changes": [

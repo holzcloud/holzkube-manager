@@ -69,6 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Every commit is signed off
         env:
@@ -103,6 +104,7 @@ jobs:
       # and on a one-commit checkout it would pass without having looked.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # go.mod carries `toolchain go1.27.5` and setup-go honours that line, so
@@ -128,7 +130,7 @@ jobs:
       # fails if the lockfile and the manifest disagree. The frontend gates below
       # run before `task build`, so the install cannot wait for it.
       - name: Install web dependencies
-        run: npm --prefix web ci
+        run: npm --prefix web ci --ignore-scripts
 
       - name: Lint web
         run: npm --prefix web run lint
@@ -177,10 +179,21 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
 
+      # The race detector is what makes this step slow: about 12 of the 15
+      # minutes a run took. A pull request therefore runs the suite without it
+      # and gets its answer in a few minutes; the race detector runs when a
+      # release is cut (a tag push or a dispatch), on the very commit released,
+      # before the `release` job may start.
+      #
       # -timeout 20m: internal/httpapi alone takes about 3 min under -race here;
-      # the default 10 min once cut a run off with no test failing (on the
-      # macOS runner this workflow no longer has). The limit is for a hang.
-      - name: Test Go
+      # the default 10 min once cut a run off with no test failing. The limit is
+      # for a hang.
+      - name: Test Go (fast, pull request)
+        if: github.event_name == 'pull_request'
+        run: go test ./... -count=1 -timeout 20m
+
+      - name: Test Go (with the race detector, release)
+        if: github.event_name != 'pull_request'
         run: go test ./... -count=1 -race -timeout 20m
 
       # Every file says who holds it and under which licence (REUSE.toml for
@@ -205,7 +218,13 @@ jobs:
       # In the chain rather than opt-in on purpose: this project has twice had a
       # drift watcher that existed, was never scheduled, and therefore never
       # watched anything.
+      #
+      # Not on a pull request (about two of the nine minutes): Actions minutes
+      # are the scarce thing here, and the same check runs on the machine that
+      # cuts the release (`task ci:fast`, tools/release-local.sh) and in this
+      # job again when a release is cut here.
       - name: Measure the layout at a phone width and a desk width
+        if: github.event_name != 'pull_request'
         run: npm --prefix web run test:layout
 
   release:
@@ -242,6 +261,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # This job pushes the release tag, so it keeps the credentials.
           # goreleaser derives the version from the tag and the changelog from
           # git history. A shallow clone gives it neither.
           fetch-depth: 0

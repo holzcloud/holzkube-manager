@@ -174,6 +174,13 @@ type Deps struct {
 	// made-up version is worse than a missing one.
 	Version string
 
+	// SetupToken, when not empty, is what the first-run wizard must present.
+	// The composition root sets it only while no account exists and the daemon
+	// listens beyond loopback, and writes it to the journal: whoever can read
+	// the journal is the operator, and whoever merely reaches the page first on
+	// a shared network is not.
+	SetupToken string
+
 	// Factory is the Talos Image Factory client the schematic routes speak
 	// through. It is nil in a deployment that serves no schematic routes, and
 	// those handlers answer 502 rather than panicking if it ever is.

@@ -46,9 +46,11 @@ export function WallLinks({ clusterID }: { clusterID: string }) {
       // installation on is the browser's, and the server knows only the Host
       // header of whoever asked. A link built from that would be right for the
       // administrator and wrong for the wall often enough to be a trap.
-      const url = `${window.location.origin}/wall?k=${encodeURIComponent(result.token)}${
-        clusterID === '' ? '' : `&cluster=${encodeURIComponent(clusterID)}`
-      }`
+      // The token rides in the fragment: a fragment is never sent to the
+      // server, so it stays out of access logs, proxies and Referer headers.
+      const url = `${window.location.origin}/wall${
+        clusterID === '' ? '' : `?cluster=${encodeURIComponent(clusterID)}`
+      }#k=${encodeURIComponent(result.token)}`
       setMinted({ url, notice: result.notice })
       setLabel('')
       void queryClient.invalidateQueries({ queryKey: ['wall-links'] })

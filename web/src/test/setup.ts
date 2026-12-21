@@ -2,8 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
+
+// A findBy or waitFor gives up after a second by default. That is a limit on
+// how long a test may wait for something that is already coming, and a machine
+// that is also running the Go suite, the linter and a browser (task ci:fast)
+// takes longer than that to render a page -- which reads as a missing element.
+// Waiting longer costs nothing when the element appears, and a test that
+// really fails still fails, five seconds later.
+configure({ asyncUtilTimeout: 5000 })
 
 /**
  * `toMatchTextContent`: the partial / RegExp text match that vitest's browser

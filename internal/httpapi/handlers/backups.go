@@ -236,6 +236,7 @@ func backupDownload(d httpapi.Deps) http.HandlerFunc {
 
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition",
 			fmt.Sprintf("attachment; filename=%q", "etcd-"+string(cluster)+"-"+name))
 		_, _ = io.Copy(w, f)
