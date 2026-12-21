@@ -102,3 +102,27 @@ func TestTheRollbackNoticeDoesNotInventACommandLine(t *testing.T) {
 
 // flagLike matches a command-line flag and not the house em-dash.
 var flagLike = regexp.MustCompile(`--[A-Za-z]`)
+
+// TestTalosHardeningDefaultsAreNotKernelArgDrift: a Talos 1.13+ node runs with
+// module.sig_enforce=1 and proc_mem.force_override=never on a configuration
+// that has no extraKernelArgs. Reporting them blocked every upgrade plan.
+func TestTalosHardeningDefaultsAreNotKernelArgDrift(t *testing.T) {
+	t.Parallel()
+
+	onNode := []string{
+		"talos.platform=metal", "console=tty0", "slab_nomerge", "pti=on",
+		"consoleblank=0", "printk.devkmsg=on", "selinux=1",
+		"module.sig_enforce=1", "proc_mem.force_override=never",
+	}
+	drift := upgrade.CheckKernelArgs(nil, onNode)
+	if drift.Drifted {
+		t.Fatalf("Talos's own hardening defaults were reported as drift: only on node %v",
+			drift.OnlyOnNode)
+	}
+
+	// An argument that is the operator's still is drift next to them.
+	drift = upgrade.CheckKernelArgs(nil, append(onNode, "nvidia.NVreg_PreserveVideoMemoryAllocations=1"))
+	if !drift.Drifted || len(drift.OnlyOnNode) != 1 {
+		t.Fatalf("an operator argument next to the defaults is not reported alone: %+v", drift)
+	}
+}
