@@ -313,7 +313,11 @@ func talosOwnedArg(arg string) bool {
 		"talos.shutdown", "talos.experimental.wipe", "talos.unified_boot",
 		"init_on_alloc", "init_on_free", "slab_nomerge", "pti", "consoleblank",
 		"nvme_core.io_timeout", "printk.devkmsg", "ima_template", "ima_appraise",
-		"ima_hash", "selinux", "lsm", "console", "root", "initrd", "BOOT_IMAGE":
+		"ima_hash", "selinux", "lsm", "console", "root", "initrd", "BOOT_IMAGE",
+		// Hardening defaults: module signatures since Talos 1.12, the
+		// /proc/PID/mem guard since 1.13. Present on a node whose
+		// configuration carries no extraKernelArgs at all.
+		"module.sig_enforce", "proc_mem.force_override":
 		return true
 	}
 	return false
