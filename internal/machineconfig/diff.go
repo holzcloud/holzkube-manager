@@ -81,11 +81,20 @@ type Diff struct {
 	Duplicates bool `json:"duplicates"`
 }
 
-// Compare diffs two machine configurations.
+// Compare diffs two machine configurations, every document of them.
 //
 // Both sides are redacted first, so nothing downstream of this -- the API
 // response, the screen, the audit record of what was about to be applied --
 // can carry a secret. That is the third of the five exits Redact guards.
+//
+// Since Talos v1.14 most of a configuration lives in documents beside the
+// first one (a generated control plane has 28), so comparing only the first
+// would plan a change to KubeletConfig as "nothing changes". The documents are
+// matched by their key (kind, or kind/name; see documentKey). The first
+// document keeps the rooted paths ModeFor's table and the screen know
+// (`.machine.certSANs`); every other one carries its key as the prefix
+// (`KubeletConfig.image`), which ModeFor does not list and therefore answers
+// with a reboot: an unknown path restarts the node, the conservative default.
 func Compare(before, after []byte) (Diff, error) {
 	redactedBefore, err := Redact(before)
 	if err != nil {
@@ -96,16 +105,31 @@ func Compare(before, after []byte) (Diff, error) {
 		return Diff{}, err
 	}
 
-	var a, b any
-	if err := yaml.Unmarshal(redactedBefore, &a); err != nil {
+	left, err := decodeDocuments(redactedBefore)
+	if err != nil {
 		return Diff{}, fmt.Errorf("machineconfig: parse the current configuration: %w", err)
 	}
-	if err := yaml.Unmarshal(redactedAfter, &b); err != nil {
+	right, err := decodeDocuments(redactedAfter)
+	if err != nil {
 		return Diff{}, fmt.Errorf("machineconfig: parse the proposed configuration: %w", err)
 	}
 
+	keys := map[string]bool{}
+	for k := range left {
+		keys[k] = true
+	}
+	for k := range right {
+		keys[k] = true
+	}
+
 	var d Diff
-	walk("", a, b, &d)
+	for k := range keys {
+		prefix := k
+		if k == firstDocumentKey || k == "v1alpha1" {
+			prefix = ""
+		}
+		walk(prefix, left[k], right[k], &d)
+	}
 
 	sort.Slice(d.Changes, func(i, j int) bool { return d.Changes[i].Path < d.Changes[j].Path })
 	for _, c := range d.Changes {
@@ -115,6 +139,27 @@ func Compare(before, after []byte) (Diff, error) {
 		}
 	}
 	return d, nil
+}
+
+// firstDocumentKey is what documentKey names a first document that has neither
+// a kind nor the v1alpha1 version.
+const firstDocumentKey = "doc#0"
+
+// decodeDocuments reads every document of a text into values by document key.
+func decodeDocuments(text []byte) (map[string]any, error) {
+	docs, err := splitDocuments(text)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]any, len(docs))
+	for _, d := range docs {
+		var v any
+		if err := d.node.Decode(&v); err != nil {
+			return nil, err
+		}
+		out[d.key] = v
+	}
+	return out, nil
 }
 
 // walk compares two nodes and appends what it finds.
