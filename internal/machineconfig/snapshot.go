@@ -200,13 +200,14 @@ func stripComments(n *yaml.Node) {
 
 // CompareDocuments compares two snapshots over every document.
 //
-// Compare reads only the first YAML document, and a generated control plane
-// has up to 28: through Compare, a change to KubeletConfig.image is no change
-// at all, which for drift detection would be the silent "no drift" the feature
-// exists to rule out. So this compares per document key and reuses walk for
-// the contents; paths carry the key as their prefix (KubeletConfig.image,
-// v1alpha1.machine.certSANs), and a document that appeared or went is one
-// added or removed change under its key.
+// A generated control plane has up to 28 documents, and a change to
+// KubeletConfig.image in one of them must not read as "no drift", the silent
+// answer this feature exists to rule out. This compares per document key and
+// reuses walk for the contents; paths carry the key as their prefix
+// (KubeletConfig.image, v1alpha1.machine.certSANs), and a document that
+// appeared or went is one added or removed change under its key. Compare does
+// the same for a plan, but keeps the first document's paths rooted
+// (.machine.certSANs), which is the form the apply-mode table reads.
 //
 // Both sides go through Snapshot again, the way Compare sends both sides
 // through Redact: a stored text that was altered by hand cannot carry a secret
