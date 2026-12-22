@@ -130,16 +130,4 @@ func TestAChangeInAnotherDocumentIsSeenThroughTheRealClient(t *testing.T) {
 		t.Errorf("Paths is %v, want [KubeletConfig.image]", d.Paths)
 	}
 
-	// The witness of why CompareDocuments exists, and expressly NOT a guard of
-	// this plan: Compare reads only the first YAML document and sees nothing.
-	// This line holds Compare's known blind spot. If it ever goes red,
-	// somebody repaired Compare: delete this line.
-	old, err := machineconfig.Compare(cl.ControlPlaneConfig, patched)
-	if err != nil {
-		t.Fatalf("Compare: %v", err)
-	}
-	if len(old.Changes) != 0 {
-		t.Errorf("Compare now sees %d change(s) in a later document; its blind spot is repaired -- "+
-			"delete this check", len(old.Changes))
-	}
 }

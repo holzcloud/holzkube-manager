@@ -319,3 +319,72 @@ func base64OSCA(cl *talossim.Cluster) string {
 func base64OSCAKey(cl *talossim.Cluster) string {
 	return base64.StdEncoding.EncodeToString(cl.Secrets.Certs.OS.Key)
 }
+
+// TestAChangeInAnotherDocumentIsInThePlan: a generated control plane keeps most
+// of its configuration in documents beside the first one, and a patch to one of
+// them must show up in the diff the operator reads and in the paths ModeFor is
+// given. Compare once read only the first document, so a patch to
+// KubeletConfig planned as "nothing changes".
+func TestAChangeInAnotherDocumentIsInThePlan(t *testing.T) {
+	t.Parallel()
+
+	_, base := fixture(t)
+
+	const newImage = "ghcr.io/siderolabs/kubelet:v1.34.2"
+	patched, err := machineconfig.ApplyPatches(base, []string{
+		"apiVersion: v1alpha1\nkind: KubeletConfig\nimage: " + newImage + "\n",
+	})
+	if err != nil {
+		t.Fatalf("ApplyPatches: %v", err)
+	}
+
+	diff, err := machineconfig.Compare(base, patched)
+	if err != nil {
+		t.Fatalf("Compare: %v", err)
+	}
+	if len(diff.Changes) != 1 || diff.Changes[0].Path != "KubeletConfig.image" {
+		t.Fatalf("the diff is %+v, want exactly one change at KubeletConfig.image", diff.Changes)
+	}
+	if !strings.Contains(diff.Changes[0].After, newImage) {
+		t.Errorf("After is %q, want it to name %q", diff.Changes[0].After, newImage)
+	}
+	if len(diff.Paths) != 1 || diff.Paths[0] != "KubeletConfig.image" {
+		t.Errorf("Paths is %v, want [KubeletConfig.image]", diff.Paths)
+	}
+
+	// A path in a document ModeFor does not know is a reboot: unknown means
+	// restart, the same default as for an unknown path in the first document.
+	v := machineconfig.ModeFor(diff.Paths)
+	if !v.RebootRequired || v.Mode != machineconfig.ModeReboot {
+		t.Errorf("the verdict is %+v, want a reboot for a change in a document the table does not know", v)
+	}
+}
+
+// TestTheFirstDocumentKeepsItsRootedPaths: the paths of the first document stay
+// `.machine...`, the form ModeFor's table and the screen already use. Only the
+// documents beside it carry their key as a prefix.
+func TestTheFirstDocumentKeepsItsRootedPaths(t *testing.T) {
+	t.Parallel()
+
+	_, base := fixture(t)
+	patched, err := machineconfig.ApplyPatches(base, []string{
+		"machine:\n  certSANs:\n    - 10.0.0.9\n",
+		"apiVersion: v1alpha1\nkind: KubeletConfig\nimage: ghcr.io/siderolabs/kubelet:v1.34.2\n",
+	})
+	if err != nil {
+		t.Fatalf("ApplyPatches: %v", err)
+	}
+	diff, err := machineconfig.Compare(base, patched)
+	if err != nil {
+		t.Fatalf("Compare: %v", err)
+	}
+
+	var rooted, prefixed bool
+	for _, p := range diff.Paths {
+		rooted = rooted || strings.HasPrefix(p, ".machine.certSANs")
+		prefixed = prefixed || p == "KubeletConfig.image"
+	}
+	if !rooted || !prefixed {
+		t.Errorf("Paths is %v, want both .machine.certSANs and KubeletConfig.image", diff.Paths)
+	}
+}
