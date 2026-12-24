@@ -1,5 +1,27 @@
 [
   {
+    "version": "v0.12.9",
+    "date": "2026-12-24",
+    "changes": [
+      {
+        "icon": "🛠️",
+        "text": "Talos upgrades could not work against a real node: the upgrade request did not say which containerd to run the installer from, and Talos 1.13 and newer refuse that with \"invalid containerd namespace\". It now names the same one the image is pulled into."
+      },
+      {
+        "icon": "🔒",
+        "text": "Security: with --dry-run, an etcd recovery and a Talos upgrade were still sent to the node. Both are now refused like every other change."
+      },
+      {
+        "icon": "⏱️",
+        "text": "Image pulls have ten minutes instead of thirty seconds, and use the newer image service (Talos 1.13 and newer; 1.12 keeps the old call)."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. Talos upgrades have still never run against real hardware; try one worker first. Upgrading a node that is on Talos 1.12 does not work yet, because 1.12 has no upgrade service holzkube-manager uses. Nodes with SELinux enforcing refuse the upgrade. The product is alpha and breaking changes are possible in any release."
+      }
+    ]
+  },
+  {
     "version": "v0.12.8",
     "date": "2026-12-24",
     "changes": [

@@ -116,13 +116,26 @@ func dryRunInterceptor(enabled bool) (grpc.UnaryClientInterceptor, grpc.StreamCl
 	return unary, stream
 }
 
+// mutates reports whether a call changes the node. The deadline class alone
+// does not say: a class states how long a call may take, and the upgrade, the
+// image pull and the etcd recovery are bounded as streams or transfers while
+// all three write to the node.
+func mutates(method string) bool {
+	switch method {
+	case MethodLifecycleUpgrade, MethodEtcdRecover:
+		return true
+	}
+	class, ok := ClassOf(method)
+	return ok && (class == ClassMutation || class == ClassPull)
+}
+
 // refuseIfMutating is the whole decision, in one place, so the unary and stream
 // halves cannot drift.
 func refuseIfMutating(enabled bool, method string) error {
 	if !enabled {
 		return nil
 	}
-	if class, ok := ClassOf(method); !ok || class != ClassMutation {
+	if !mutates(method) {
 		return nil
 	}
 

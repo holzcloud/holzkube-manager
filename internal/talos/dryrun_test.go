@@ -323,3 +323,67 @@ func TestDryRunRefusalIsNotATransportFailure(t *testing.T) {
 			"the breaker would count a call that never happened against the node", kind)
 	}
 }
+
+// TestDryRunRefusesTheMutationsThatAreNotInTheMutationClass: a deadline class
+// says how long a call may take, not whether it changes the node. The upgrade,
+// the image pull and the etcd recovery are streams with their own bounds, and
+// all three write to the node.
+func TestDryRunRefusesTheMutationsThatAreNotInTheMutationClass(t *testing.T) {
+	t.Parallel()
+
+	sim := newSim(t, talossim.Options{Hostname: "dry-run-streams"})
+	cc := dryRunClient(t, sim, talos.Mode{DryRun: true})
+
+	for _, method := range []string{
+		"/machine.LifecycleService/Upgrade",
+		"/machine.ImageService/Pull",
+		"/machine.MachineService/ImagePull",
+		"/machine.MachineService/EtcdRecover",
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		err := callRPC(ctx, cc, method, map[string]bool{method: !strings.HasSuffix(method, "/ImagePull")})
+		cancel()
+
+		if !errors.Is(err, talos.ErrDryRun) {
+			t.Errorf("%s returned %v, want a dry-run refusal", method, err)
+		}
+		if n := sim.Calls(shortName(method)); n != 0 {
+			t.Errorf("%s reached the node %d time(s) while dry-run was on", method, n)
+		}
+	}
+}
+
+// TestTheImagePullUsesImageServiceAndFallsBackOnTalos112: from Talos 1.13 the
+// pull goes to ImageService and the deprecated unary call is not made; a 1.12
+// node has no such service, and only there is the old call used.
+func TestTheImagePullUsesImageServiceAndFallsBackOnTalos112(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		version string
+		legacy  int
+	}{
+		{"v1.14.0", 0},
+		{"v1.12.6", 1},
+	} {
+		sim := newSim(t, talossim.Options{Hostname: "pull-node", TalosVersion: tc.version})
+		cc := dryRunClient(t, sim, talos.Mode{})
+
+		ctx, cancel, err := talos.WithClassDeadline(t.Context(), talos.MethodImagePull)
+		if err != nil {
+			t.Fatalf("WithClassDeadline: %v", err)
+		}
+		err = cc.ImagePull(ctx, "ghcr.io/siderolabs/installer:v1.14.0")
+		cancel()
+
+		if err != nil {
+			t.Fatalf("%s: ImagePull: %v", tc.version, err)
+		}
+		if n := sim.Calls("Pull"); n != 1 {
+			t.Errorf("%s: ImageService.Pull reached the node %d time(s), want 1", tc.version, n)
+		}
+		if n := sim.Calls("ImagePull"); n != tc.legacy {
+			t.Errorf("%s: the deprecated ImagePull reached the node %d time(s), want %d", tc.version, n, tc.legacy)
+		}
+	}
+}

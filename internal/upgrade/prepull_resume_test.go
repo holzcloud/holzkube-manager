@@ -54,7 +54,7 @@ func TestARestartInsideThePrepullPullsAgainInsteadOfParking(t *testing.T) {
 	for i, name := range kubernetesStepNames(to, m.ID) {
 		verifiable[name] = submitted.Steps[i].Verifiable
 	}
-	pullsBefore := r.sim("w-1").Calls("ImagePull")
+	pullsBefore := r.sim("w-1").Calls("Pull")
 	req.To = to
 	id := r.stageUpgradeAt(t, upgrade.JobKindKubernetesUpgrade, req,
 		kubernetesStepNames(to, m.ID), verifiable, 0)
@@ -62,7 +62,7 @@ func TestARestartInsideThePrepullPullsAgainInsteadOfParking(t *testing.T) {
 	r.resume(t)
 	r.await(r.engine, id, model.JobSucceeded)
 
-	if r.sim("w-1").Calls("ImagePull") <= pullsBefore {
+	if r.sim("w-1").Calls("Pull") <= pullsBefore {
 		t.Error("the resumed prepull pulled nothing")
 	}
 	got, err := r.kubeletVersion(t, m.ID)

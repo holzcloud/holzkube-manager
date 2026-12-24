@@ -85,8 +85,8 @@ func TestAWorkerUpgradeStopsAtTheGateWhenABudgetWouldHoldAPod(t *testing.T) {
 	if up := stepNamed(j, upgradeStepPrefix+id+" to "+gateTarget); up.State != model.StepPending {
 		t.Errorf("the upgrade step of the held node is %s, want pending", up.State)
 	}
-	if n := r.sim("w-1").Calls("ImagePull"); n != 0 {
-		t.Errorf("ImagePull was called %d times on a node the gate had refused", n)
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a node the gate had refused", n)
 	}
 	if n := r.sim("w-1").Calls("Upgrade"); n != 0 {
 		t.Errorf("Upgrade was called %d times on a node the gate had refused", n)
@@ -228,8 +228,8 @@ func TestTheGateEndsAtItsBudgetEvenWhenKubernetesNeverAnswers(t *testing.T) {
 			t.Errorf("the failure %q carries a context error (%s) where a sentence belongs", gate.Detail, bad)
 		}
 	}
-	if n := r.sim("w-1").Calls("ImagePull"); n != 0 {
-		t.Errorf("ImagePull was called %d times on a node whose gate never got an answer", n)
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a node whose gate never got an answer", n)
 	}
 }
 
@@ -263,8 +263,8 @@ func TestTheGateWaitEndsWhenTheJobIsCancelled(t *testing.T) {
 	if strings.Contains(gate.Detail, "db-pdb") {
 		t.Errorf("the gate step says %q: a cancel must not become the gate's sentence", gate.Detail)
 	}
-	if n := r.sim("w-1").Calls("ImagePull"); n != 0 {
-		t.Errorf("ImagePull was called %d times on a cancelled gate", n)
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a cancelled gate", n)
 	}
 }
 
@@ -293,8 +293,8 @@ func TestTheGateRefusesWhileAnotherNodeIsNotReady(t *testing.T) {
 	if !strings.Contains(gate.Detail, "w-2") || !strings.Contains(gate.Detail, "Ready=False") {
 		t.Errorf("the failure %q does not name w-2 and its state", gate.Detail)
 	}
-	if n := r.sim("w-1").Calls("ImagePull"); n != 0 {
-		t.Errorf("ImagePull was called %d times on a node the gate had refused", n)
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a node the gate had refused", n)
 	}
 	if n := r.sim("w-1").Calls("Upgrade"); n != 0 {
 		t.Errorf("Upgrade was called %d times on a node the gate had refused", n)
@@ -382,8 +382,8 @@ func TestTheGateRefusesWhenTheClusterCannotSayWhetherAPodMayGo(t *testing.T) {
 	if !strings.Contains(gate.Detail, "could not be asked") || !strings.Contains(gate.Detail, "default/api-0") {
 		t.Errorf("the failure %q does not say that the cluster could not be asked about default/api-0", gate.Detail)
 	}
-	if n := r.sim("w-1").Calls("ImagePull"); n != 0 {
-		t.Errorf("ImagePull was called %d times on a node the gate had refused", n)
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a node the gate had refused", n)
 	}
 }
 
