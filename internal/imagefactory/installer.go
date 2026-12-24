@@ -244,15 +244,18 @@ func (c *Client) InstallerImage(ctx context.Context, r AssetRequest) (string, []
 //
 // Be careful about what has actually been probed, because the answer is smaller
 // than the question. TestLiveFactory's installer-name matrix probes the pinned
-// version, the oldest supported version and, at run time, the newest concrete
-// stable version the Factory offers inside the supported range; all four names
-// answered at each version it has reached so far. It does not probe
-// talos.MaxSupportedVersion itself -- v1.14 is a range bound and never a
-// concrete tag, so nothing can resolve it -- and it does not probe any v1.13.x
-// below the pin. Whether a version inside the supported range resolves only the
-// ordinary names, which is the version at which this function's refusal turns
-// an asset panel into a 502, is therefore unknown rather than ruled out. The
-// matrix records what it saw; it does not certify the range, and no fake can.
+// version, the first release of its minor, the oldest supported version and, at
+// run time, the newest concrete stable version the Factory offers inside the
+// supported range; all four names have answered at each version it has reached
+// so far. Whether some other version inside the supported range resolves only
+// the ordinary names, which is the version at which this function's refusal
+// turns an asset panel into a 502, is therefore unknown rather than ruled out.
+// The matrix records what it saw; it does not certify the range, and no fake
+// can.
+//
+// On 2026-12-24, at v1.15.0, the ordinary and the SecureBoot names resolved to
+// one and the same digest, for two different schematics. At that version the
+// repository name was not observed to select a different image.
 func installerCandidates(r AssetRequest) []string {
 	suffix := ""
 	if r.SecureBoot {

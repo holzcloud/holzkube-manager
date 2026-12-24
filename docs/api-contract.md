@@ -1000,8 +1000,8 @@ not the first one — fixing a form should cost one round trip, not three.
 | byte order mark | `U+FEFF` | inside YAML's printable range and excluded from it by name; the Factory escapes it and every character after it |
 | above the printable ceiling | anything above `U+FFFD` | the Factory writes nothing above `U+FFFD` literally. `U+FFFE` and `U+FFFF` make the document unparseable; everything above the BMP, emoji included, comes back escaped as `\U0001F600` |
 
-`U+FFFD` itself is accepted, and so is `U+FDD0` — a non-character below the
-ceiling round-trips, so the rule is the ceiling and not "non-characters".
+`U+FFFD` itself is accepted, and so are `U+FDD0`–`U+FDEF` — non-characters below
+the ceiling round-trip, so the rule is the ceiling and not "non-characters".
 
 **An unpaired surrogate in the request body is a `400`, and is never repaired.**
 This one is checked on the raw bytes, before the JSON decoder runs, and it is the
@@ -1036,17 +1036,20 @@ returns. The rules above are the classes it observed diverging; every one of
 them cites the rows that proved it.
 
 What it reached: `U+0000`, `U+0009`, `U+000A`, `U+000D`, `U+001F`, `U+007F`,
-six points in `U+0080`–`U+009F` (`U+0080`, `U+0081`, `U+0085`, `U+008D`,
-`U+0094`, `U+009F`), `U+2028`, `U+2029`, `U+FEFF`, `U+FDD0`, `U+FFFE`,
-`U+FFFF`, the boundaries `U+D7FF`, `U+E000`, `U+FFFD` and `U+10FFFF`, and the
-accepted controls `U+00A0`, `U+00E4`, `U+200B`, `U+202E`, `U+4E2D`, `U+1F600`
-— each at up to three positions in a scalar and in both quoting styles, through
-both `kernel_args` and `meta`.
+all of `U+0080`–`U+009F`, `U+2028`, `U+2029`, `U+FEFF`, all of
+`U+FDD0`–`U+FDEF`, `U+FFFE`, `U+FFFF`, the boundaries `U+D7FF`, `U+E000`,
+`U+FFFD` and `U+10FFFF`, the accepted controls `U+00A0`, `U+00E4`, `U+200B`,
+`U+202E`, `U+4E2D`, and above the BMP `U+10000`, `U+1D11E`, `U+1F600`,
+`U+20000`, `U+E0001`, `U+F0000` and `U+10FFFD`. What is sent goes through both
+`kernel_args` and `meta`. Codepoints this service refuses
+are never sent by it, so `TestLiveCanonicalRefused` in the same file posts them
+by hand: every one of `U+0080`–`U+009F` but `U+0085` came back escaped
+(`"console=\x82ttyS0"`), a plain scalar carrying `U+0085` was answered `400`,
+and every sample above the BMP came back escaped (`"console=\U00010000ttyS0"`).
 
-What it did not reach: the other twenty-six codepoints of `U+0080`–`U+009F`, the
-rest of `U+FDD0`–`U+FDEF`, and the interior of the range above `U+FFFF`, which
-is refused on the strength of `U+1F600` and `U+10FFFF` alone. A client should
-read this section as *these classes were measured to diverge and are refused*,
+What it did not reach: the other codepoints above `U+FFFF`, which are refused on
+the strength of the samples. A client should read this section as *these classes
+were measured to diverge and are refused*,
 not as *every divergent codepoint is refused*. No finite sweep can promise the
 second, and a value outside the refused set that nonetheless diverges upstream
 surfaces as `upstream.factory-rejected` with an id mismatch, which is the
