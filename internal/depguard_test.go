@@ -60,7 +60,7 @@ const (
 	// released 2026-11-24. Before that
 	// v1.14.6, from 2026-11-24, after the weekly upstream check failed on
 	// 2026-11-23; v1.14.5, from 2026-11-01; and v1.14.2, from 2026-10-05.
-	machineryVersion = "v1.14.8"
+	machineryVersion = "v1.15.0"
 	cosiVersion      = "v1.17.1"
 
 	// clientGoVersion is the second upstream, and it became one on 2026-09-19:
@@ -88,7 +88,10 @@ const (
 	// Raised to v0.37.4 on 2026-12-17: Talos v1.14 targets Kubernetes 1.37, and
 	// client-go 0.37 is the matching minor. The 0.38 line was tried and is one
 	// minor ahead of the cluster; the matching one is what this pin is for.
-	clientGoVersion = "v0.37.4"
+	//
+	// Raised to v0.38.0 on 2026-12-24 together with machinery v1.15: Talos
+	// v1.15 targets Kubernetes 1.38.
+	clientGoVersion = "v0.38.0"
 	clientGoModule  = "k8s.io/client-go"
 )
 

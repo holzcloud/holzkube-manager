@@ -88,10 +88,11 @@ var unknownKindPattern = regexp.MustCompile(`"([A-Za-z0-9]+)"\s+"[^"]*":\s*not r
 // missingSecretDocument names the first thing NewBundleFromConfig would
 // dereference and find absent, or "" when all of them are there.
 //
-// The list is machinery's, read off bundle.go rather than guessed: it is
-// exactly the set of accessors that function calls a method on without
-// checking. Keeping it in this order means the name returned is the one that
-// would have panicked.
+// The list is machinery's, read off bundle.go rather than guessed: the
+// certificate authorities and keys it reads, and the two sections it calls a
+// method on without checking. machinery v1.15 skips a missing authority
+// instead of panicking, which would give a bundle with a hole in it, so the
+// check stays.
 func missingSecretDocument(c config.Config) string {
 	switch {
 	case c.K8sAPIServerCAConfig() == nil:
@@ -100,8 +101,10 @@ func missingSecretDocument(c config.Config) string {
 		return "Kubernetes aggregator certificate authority"
 	case c.K8sServiceAccountConfig() == nil:
 		return "Kubernetes service-account key"
-	case c.Cluster() == nil || c.Cluster().Etcd() == nil:
+	case c.EtcdCAConfig() == nil:
 		return "etcd certificate authority"
+	case c.Cluster() == nil:
+		return "cluster configuration"
 	case c.Machine() == nil || c.Machine().Security() == nil:
 		return "Talos certificate authority"
 	}

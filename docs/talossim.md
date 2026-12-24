@@ -94,7 +94,7 @@ This table and `talossim.Registry` are asserted equal by
 | `ip_changes_on_reboot` | after a simulated reboot the sim listens on a new address and the old one refuses connections | `Dialer.Resolve` is consulted again on the next call, because `Target.Addr` is a hint and `MachineID` is identity; a stale address yields `Unavailable`, never an answer attributed to the wrong node |
 | `etcd_down` | every `Etcd*` RPC returns `codes.Unavailable`; `Version` and `Hostname` still answer | node-level calls keep working; etcd calls fail distinguishably; the breaker does **not** open, because the node is reachable and only one subsystem is not |
 | `k8s_down` | the k8s-related COSI resources are absent and the k8s service reports not-running in `ServiceList` | a COSI read for a k8s resource returns a not-found-shaped result rather than an error; the node stays reachable and the failure is attributable to Kubernetes, not to the transport |
-| `version_out_of_supported_range` | `Version` reports a Talos version outside the supported range v1.12–v1.14 | `NewClusterClient` refuses with a named error identifying the observed version and the supported range, rather than proceeding against an untested API surface |
+| `version_out_of_supported_range` | `Version` reports a Talos version outside the supported range v1.12–v1.15 | `NewClusterClient` refuses with a named error identifying the observed version and the supported range, rather than proceeding against an untested API surface |
 
 <!-- scenario-table:end -->
 

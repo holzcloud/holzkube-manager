@@ -115,7 +115,7 @@ func (c *ClusterClient) Upgrade(ctx context.Context, ref string) (*UpgradeStream
 
 	streamCtx, cancel := context.WithCancel(ctx)
 
-	s, err := c.conn.c.LifecycleClient.Upgrade(streamCtx, &machine.LifecycleServiceUpgradeRequest{
+	s, err := c.conn.c.LifecycleService().Upgrade(streamCtx, &machine.LifecycleServiceUpgradeRequest{
 		Source: &machine.InstallArtifactsSource{ImageName: ref},
 	})
 	if err != nil {

@@ -173,7 +173,7 @@ var Registry = map[ScenarioName]Definition{
 		Sim: "Version reports a Talos version outside the supported range v1.12-v1.14",
 		ExpectedClient: "NewClusterClient refuses with a named error identifying the observed version and the " +
 			"supported range, rather than proceeding against an untested API surface",
-		Defaults: Scenario{Name: ScenarioVersionOutOfSupportedRange, Version: "v1.15.0"},
+		Defaults: Scenario{Name: ScenarioVersionOutOfSupportedRange, Version: "v1.16.0"},
 	},
 }
 

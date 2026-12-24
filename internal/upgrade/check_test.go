@@ -35,7 +35,7 @@ func newCheckService(versions []string, releases []string) *upgrade.Service {
 func TestCheckTalos(t *testing.T) {
 	t.Parallel()
 
-	releases := []string{"v1.12.6", "v1.13.9", "v1.14.0", "v1.14.2", "v1.14.3-rc.1", "v1.15.0"}
+	releases := []string{"v1.12.6", "v1.13.9", "v1.14.0", "v1.14.2", "v1.14.3-rc.1", "v1.16.0"}
 
 	tests := []struct {
 		name      string
@@ -52,7 +52,7 @@ func TestCheckTalos(t *testing.T) {
 		{"a minor behind goes straight to the newest patch", []string{"v1.13.9"}, releases, true, "v1.14.2", 1, ""},
 		{"two minors behind is two runs", []string{"v1.12.6"}, releases, true, "v1.13.9", 2, ""},
 		{"no version reported", []string{"", "garbage"}, releases, false, "", 0, "has reported"},
-		{"no release this build supports", []string{"v1.14.0"}, []string{"v1.15.0"}, false, "", 0, "listed no stable"},
+		{"no release this build supports", []string{"v1.14.0"}, []string{"v1.16.0"}, false, "", 0, "listed no stable"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -75,17 +75,17 @@ func TestCheckTalos(t *testing.T) {
 	}
 }
 
-// The build supports v1.14 at most (talos.MaxSupportedVersion), so a v1.15
+// The build supports v1.15 at most (talos.MaxSupportedVersion), so a v1.16
 // upstream is not offered even though it is stable: this product cannot read
 // that cluster's configuration.
 func TestCheckTalosNeverOffersWhatTheBuildCannotRead(t *testing.T) {
 	t.Parallel()
-	got, err := newCheckService([]string{"v1.14.0"}, []string{"v1.14.0", "v1.15.0", "v1.16.2"}).
+	got, err := newCheckService([]string{"v1.14.0"}, []string{"v1.14.0", "v1.16.0", "v1.17.2"}).
 		CheckTalos(context.Background(), "c1", "home")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Available || got.Newest == "v1.15.0" || got.Newest == "v1.16.2" {
+	if got.Available || got.Newest == "v1.16.0" || got.Newest == "v1.17.2" {
 		t.Fatalf("offered a release beyond the supported range: %+v", got)
 	}
 }

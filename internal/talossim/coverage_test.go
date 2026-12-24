@@ -356,7 +356,7 @@ func machineryCallSites(t *testing.T) (methods []string, packages, files int) {
 }
 
 // clientAccessors are the fields a machinery client exposes that are
-// themselves clients. A call like c.MachineClient.Hostname(...) reaches the
+// themselves clients. A call like c.MachineService().Hostname(...) reaches the
 // same service as c.Hostname(...) and has to be found as well.
 var clientAccessors = map[string]bool{
 	"MachineClient": true,

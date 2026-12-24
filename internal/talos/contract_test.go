@@ -633,7 +633,7 @@ func assertK8sDown(t *testing.T, tr contractTransport) {
 func assertVersionOutOfSupportedRange(t *testing.T, tr contractTransport) {
 	node := tr.New(t, talossim.Options{Hostname: "wrong-version"})
 
-	const observed = "v1.15.0"
+	const observed = "v1.16.0"
 
 	// Injected before the client is built: the refusal happens at construction,
 	// on the liveness probe that already had to ask for the version.
