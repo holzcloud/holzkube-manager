@@ -696,7 +696,11 @@ those paths (`.machine.files`, `.machine.pods`, `.machine.udev`,
 `.machine.registries`, `.machine.install`, the CA and token fields,
 `.machine.kubelet.extraMounts`/`extraArgs`/`extraConfig`, and
 `.cluster.inlineManifests`, `extraManifests`, `apiServer`, `controllerManager`,
-`scheduler`, `etcd`) is refused with 403 unless an admin makes it. That list is
+`scheduler`, `etcd`) is refused with 403 unless an admin makes it. So is every
+change to a document beside the first one (`KubeletConfig`,
+`RegistryMirrorConfig`, `TrustedRootsConfig`, `HostnameConfig` and so on):
+since Talos v1.14 that is where much of a configuration lives. The list for the
+first document is
 a deny-list and cannot be complete: treat an operator as someone who can
 reach the nodes, and give the role to people you would give them to.
 
