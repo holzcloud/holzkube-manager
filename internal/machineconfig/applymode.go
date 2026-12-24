@@ -294,9 +294,19 @@ var adminOnlyPaths = []string{
 
 // AdminOnlyPaths returns, sorted, the changed paths among paths that only an
 // Admin may change. A prefix matches its children, as in noReboot.
+//
+// The table above describes the first document, whose paths are rooted
+// (`.machine...`). Every path without that dot is in another document (see
+// Compare), and all of those are an Admin's: kubelet image and arguments,
+// registry mirrors and trusted roots live there, and a list of kinds would be
+// behind with every Talos release.
 func AdminOnlyPaths(paths []string) []string {
 	var out []string
 	for _, p := range paths {
+		if !strings.HasPrefix(p, ".") {
+			out = append(out, p)
+			continue
+		}
 		for _, prefix := range adminOnlyPaths {
 			if p == prefix || strings.HasPrefix(p, prefix+".") || strings.HasPrefix(p, prefix+"[") {
 				out = append(out, p)

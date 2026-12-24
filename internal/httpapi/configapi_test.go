@@ -643,6 +643,16 @@ func TestAnOperatorCannotApplyAnAdminOnlyConfigPath(t *testing.T) {
 		t.Error("the node heard an apply the Operator was refused")
 	}
 
+	// A document beside the first one: the kubelet's image is code on the node.
+	got, raw = apply(op, kubeletImagePatch)
+	if got != http.StatusForbidden || !strings.Contains(string(raw), "config.admin_only_paths") ||
+		!strings.Contains(string(raw), "KubeletConfig.image") {
+		t.Errorf("an operator changes the kubelet image: %d (%s), want 403 config.admin_only_paths naming KubeletConfig.image", got, raw)
+	}
+	if h.sim.Calls("ApplyConfiguration") != sent {
+		t.Error("the node heard an apply the Operator was refused")
+	}
+
 	if got, raw := apply(op, certSANPatch); got != http.StatusOK {
 		t.Errorf("an operator applies an ordinary patch: %d (%s), want 200", got, raw)
 	}
