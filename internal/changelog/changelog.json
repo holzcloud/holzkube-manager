@@ -1,5 +1,23 @@
 [
   {
+    "version": "v0.12.8",
+    "date": "2026-12-24",
+    "changes": [
+      {
+        "icon": "🔒",
+        "text": "Security: an operator could change a node's configuration in any document beside the first one without an admin, including the kubelet image and arguments, registry mirrors and trusted root certificates. Every change outside the first document now needs an admin. Operators can still change the first document as before, apart from the admin-only paths. If you have operator accounts, check their recent configuration changes in the audit log."
+      },
+      {
+        "icon": "🆕",
+        "text": "Talos v1.15 is supported (v1.12 to v1.15), with Kubernetes up to 1.38. A control plane that keeps its etcd certificate authority in the new EtcdCAConfig document can be adopted."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. Talos v1.15 support is proven against the simulators and generated configurations only, not yet on a real v1.15 node. The product is alpha and breaking changes are possible in any release."
+      }
+    ]
+  },
+  {
     "version": "v0.12.7",
     "date": "2026-12-22",
     "changes": [

@@ -32,3 +32,28 @@ func TestAdminOnlyPaths(t *testing.T) {
 		t.Errorf("AdminOnlyPaths = %v, want %v", got, want)
 	}
 }
+
+// TestEveryOtherDocumentIsAdminOnly: the table of paths describes the first
+// document. Kubelet image and arguments, registry mirrors and trusted roots
+// live in documents beside it, and a deny-list by name would be behind with
+// every Talos release, so every path outside the first document is an Admin's.
+func TestEveryOtherDocumentIsAdminOnly(t *testing.T) {
+	got := AdminOnlyPaths([]string{
+		".machine.network.hostname",
+		"KubeletConfig.image",
+		"KubeletConfig.extraArgs",
+		"RegistryMirrorConfig/ghcr.io",
+		"TrustedRootsConfig/x",
+		"v1alpha1#2.machine.files",
+	})
+	want := []string{
+		"KubeletConfig.extraArgs",
+		"KubeletConfig.image",
+		"RegistryMirrorConfig/ghcr.io",
+		"TrustedRootsConfig/x",
+		"v1alpha1#2.machine.files",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("AdminOnlyPaths = %v, want %v", got, want)
+	}
+}
