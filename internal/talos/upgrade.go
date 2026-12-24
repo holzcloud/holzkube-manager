@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"io"
 
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
@@ -33,11 +35,14 @@ import (
 // package does *not* call -- see Upgrade.
 const lifecycleService = "/machine.LifecycleService/"
 
+// imageService is where Talos v1.13 moved the image calls.
+const imageService = "/machine.ImageService/"
+
 // MethodLifecycleUpgrade and MethodImagePull are the two calls an upgrade
 // makes, named here so the deadline class table can carry them.
 const (
 	MethodLifecycleUpgrade = lifecycleService + "Upgrade"
-	MethodImagePull        = machineService + "ImagePull"
+	MethodImagePull        = imageService + "Pull"
 )
 
 // UpgradeProgress is one line of the node's own account of an upgrade.
@@ -64,6 +69,19 @@ type UpgradeStream struct {
 	cancel context.CancelFunc
 }
 
+// installerStore is the containerd the installer image is pulled into and run
+// from: the system namespace behind the CRI driver, which is what talosctl uses
+// unless told otherwise. Pull and Upgrade must name the same one, or the node
+// does not find what it has just pulled. A node with SELinux enforcing refuses
+// this store for an upgrade and says so; its in-memory containerd is not
+// supported here.
+func installerStore() *common.ContainerdInstance {
+	return &common.ContainerdInstance{
+		Driver:    common.ContainerDriver_CRI,
+		Namespace: common.ContainerdNamespace_NS_SYSTEM,
+	}
+}
+
 // ImagePull pulls an image into the node's containerd.
 //
 // It is a separate call from Upgrade because the upgrade API requires it: the
@@ -74,16 +92,7 @@ type UpgradeStream struct {
 // the system it is running. Failing there costs nothing. Failing after the
 // upgrade has started costs the node.
 func (c *ClusterClient) ImagePull(ctx context.Context, ref string) error {
-	// machinery deprecates this in favour of ImageServiceClient, and the swap
-	// is deliberately not made here. ImageService.Pull is a *stream* where this
-	// is a unary call: taking it needs a new deadline-class row, a talossim
-	// handler, a coverage-guard entry and a change to the wire call the upgrade
-	// path makes -- on the one path in this product that has never run against
-	// real hardware (window 85). Changing what an unverified path sends, to
-	// silence a deprecation on a method Talos v1.13 still serves, would be
-	// trading a warning for an unknown. It belongs in the same session that
-	// first runs an upgrade on a real machine.
-	return c.conn.c.ImagePull(ctx, common.ContainerdNamespace_NS_SYSTEM, ref) //nolint:staticcheck // see above
+	return c.pull(ctx, installerStore(), ref)
 }
 
 // ImagePullCRI pulls an image into the namespace the kubelet's container
@@ -93,7 +102,33 @@ func (c *ClusterClient) ImagePull(ctx context.Context, ref string) error {
 // needs both, and pulling a static pod's image into the system namespace
 // would leave the runtime that starts the pod to download it again.
 func (c *ClusterClient) ImagePullCRI(ctx context.Context, ref string) error {
-	return c.conn.c.ImagePull(ctx, common.ContainerdNamespace_NS_CRI, ref) //nolint:staticcheck // see ImagePull
+	return c.pull(ctx, &common.ContainerdInstance{
+		Driver:    common.ContainerDriver_CRI,
+		Namespace: common.ContainerdNamespace_NS_CRI,
+	}, ref)
+}
+
+// pull asks ImageService for the image and waits for the node to be done with
+// it. Talos 1.12 has no ImageService and answers Unimplemented, and only then
+// is the older unary call made; it is deprecated and goes in Talos 1.18.
+func (c *ClusterClient) pull(ctx context.Context, into *common.ContainerdInstance, ref string) error {
+	s, err := c.conn.c.ImageService().Pull(ctx, &machine.ImageServicePullRequest{
+		Containerd: into,
+		ImageRef:   ref,
+	})
+	for err == nil {
+		// The messages are progress and, last, the resolved name. Neither is
+		// needed: what is asked is whether the stream ended well.
+		_, err = s.Recv()
+	}
+	switch {
+	case errors.Is(err, io.EOF):
+		return nil
+	case status.Code(err) == codes.Unimplemented:
+		return c.conn.c.ImagePull(ctx, into.GetNamespace(), ref) //nolint:staticcheck // Talos 1.12 only
+	default:
+		return err
+	}
 }
 
 // Upgrade starts an upgrade and returns the node's own output as it arrives.
@@ -116,7 +151,8 @@ func (c *ClusterClient) Upgrade(ctx context.Context, ref string) (*UpgradeStream
 	streamCtx, cancel := context.WithCancel(ctx)
 
 	s, err := c.conn.c.LifecycleService().Upgrade(streamCtx, &machine.LifecycleServiceUpgradeRequest{
-		Source: &machine.InstallArtifactsSource{ImageName: ref},
+		Containerd: installerStore(),
+		Source:     &machine.InstallArtifactsSource{ImageName: ref},
 	})
 	if err != nil {
 		cancel()

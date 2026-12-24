@@ -192,6 +192,9 @@ func serviceRPCs() map[string]rpcTarget {
 	// listing it first lets the later services overwrite, which is why the
 	// order here is load-bearing rather than alphabetical.
 	for _, desc := range []*grpc.ServiceDesc{
+		// ImageService first: it has a `List` of its own, and the one the
+		// product means is MachineService's.
+		&machine.ImageService_ServiceDesc,
 		&machine.MachineService_ServiceDesc,
 		&storage.StorageService_ServiceDesc,
 		&machine.LifecycleService_ServiceDesc,
