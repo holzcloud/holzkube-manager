@@ -7,7 +7,7 @@ package talos
 //
 // The range is a single pair of constants referenced by both the check and its
 // tests, so widening or narrowing it is one edit rather than a search. It is a
-// product decision recorded in the roadmap -- supported range v1.12 to v1.14,
+// product decision recorded in the roadmap -- supported range v1.12 to v1.15,
 // release candidates opt-in -- and not a machinery capability: the client
 // library will happily talk to a node outside the range, which is exactly the
 // problem. An untested API surface that answers is worse than one that
@@ -26,7 +26,7 @@ const (
 	MinSupportedVersion = "v1.12"
 
 	// MaxSupportedVersion is the newest.
-	MaxSupportedVersion = "v1.14"
+	MaxSupportedVersion = "v1.15"
 )
 
 // ErrUnsupportedVersion reports a node running a Talos version outside the

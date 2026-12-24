@@ -157,17 +157,17 @@ func (c *ClusterClient) HardwareCounters(ctx context.Context) (HardwareCounters,
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		var err error
-		stat, err = c.conn.c.MachineClient.SystemStat(gctx, &emptypb.Empty{})
+		stat, err = c.conn.c.MachineService().SystemStat(gctx, &emptypb.Empty{})
 		return err
 	})
 	g.Go(func() error {
 		var err error
-		disks, err = c.conn.c.MachineClient.DiskStats(gctx, &emptypb.Empty{})
+		disks, err = c.conn.c.MachineService().DiskStats(gctx, &emptypb.Empty{})
 		return err
 	})
 	g.Go(func() error {
 		var err error
-		nets, err = c.conn.c.MachineClient.NetworkDeviceStats(gctx, &emptypb.Empty{})
+		nets, err = c.conn.c.MachineService().NetworkDeviceStats(gctx, &emptypb.Empty{})
 		return err
 	})
 	if err := g.Wait(); err != nil {
@@ -338,7 +338,7 @@ func (c *ClusterClient) HardwareSample(ctx context.Context, known *SensorLayout)
 }
 
 func (c *ClusterClient) memory(ctx context.Context) (MemoryInfo, error) {
-	resp, err := c.conn.c.MachineClient.Memory(ctx, &emptypb.Empty{})
+	resp, err := c.conn.c.MachineService().Memory(ctx, &emptypb.Empty{})
 	if err != nil {
 		return MemoryInfo{}, err
 	}
@@ -360,7 +360,7 @@ func (c *ClusterClient) memory(ctx context.Context) (MemoryInfo, error) {
 }
 
 func (c *ClusterClient) loadAverage(ctx context.Context) (LoadAverage, error) {
-	resp, err := c.conn.c.MachineClient.LoadAvg(ctx, &emptypb.Empty{})
+	resp, err := c.conn.c.MachineService().LoadAvg(ctx, &emptypb.Empty{})
 	if err != nil {
 		return LoadAverage{}, err
 	}
@@ -373,7 +373,7 @@ func (c *ClusterClient) loadAverage(ctx context.Context) (LoadAverage, error) {
 }
 
 func (c *ClusterClient) mounts(ctx context.Context) ([]Mount, error) {
-	resp, err := c.conn.c.MachineClient.Mounts(ctx, &emptypb.Empty{})
+	resp, err := c.conn.c.MachineService().Mounts(ctx, &emptypb.Empty{})
 	if err != nil {
 		return nil, err
 	}

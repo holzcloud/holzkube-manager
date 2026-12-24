@@ -569,7 +569,7 @@ func actorID() string {
 // registerNodeServices registers the node's API surface on the gRPC server.
 //
 // MachineService and StorageService go on the same server, because the
-// production client creates both stubs on one connection: c.MachineClient and
+// production client creates both stubs on one connection: c.MachineService() and
 // c.StorageClient are built from the same *grpc.ClientConn. Splitting them
 // across two servers would let a hand-written test pass against a topology the
 // real client cannot reach.
