@@ -294,6 +294,12 @@ var liveInstallerRepos = []string{
 // version says nothing about the rest of the range.
 const liveOlderVersion = "v1.12.0"
 
+// liveBelowPinVersion is a supported release of the pinned version's minor, older
+// than the pin: the first v1.13. A first request for its metal-prefixed names
+// ran into the 60s client timeout while the Factory was still producing them;
+// asked again, all four answered.
+const liveBelowPinVersion = "v1.13.0"
+
 // liveExpect is what this file expects the registry to answer for one
 // (version, repository) cell.
 type liveExpect int
@@ -347,20 +353,23 @@ var liveInstallerMatrix = map[string]map[string]liveExpect{
 		"metal-installer": liveAnswers, "installer": liveAnswers,
 		"metal-installer-secureboot": liveAnswers, "installer-secureboot": liveAnswers,
 	},
+	// Measured 2026-12-24: all four names answer, the ordinary pair agrees on one
+	// digest and the SecureBoot pair on another.
+	liveBelowPinVersion: {
+		"metal-installer": liveAnswers, "installer": liveAnswers,
+		"metal-installer-secureboot": liveAnswers, "installer-secureboot": liveAnswers,
+	},
 	// Measured 2026-08-29 at the oldest supported version, in the run that
 	// closed the SecureBoot installer gap, and re-measured 2026-08-30: all four
 	// names answer here too, so a SecureBoot request resolves at this version
 	// and the "502 with no installer reference" path installerCandidates argues
 	// for is not reachable at v1.12.0 or at the pin.
 	//
-	// Say what that settles and no more. It settles two versions. It is not a
-	// statement about "both ends of the supported range": talos.MaxSupportedVersion
-	// is v1.14, which this subtest has never probed and cannot probe as a bound
-	// -- a range bound is not a concrete tag -- and no v1.13.x below the pin has
-	// been probed either. The subtest now also probes the newest concrete
-	// stable version the Factory offers inside the range at run time, which
-	// converts part of that gap into a measurement rather than a caveat; what
-	// remains unprobed remains unknown rather than ruled out.
+	// Say what that settles and no more. It settles the versions it names. It is
+	// not a statement about the whole supported range: a range bound is not a
+	// concrete tag, and only the rows above and the run-time row for the newest
+	// stable release have been probed. What remains unprobed remains unknown
+	// rather than ruled out.
 	//
 	// The 2026-08-30 digests show this version behaving unlike the pin: here
 	// the two ordinary names resolve to one image *and* the two SecureBoot
@@ -593,7 +602,7 @@ func installerNameMatrixSubtests(ctx context.Context, t *testing.T, client *imag
 	})
 
 	t.Run("the installer-name matrix is what this file records", func(t *testing.T) {
-		versions := []string{catalogVersion, liveOlderVersion}
+		versions := []string{catalogVersion, liveBelowPinVersion, liveOlderVersion}
 		versions = append(versions, liveNewestSupportedRow(ctx, t, client)...)
 
 		for _, version := range versions {
