@@ -40,7 +40,7 @@ func TestProductionClientReadsSeededCOSIState(t *testing.T) {
 	cl := newMachineryClient(t, sim)
 	ctx := testContext(t)
 
-	info, err := safe.StateGetByID[*hardware.SystemInformation](ctx, cl.COSI, hardware.SystemInformationID)
+	info, err := safe.StateGetByID[*hardware.SystemInformation](ctx, cl.State(), hardware.SystemInformationID)
 	if err != nil {
 		t.Fatalf("read %s through the production client's COSI accessor: %v", hardware.SystemInformationType, err)
 	}
@@ -51,7 +51,7 @@ func TestProductionClientReadsSeededCOSIState(t *testing.T) {
 		t.Errorf("SerialNumber = %q, want %q", got, "SIM-cosi-node")
 	}
 
-	addr, err := safe.StateGetByID[*network.NodeAddress](ctx, cl.COSI, network.NodeAddressDefaultID)
+	addr, err := safe.StateGetByID[*network.NodeAddress](ctx, cl.State(), network.NodeAddressDefaultID)
 	if err != nil {
 		t.Fatalf("read %s through the production client's COSI accessor: %v", network.NodeAddressType, err)
 	}
@@ -86,7 +86,7 @@ func TestScenarioMutationOfCOSIStateIsVisibleToTheClient(t *testing.T) {
 		t.Fatalf("destroy through Server.COSI: %v", err)
 	}
 
-	if _, err := safe.StateGetByID[*hardware.SystemInformation](ctx, cl.COSI, hardware.SystemInformationID); err == nil {
+	if _, err := safe.StateGetByID[*hardware.SystemInformation](ctx, cl.State(), hardware.SystemInformationID); err == nil {
 		t.Fatal("the production client still reads a resource the scenario removed; " +
 			"the accessor and the served state are not the same object")
 	}
@@ -130,7 +130,7 @@ func TestDmesgAndEventsStream(t *testing.T) {
 		t.Errorf("Dmesg delivered %d messages, want 3", got)
 	}
 
-	events, err := cl.MachineClient.Events(ctx, &machine.EventsRequest{})
+	events, err := cl.MachineService().Events(ctx, &machine.EventsRequest{})
 	if err != nil {
 		t.Fatalf("Events: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestStreamsRefuseOnAPoweredOffNode(t *testing.T) {
 	cl := newMachineryClient(t, sim)
 	ctx := testContext(t)
 
-	if _, err := cl.MachineClient.Shutdown(ctx, &machine.ShutdownRequest{}); err != nil {
+	if _, err := cl.MachineService().Shutdown(ctx, &machine.ShutdownRequest{}); err != nil {
 		t.Fatalf("Shutdown: %v", err)
 	}
 
@@ -338,10 +338,10 @@ func TestCOSIIsRegisteredOnTheMachineServiceConnection(t *testing.T) {
 	cl := newMachineryClient(t, sim)
 	ctx := testContext(t)
 
-	if _, err := cl.MachineClient.Hostname(ctx, &emptypb.Empty{}); err != nil {
+	if _, err := cl.MachineService().Hostname(ctx, &emptypb.Empty{}); err != nil {
 		t.Fatalf("Hostname over the connection: %v", err)
 	}
-	if _, err := safe.StateGetByID[*hardware.SystemInformation](ctx, cl.COSI, hardware.SystemInformationID); err != nil {
+	if _, err := safe.StateGetByID[*hardware.SystemInformation](ctx, cl.State(), hardware.SystemInformationID); err != nil {
 		t.Fatalf("COSI read over the same connection: %v; "+
 			"the state server is not on the connection the production client dials", err)
 	}

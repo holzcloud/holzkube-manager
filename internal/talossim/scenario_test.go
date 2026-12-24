@@ -578,7 +578,7 @@ func TestScenarioIPChangesOnReboot(t *testing.T) {
 func TestScenarioVersionOutOfRange(t *testing.T) {
 	t.Parallel()
 
-	const reported = "v1.15.0"
+	const reported = "v1.16.0"
 
 	sim := newSim(t, talossim.Options{Hostname: "future-node", TalosVersion: "v1.13.9"})
 
@@ -829,7 +829,7 @@ func TestScenarioK8sDown(t *testing.T) {
 	cl := newMachineryClient(t, sim)
 	ctx := testContext(t)
 
-	if _, err := safe.StateGetByID[*k8s.Nodename](ctx, cl.COSI, k8s.NodenameID); err != nil {
+	if _, err := safe.StateGetByID[*k8s.Nodename](ctx, cl.State(), k8s.NodenameID); err != nil {
 		t.Fatalf("read %s before injection: %v", k8s.NodenameType, err)
 	}
 
@@ -838,7 +838,7 @@ func TestScenarioK8sDown(t *testing.T) {
 		t.Fatalf("Inject k8s_down: %v", err)
 	}
 
-	_, err = safe.StateGetByID[*k8s.Nodename](ctx, cl.COSI, k8s.NodenameID)
+	_, err = safe.StateGetByID[*k8s.Nodename](ctx, cl.State(), k8s.NodenameID)
 	if err == nil {
 		t.Fatal("the k8s resource is still readable with k8s_down injected")
 	}
@@ -865,7 +865,7 @@ func TestScenarioK8sDown(t *testing.T) {
 
 	restore()
 
-	if _, err := safe.StateGetByID[*k8s.Nodename](ctx, cl.COSI, k8s.NodenameID); err != nil {
+	if _, err := safe.StateGetByID[*k8s.Nodename](ctx, cl.State(), k8s.NodenameID); err != nil {
 		t.Errorf("read %s after the scenario was cleared: %v; k8s_down is a one-way door",
 			k8s.NodenameType, err)
 	}
@@ -1072,7 +1072,7 @@ func gateProbes() map[talossim.ScenarioName]gateProbe {
 				t.Helper()
 
 				cl := newMachineryClient(t, sim)
-				if _, err := safe.StateGetByID[*k8s.Nodename](testContext(t), cl.COSI, k8s.NodenameID); err != nil {
+				if _, err := safe.StateGetByID[*k8s.Nodename](testContext(t), cl.State(), k8s.NodenameID); err != nil {
 					return "kubernetes resources absent"
 				}
 				return "kubernetes resources present"
@@ -1082,7 +1082,7 @@ func gateProbes() map[talossim.ScenarioName]gateProbe {
 		talossim.ScenarioVersionOutOfSupportedRange: {
 			inject: talossim.Scenario{
 				Name:    talossim.ScenarioVersionOutOfSupportedRange,
-				Version: "v1.15.0",
+				Version: "v1.16.0",
 			},
 			observe: func(t *testing.T, sim *talossim.Server) string {
 				t.Helper()

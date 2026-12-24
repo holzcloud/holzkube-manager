@@ -29,14 +29,14 @@ func TestCheckSupportedVersion(t *testing.T) {
 		{"the newest supported minor", talos.MaxSupportedVersion + ".3", true},
 		{"the pinned machinery version", "v1.13.9", true},
 		{"one minor below the window", "v1.11.9", false},
-		{"one minor above the window", "v1.15.0", false},
+		{"one minor above the window", "v1.16.0", false},
 		{"a major above the window", "v2.0.0", false},
 		// Inside the *window*, and refused for the other reason unless opted
 		// in -- see TestAPreReleaseIsOptIn, which pins both directions and the
 		// separate error. This row runs with the opt-in on, because what it is
 		// about is the range comparison ignoring the suffix.
 		{"a release candidate inside the window", "v1.14.0-rc.2", true},
-		{"a release candidate above the window", "v1.15.0-rc.1", false},
+		{"a release candidate above the window", "v1.16.0-rc.1", false},
 		{"no version at all", "", false},
 		{"not a version", "unknown", false},
 	} {
@@ -138,7 +138,7 @@ func TestInSupportedRangeAnswersWithoutRefusing(t *testing.T) {
 		"v1.13.9":      true,
 		"v1.14.0-rc.2": true, // inside the window; the pre-release question is separate
 		"v1.11.9":      false,
-		"v1.15.0":      false,
+		"v1.16.0":      false,
 		"":             false,
 		"unknown":      false,
 	} {
