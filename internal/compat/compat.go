@@ -41,8 +41,8 @@ type Window struct {
 // than extrapolating -- an extrapolated window is an upgrade that is allowed
 // to strand a cluster.
 var matrix = map[int]Window{
-	// Talos 1.7 .. 1.14. Rows 12 to 14 follow the support matrix of each release
-	// (docs.siderolabs.com, getting-started/support-matrix); row 14 is also held
+	// Talos 1.7 .. 1.15. Rows 12 to 15 follow the support matrix of each release
+	// (docs.siderolabs.com, getting-started/support-matrix); row 15 is also held
 	// against the machinery compiled in (TestTheNewestRowMatchesTheCompiledMachinery),
 	// which supports six minors back from its default. Rows 7 to 11 were not
 	// re-checked. The range each release supports moves by one minor
@@ -56,6 +56,7 @@ var matrix = map[int]Window{
 	12: {MinMinor: 30, MaxMinor: 35, DefaultMinor: 35},
 	13: {MinMinor: 31, MaxMinor: 36, DefaultMinor: 36},
 	14: {MinMinor: 32, MaxMinor: 37, DefaultMinor: 37},
+	15: {MinMinor: 33, MaxMinor: 38, DefaultMinor: 38},
 }
 
 // Verdict is what the matrix says about one node's pair of versions.

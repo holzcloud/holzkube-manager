@@ -198,7 +198,7 @@ func (c *ClusterClient) listDir(ctx context.Context, root string) (entries []dir
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	stream, err := c.conn.c.MachineClient.List(ctx, &machine.ListRequest{Root: root})
+	stream, err := c.conn.c.MachineService().List(ctx, &machine.ListRequest{Root: root})
 	if err != nil {
 		return nil, false, absentOr(err)
 	}
@@ -239,7 +239,7 @@ func (c *ClusterClient) readFile(ctx context.Context, p string) (content string,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	stream, err := c.conn.c.MachineClient.Read(ctx, &machine.ReadRequest{Path: p})
+	stream, err := c.conn.c.MachineService().Read(ctx, &machine.ReadRequest{Path: p})
 	if err != nil {
 		return "", false, absentOr(err)
 	}

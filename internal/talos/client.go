@@ -588,7 +588,7 @@ func (c *ClusterClient) Transport() string { return c.conn.dialer.Kind() }
 
 // COSI is the node's resource state, read-only in practice for everything
 // holzkube-manager does with it.
-func (c *ClusterClient) COSI() state.State { return c.conn.c.COSI }
+func (c *ClusterClient) COSI() state.State { return c.conn.c.State() }
 
 // Version returns the node's Talos version tag.
 func (c *ClusterClient) Version(ctx context.Context) (string, error) {
@@ -607,7 +607,7 @@ func (c *ClusterClient) Version(ctx context.Context) (string, error) {
 // It goes through MachineClient rather than through a wrapper on
 // client.Client, because machinery provides no wrapper for this RPC.
 func (c *ClusterClient) Hostname(ctx context.Context) (string, error) {
-	resp, err := c.conn.c.MachineClient.Hostname(ctx, &emptypb.Empty{})
+	resp, err := c.conn.c.MachineService().Hostname(ctx, &emptypb.Empty{})
 	if err != nil {
 		return "", err
 	}
@@ -738,7 +738,7 @@ func (c *ClusterClient) Reboot(ctx context.Context) error {
 // than the age of the request has booted since the request was made, and that
 // is the difference between resuming a reboot and rebooting a second time.
 func (c *ClusterClient) Uptime(ctx context.Context) (time.Duration, error) {
-	resp, err := c.conn.c.MachineClient.SystemStat(ctx, &emptypb.Empty{})
+	resp, err := c.conn.c.MachineService().SystemStat(ctx, &emptypb.Empty{})
 	if err != nil {
 		return 0, err
 	}
@@ -764,7 +764,7 @@ func (c *ClusterClient) Uptime(ctx context.Context) (time.Duration, error) {
 // by itself, and a node that was shut down needs somebody to walk to it. A
 // boolean would make the difference a parameter somebody can get wrong.
 func (c *ClusterClient) Shutdown(ctx context.Context) error {
-	_, err := c.conn.c.MachineClient.Shutdown(ctx, &machine.ShutdownRequest{})
+	_, err := c.conn.c.MachineService().Shutdown(ctx, &machine.ShutdownRequest{})
 	return err
 }
 
@@ -780,7 +780,7 @@ func (c *ClusterClient) Shutdown(ctx context.Context) error {
 // on a cordon that can never succeed. Everything else about the shutdown is the
 // same: services are stopped in order and the disks are unmounted.
 func (c *ClusterClient) ShutdownForced(ctx context.Context) error {
-	_, err := c.conn.c.MachineClient.Shutdown(ctx, &machine.ShutdownRequest{Force: true})
+	_, err := c.conn.c.MachineService().Shutdown(ctx, &machine.ShutdownRequest{Force: true})
 	return err
 }
 
@@ -837,7 +837,7 @@ func (c *ClusterClient) Reset(ctx context.Context, opts ResetOptions) error {
 		return fmt.Errorf("talos: %q is not a wipe mode; one of %v", opts.Mode, ResetWipeModes())
 	}
 
-	_, err := c.conn.c.MachineClient.Reset(ctx, &machine.ResetRequest{
+	_, err := c.conn.c.MachineService().Reset(ctx, &machine.ResetRequest{
 		Graceful:        opts.Graceful,
 		Reboot:          opts.Reboot,
 		Mode:            mode,
@@ -1110,7 +1110,7 @@ func (m *MaintenanceClient) ApplyConfiguration(ctx context.Context, cfg []byte) 
 
 // COSI is the node's resource state. Maintenance mode serves reads of it, which
 // is how a node can be inspected before it has been configured.
-func (m *MaintenanceClient) COSI() state.State { return m.conn.c.COSI }
+func (m *MaintenanceClient) COSI() state.State { return m.conn.c.State() }
 
 // Close releases the connection.
 func (m *MaintenanceClient) Close() error { return m.conn.close() }

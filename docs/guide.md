@@ -1172,7 +1172,7 @@ entry, in both directions.
 
 ### Supported Talos versions
 
-v1.12 to v1.14. A node outside that range is marked in the node list and every
+v1.12 to v1.15. A node outside that range is marked in the node list and every
 version-dependent action against it is refused — the client library would
 happily talk to it, which is the problem: an untested API surface that answers
 is worse than one that refuses, because the divergence surfaces later, on a

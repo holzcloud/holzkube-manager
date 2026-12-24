@@ -102,7 +102,7 @@ func TestNodeAnswersTheImplementedSurface(t *testing.T) {
 	}
 	assertAnsweredBy(t, "Version", version.GetMessages()[0].GetMetadata().GetHostname(), "surface-node")
 
-	hostname, err := cl.MachineClient.Hostname(ctx, &emptypb.Empty{})
+	hostname, err := cl.MachineService().Hostname(ctx, &emptypb.Empty{})
 	if err != nil {
 		t.Fatalf("Hostname: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestUnimplementedMethodIsUnimplemented(t *testing.T) {
 	sim := newSim(t, talossim.Options{})
 	cl := newMachineryClient(t, sim)
 
-	_, err := cl.MachineClient.Containers(testContext(t), &machine.ContainersRequest{})
+	_, err := cl.MachineService().Containers(testContext(t), &machine.ContainersRequest{})
 	if status.Code(err) != codes.Unimplemented {
 		t.Fatalf("an unimplemented RPC returned %v, want Unimplemented; "+
 			"a zero-valued success here would let a caller believe a method exists that does not", err)
@@ -475,7 +475,7 @@ func TestAnAppliedHostnameIsTheNodesHostname(t *testing.T) {
 		t.Fatalf("ApplyConfiguration: %v", err)
 	}
 
-	resp, err := c.MachineClient.Hostname(ctx, &emptypb.Empty{})
+	resp, err := c.MachineService().Hostname(ctx, &emptypb.Empty{})
 	if err != nil {
 		t.Fatalf("Hostname: %v", err)
 	}
