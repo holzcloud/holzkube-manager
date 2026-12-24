@@ -82,10 +82,25 @@ func TestAStepWhoseRunningStateCannotBeRecordedDoesNotRun(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 
-	// Give the step every chance to start, then "crash" inside it.
-	select {
-	case <-entered:
-	case <-time.After(300 * time.Millisecond):
+	// Wait for the first engine to have decided: either the step is running,
+	// which is the fault, or the job is over. A fixed pause is not enough. On a
+	// loaded machine the engine may not have reached the write yet, and closing
+	// it then leaves a step that never started, which the second engine is
+	// right to run.
+	deadline := time.After(10 * time.Second)
+decided:
+	for {
+		select {
+		case <-entered:
+			break decided
+		case <-deadline:
+			t.Fatal("the first engine neither ran the step nor ended the job")
+		case <-time.After(10 * time.Millisecond):
+			got, err := inner.Jobs().Get(t.Context(), j.ID)
+			if err == nil && got.State.Terminal() {
+				break decided
+			}
+		}
 	}
 	if err := first.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
