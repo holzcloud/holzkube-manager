@@ -38,6 +38,15 @@
  * is shown, not assumed: every non-GET request an opener sends is printed, and
  * one that carried an action out (EXECUTED) fails the run.
  *
+ * WHY ONE KIND OF SILENCE IS MEASURED AGAIN: on a loaded machine the headless
+ * renderer now and then stops answering right after a page has loaded --
+ * nothing of the page's is running, it is blocked inside Chromium, for tens of
+ * seconds or for good -- and the run died on a Playwright timeout that named no
+ * cause. settle() now asks every loaded page to answer. One that does not is
+ * asked what script it is running: the page's own is the product hanging, and
+ * fails the run; none is a stalled renderer, which is printed, counted in the
+ * last line, and measured once more on a new page. A second silence there fails.
+ *
  * WHY IT IS IN THE CHAIN AND NOT OPT-IN: this project once had a drift watcher
  * that existed, was never scheduled, and therefore never watched anything. A guard nobody runs is a comment.
  *
@@ -529,6 +538,32 @@ async function waitForDaemon(base, deadlineMs = 30_000) {
   throw new Error(`the daemon did not answer on ${base} within ${deadlineMs}ms`)
 }
 
+/** What `promise` resolves to, or `fallback` once `ms` have passed without it. */
+function within(promise, ms, fallback) {
+  let timer
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms, fallback)
+    }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * How long a loaded page has to answer `() => true`. A busy machine takes
+ * milliseconds; this much silence is a renderer that is not running anything
+ * anybody asked for.
+ */
+const ANSWER_MS = 20_000
+
+/** A loaded page that did not answer; `frames` is its own script, if any was running. */
+class Unresponsive extends Error {
+  constructor(route, frames) {
+    super(`the page at ${route} did not answer within ${ANSWER_MS}ms`)
+    this.frames = frames
+  }
+}
+
 /**
  * Finds every element the viewport cuts off with no way to scroll it back.
  *
@@ -924,6 +959,8 @@ let failures = 0
 // than routes listed.
 const measuredRoutes = new Set()
 const measuredOpeners = new Set()
+// How many stalled renderers were replaced, printed with the verdict.
+let stalls = 0
 // How many dump lines were written, printed at the end when LAYOUT_DUMP is set.
 let dumped = 0
 try {
@@ -1053,6 +1090,83 @@ try {
   }
 
   /**
+   * The debugger of each page, attached before it loads anything: a renderer
+   * that is already silent accepts no new one, and only the debugger can
+   * interrupt a script that never returns and say where it is.
+   */
+  const debuggers = new WeakMap()
+  async function newPage(context) {
+    const page = await context.newPage()
+    const session = await context.newCDPSession(page)
+    // A paused frame names its script only by id (its `url` is empty), so the
+    // addresses are collected as the scripts are parsed.
+    const scripts = new Map()
+    session.on('Debugger.scriptParsed', (s) => scripts.set(s.scriptId, s.url))
+    await session.send('Debugger.enable')
+    debuggers.set(page, { session, scripts })
+    return page
+  }
+
+  /** The frames of the page's own script that a silent page is running; none if it is running none. */
+  function ownScript(page) {
+    const { session, scripts } = debuggers.get(page)
+    const paused = new Promise((resolve) => {
+      session.once('Debugger.paused', ({ callFrames }) =>
+        resolve(
+          callFrames
+            .map((f) => ({ ...f, url: scripts.get(f.location.scriptId) ?? '' }))
+            .filter((f) => f.url.startsWith(base)),
+        ),
+      )
+    })
+    session.send('Debugger.pause').catch(() => {})
+    return within(paused, 5_000, [])
+  }
+
+  /** Throws Unresponsive if the page does not answer. A rejection is an answer. */
+  async function mustAnswer(page, route) {
+    const probe = page
+      .evaluate(() => true)
+      .then(
+        () => true,
+        () => true,
+      )
+    if (await within(probe, ANSWER_MS, false)) return
+    throw new Unresponsive(route, await ownScript(page))
+  }
+
+  /**
+   * Runs `run`, and once more if the renderer stalled under it. Only settle()
+   * throws Unresponsive, so nothing has been tapped or reported when it does.
+   * `replace` swaps the stalled page out where `run` does not make its own.
+   */
+  async function retryStalled(label, run, replace = async () => {}) {
+    try {
+      return await run()
+    } catch (error) {
+      if (!(error instanceof Unresponsive)) throw error
+      if (error.frames.length > 0) {
+        const where = error.frames
+          .slice(0, 8)
+          .map(
+            (f) => `    ${f.functionName || '(anonymous)'} ${f.url}:${f.location.lineNumber + 1}`,
+          )
+          .join('\n')
+        throw new Error(
+          `  HUNG      ${label} -- ${error.message}; its own script is running:\n${where}`,
+        )
+      }
+      stalls += 1
+      console.error(
+        `  STALLED   ${label} -- ${error.message}, with no script of its own running; ` +
+          'measuring it once more on a new page',
+      )
+      await replace()
+      return run()
+    }
+  }
+
+  /**
    * A page as measure() leaves it: loaded, its queries landed, settled.
    *
    * The shell renders, then the queries land and the page grows. Measuring
@@ -1063,9 +1177,31 @@ try {
    * then a short settle for the render the last response triggers.
    */
   async function settle(page, route) {
-    await page.goto(base + route)
+    try {
+      await page.goto(base + route)
+    } catch (error) {
+      // A renderer that stalls during the load is the same stall.
+      await mustAnswer(page, route)
+      throw error
+    }
     await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})
     await page.waitForTimeout(400)
+    await mustAnswer(page, route)
+  }
+
+  /**
+   * measure() on the page of `tab`, which is replaced in place if its renderer
+   * stalls; the session lives in the context, so the new page is still signed in.
+   */
+  function measureTab(tab, route, width) {
+    return retryStalled(
+      `${String(width).padStart(4)}px  ${route}`,
+      () => measure(tab.page, route, width),
+      async () => {
+        await within(tab.page.close(), 10_000)
+        tab.page = await newPage(tab.context)
+      },
+    )
   }
 
   /** Measures one route at one width, and returns how many ways it failed. */
@@ -1159,7 +1295,7 @@ try {
    */
   async function runOpener(context, opener, width) {
     const label = `${opener.route} · ${opener.name}`
-    const page = await context.newPage()
+    const page = await newPage(context)
     // One page route per overridden path, installed before the page loads and
     // kept for the whole opener: /host polls every 3 s, and an override that
     // lapsed mid-opener would flip the page back to the default answer. A page
@@ -1184,8 +1320,8 @@ try {
       outcome = await openMeasureClose(page, opener, width, label)
     } finally {
       executed = stopWatching()
-      for (const o of overrides) await page.unroute(o.match, o.handler)
-      await page.close()
+      // Closing takes the page's routes with it. Bounded, for a stalled renderer.
+      await within(page.close(), 10_000)
     }
     const found = outcome.found + executed
     if (found === 0) {
@@ -1291,8 +1427,8 @@ try {
   // daemon as an operator meets it on the very first day.
   for (const width of WIDTHS) {
     const context = await open(width)
-    const page = await context.newPage()
-    failures += await measure(page, BEFORE_ACCOUNT.path, width)
+    const tab = { context, page: await newPage(context) }
+    failures += await measureTab(tab, BEFORE_ACCOUNT.path, width)
     await context.close()
   }
 
@@ -1308,14 +1444,14 @@ try {
   // /login next, with an account but no session.
   for (const width of WIDTHS) {
     const context = await open(width)
-    const page = await context.newPage()
-    failures += await measure(page, BEFORE_SESSION.path, width)
+    const tab = { context, page: await newPage(context) }
+    failures += await measureTab(tab, BEFORE_SESSION.path, width)
     await context.close()
   }
 
   for (const width of WIDTHS) {
     const context = await open(width)
-    const page = await context.newPage()
+    const page = await newPage(context)
 
     await page.goto(`${base}/login`)
     await page.fill('#login-username', USER)
@@ -1323,13 +1459,17 @@ try {
     await page.click('button[type="submit"]')
     await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 20_000 })
 
+    const tab = { context, page }
     for (const entry of SIGNED_IN) {
-      failures += await measure(page, entry.path, width)
+      failures += await measureTab(tab, entry.path, width)
     }
     // After the routes, in the same signed-in context, each on a page of its own.
     for (const opener of OPENERS) {
       if (!opener.widths.includes(width)) continue
-      failures += await runOpener(context, opener, width)
+      failures += await retryStalled(
+        `${String(width).padStart(4)}px  ${opener.route} · ${opener.name}`,
+        () => runOpener(context, opener, width),
+      )
     }
     await context.close()
   }
@@ -1373,6 +1513,9 @@ if (failures > 0) {
       'is a dialog it has not measured.',
   )
   process.exit(1)
+}
+if (stalls > 0) {
+  console.log(`\n${stalls} stalled renderer(s) measured again on a new page: see STALLED above.`)
 }
 console.log(
   `\nNothing out of reach at ${WIDTHS.join('px and ')}px, ` +
