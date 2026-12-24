@@ -403,10 +403,10 @@ func NotRepresentableReason(s string) string {
 		// and it is this boundary rather than "non-characters" because U+FDD0
 		// is a non-character and AGREES too.
 		//
-		// The measurement reached this range at four points, two of them its
-		// ends. Everything between U+1F601 and U+10FFFE is refused on the
-		// strength of those two, and that extrapolation is named in the
-		// contract.
+		// Above the BMP the measurement is a sample -- the two ends and a few
+		// codepoints from several planes, each of which came back escaped.
+		// The rest is refused on the strength of those, and the contract says
+		// so.
 		case r > 0xFFFD:
 			return fmt.Sprintf("contains %U, which is above U+FFFD and outside the range the Image Factory writes literally", r)
 		}
