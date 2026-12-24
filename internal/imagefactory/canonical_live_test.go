@@ -5,10 +5,14 @@ package imagefactory_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -34,7 +38,7 @@ import (
 // this test adds no module.
 //
 // Cost, because this test creates schematics on a public service and a reader
-// is entitled to weigh that before running it: the corpus is 78 sendable
+// is entitled to weigh that before running it: the corpus is some 140 sendable
 // scalars per document path, swept in batches of canonicalBatchSize, over two
 // document paths -- 16 POSTs when nothing diverges. A batch that the Factory
 // refuses outright answers with no document, so it is bisected; each such batch
@@ -60,19 +64,19 @@ const notObservedMarker = "NOT OBSERVED:"
 // keeping a bisection over a refused batch short.
 const canonicalBatchSize = 10
 
-// canonicalCorpusRanges is what a full run of this test reaches, in U+ form.
-// It is a floor and not a ceiling: see canonicalUnreachedRanges.
+// canonicalCorpusRanges is what a full run of this test and of
+// TestLiveCanonicalRefused reaches, in U+ form. It is a floor and not a ceiling:
+// see canonicalUnreachedRanges.
 const canonicalCorpusRanges = "U+0000, U+0009, U+000A, U+000D, U+001F, U+007F, " +
-	"U+0080, U+0081, U+0085, U+008D, U+0094, U+009F, U+00A0, U+00E4, U+200B, U+2028, " +
-	"U+2029, U+202E, U+4E2D, U+D7FF, U+E000, U+FDD0, U+FEFF, U+FFFD, U+FFFE, U+FFFF, " +
-	"U+1F600, U+10FFFF"
+	"U+0080-U+009F, U+00A0, U+00E4, U+200B, U+2028, U+2029, U+202E, U+4E2D, U+D7FF, " +
+	"U+E000, U+FDD0-U+FDEF, U+FEFF, U+FFFD, U+FFFE, U+FFFF, U+10000, U+1D11E, " +
+	"U+1F600, U+20000, U+E0001, U+F0000, U+10FFFD, U+10FFFF"
 
-// canonicalUnreachedRanges is what no run of this test reaches, whatever the
-// outcome. Naming it is the difference between "these classes were measured to
-// diverge" and the claim no finite sweep can make.
+// canonicalUnreachedRanges is what no run reaches, whatever the outcome. Naming
+// it is the difference between "these classes were measured to diverge" and the
+// claim no finite sweep can make.
 const canonicalUnreachedRanges = "every other codepoint in U+0020-U+D7FF and U+E000-U+10FFFF, " +
-	"in particular the remainder of U+0080-U+009F beyond the six sampled, " +
-	"U+FDD1-U+FDEF, and every non-BMP plane above U+1F600 apart from U+10FFFF"
+	"in particular every non-BMP codepoint but the sampled few"
 
 // verdict is the three-way classification. Collapsing any two of these is how
 // the divergences once went unnoticed, so they are named apart and never
@@ -147,6 +151,9 @@ func scalarFor(cp rune, position, style string) string {
 	}
 }
 
+// astralSamples are codepoints from several planes above the BMP.
+var astralSamples = []rune{0x10000, 0x1D11E, 0x20000, 0xE0001, 0xF0000, 0x10FFFD}
+
 // canonicalCorpus is built by class boundary rather than by enumeration, and
 // every group says which rule it probes.
 func canonicalCorpus() []canonCandidate {
@@ -181,6 +188,27 @@ func canonicalCorpus() []canonCandidate {
 	// rather than refused, so the stored kernel_args and canonical disagreed.
 	add("C1 control (U+0080-U+009F), outside YAML's printable set; U+0085 is also a line break",
 		false, allPositions, styles, 0x80, 0x81, 0x85, 0x8D, 0x94, 0x9F)
+
+	// The rest of the C1 range, and the rest of the BMP's block of
+	// non-characters. The refusal set covers the C1 ones, so here they record
+	// only the local refusal; TestLiveCanonicalRefused asks the Factory.
+	var c1Rest []rune
+	for cp := rune(0x80); cp <= 0x9F; cp++ {
+		switch cp {
+		case 0x80, 0x81, 0x85, 0x8D, 0x94, 0x9F:
+		default:
+			c1Rest = append(c1Rest, cp)
+		}
+	}
+	add("C1 control, the remainder of the range", false, interior, styles, c1Rest...)
+	var nonCharacters []rune
+	for cp := rune(0xFDD1); cp <= 0xFDEF; cp++ {
+		nonCharacters = append(nonCharacters, cp)
+	}
+	add("Unicode non-character, the remainder of U+FDD0-U+FDEF", false, interior, styles, nonCharacters...)
+
+	// A few samples from the interior of the range above the BMP.
+	add("above the BMP, sampled", false, interior, styles, astralSamples...)
 
 	// The two line breaks above the C1 range.
 	add("YAML line break above the C1 range (LS/PS)", false, allPositions, styles, 0x2028, 0x2029)
@@ -673,4 +701,99 @@ func reportCanonResults(t *testing.T, results []canonResult) {
 		t.Skipf("%s %d of %d rows went unmeasured, so this run proves nothing about them",
 			notObservedMarker, counts[notObserved], len(results))
 	}
+}
+
+// TestLiveCanonicalRefused asks the Factory about codepoints this package
+// refuses to send, which TestLiveCanonical therefore cannot measure: the C1
+// range and samples from above the BMP.
+//
+// The document is written here by hand, with the codepoint literal, and posted
+// directly. A line that comes back literally means the Factory would have
+// carried the value faithfully and the refusal is an over-refusal.
+func TestLiveCanonicalRefused(t *testing.T) {
+	if os.Getenv(liveEnv) != "1" {
+		t.Skipf("%s skipping the live measurement of the refused codepoints: %s is not set to 1. "+
+			"Nothing in this run asked factory.talos.dev about U+0080-U+009F or above the BMP.",
+			notObservedMarker, liveEnv)
+	}
+
+	var c1 []rune
+	for cp := rune(0x80); cp <= 0x9F; cp++ {
+		// U+0085 is a line break to the Factory: a plain scalar carrying it
+		// makes the whole document unparseable, so it is asked on its own.
+		if cp != 0x85 {
+			c1 = append(c1, cp)
+		}
+	}
+	for _, group := range []struct {
+		name string
+		cps  []rune
+	}{
+		{"C1", c1},
+		{"U+0085", []rune{0x85}},
+		{"above the BMP", append(slices.Clone(astralSamples), 0x1F600, 0x10FFFF)},
+	} {
+		t.Run(group.name, func(t *testing.T) {
+			var doc strings.Builder
+			doc.WriteString("customization:\n    extraKernelArgs:\n")
+			lines := make([]string, len(group.cps))
+			for i, cp := range group.cps {
+				// NotRepresentableReason must still refuse it, or this test is
+				// measuring something the other one already covers.
+				if imagefactory.NotRepresentableReason(string(cp)) == "" {
+					t.Fatalf("%U is not refused locally", cp)
+				}
+				lines[i] = fmt.Sprintf("        - console=%cttyS%d", cp, i)
+				doc.WriteString(lines[i] + "\n")
+			}
+
+			returned, status, err := postRawSchematic(t.Context(), doc.String())
+			if err != nil || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500 {
+				t.Skipf("%s %s: HTTP %d, %v", notObservedMarker, group.name, status, err)
+			}
+			if status == http.StatusBadRequest && slices.Equal(group.cps, []rune{0x85}) {
+				t.Log("the Factory answered HTTP 400: it does not carry U+0085 in a plain scalar")
+				return
+			}
+			if status/100 != 2 {
+				t.Fatalf("the Factory answered HTTP %d to the whole group; no codepoint was measured", status)
+			}
+			got := strings.Split(returned, "\n")
+			t.Logf("factory document:\n%s", returned)
+			for i, cp := range group.cps {
+				if slices.Contains(got, lines[i]) {
+					t.Errorf("OVER-REFUSAL: %U came back literally", cp)
+				}
+			}
+		})
+	}
+}
+
+// postRawSchematic posts a document as it is, bypassing the client's refusal,
+// and returns the Factory's normalised document.
+func postRawSchematic(ctx context.Context, doc string) (string, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		imagefactory.DefaultBaseURL+"/schematics", strings.NewReader(doc))
+	if err != nil {
+		return "", 0, err
+	}
+	req.Header.Set("Content-Type", "application/yaml")
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return "", resp.StatusCode, nil
+	}
+	var out struct {
+		Schematic string `json:"schematic"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+		return "", resp.StatusCode, err
+	}
+	return out.Schematic, resp.StatusCode, nil
 }
