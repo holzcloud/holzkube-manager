@@ -85,10 +85,16 @@ func TestClassTable(t *testing.T) {
 		talos.ClassMutation: {
 			m + "ApplyConfiguration", m + "Bootstrap", m + "Reset", m + "Reboot", m + "Shutdown",
 			m + "Upgrade", m + "Rollback", m + "MetaWrite", m + "MetaDelete",
-			m + "ServiceStart", m + "ServiceStop", m + "ServiceRestart", m + "ImagePull",
+			m + "ServiceStart", m + "ServiceStop", m + "ServiceRestart",
 			m + "EtcdLeaveCluster", m + "EtcdRemoveMemberByID", m + "EtcdForfeitLeadership",
 			m + "EtcdDefragment",
 			m + "EtcdDowngradeEnable", m + "EtcdDowngradeValidate", m + "EtcdDowngradeCancel",
+		},
+		// The image pull, on the service it moved to and on the unary call a
+		// Talos 1.12 node still needs: minutes of downloading, not the thirty
+		// seconds a mutation has to be accepted.
+		talos.ClassPull: {
+			m + "ImagePull", "/machine.ImageService/Pull",
 		},
 		talos.ClassStream: {
 			m + "Logs", m + "Dmesg", m + "Events", m + "Read", m + "Copy", m + "List",
@@ -239,6 +245,11 @@ func TestClassTableNamesOnlyRealRPCs(t *testing.T) {
 	}
 	for _, sd := range machine.LifecycleService_ServiceDesc.Streams {
 		known[lSvc+sd.StreamName] = true
+	}
+
+	iSvc := "/" + machine.ImageService_ServiceDesc.ServiceName + "/"
+	for _, sd := range machine.ImageService_ServiceDesc.Streams {
+		known[iSvc+sd.StreamName] = true
 	}
 
 	checked := 0

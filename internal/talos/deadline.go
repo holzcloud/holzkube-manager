@@ -91,6 +91,13 @@ const (
 	// flush is the slowest part of the whole call, and ten seconds would fail
 	// exactly the uploads that were about to succeed.
 	ClassUpload
+
+	// ClassPull is an image pull. It has a total deadline like any bounded
+	// call, and a long one, because the node is downloading: an installer
+	// image is some hundred megabytes, and the Image Factory builds one on its
+	// first request. It has no first-byte or idle bound, since a node that
+	// already holds the layers, or is waiting for the registry, says nothing.
+	ClassPull
 )
 
 // The confirmed deadlines.
@@ -125,6 +132,9 @@ const (
 	// UploadAckDeadline is how long a node may take to acknowledge an upload
 	// after this process has sent the last byte. See ClassUpload.
 	UploadAckDeadline = 2 * time.Minute
+
+	// PullDeadline bounds an image pull. See ClassPull.
+	PullDeadline = 10 * time.Minute
 )
 
 // Deadline is the class's total budget, and zero for the stream class.
@@ -136,6 +146,8 @@ func (c DeadlineClass) Deadline() time.Duration {
 		return FastReadDeadline
 	case ClassMutation:
 		return MutationDeadline
+	case ClassPull:
+		return PullDeadline
 	case ClassStream, ClassWatch, ClassUpload:
 		return 0
 	default:
@@ -190,6 +202,8 @@ func (c DeadlineClass) String() string {
 		return "watch"
 	case ClassUpload:
 		return "upload"
+	case ClassPull:
+		return "pull"
 	default:
 		return fmt.Sprintf("DeadlineClass(%d)", int(c))
 	}
@@ -314,7 +328,8 @@ var deadlineClasses = map[string]DeadlineClass{
 	machineService + "ServiceStart":          ClassMutation,
 	machineService + "ServiceStop":           ClassMutation,
 	machineService + "ServiceRestart":        ClassMutation,
-	machineService + "ImagePull":             ClassMutation,
+	machineService + "ImagePull":             ClassPull,
+	MethodImagePull:                          ClassPull,
 	machineService + "EtcdLeaveCluster":      ClassMutation,
 	machineService + "EtcdRemoveMemberByID":  ClassMutation,
 	machineService + "EtcdForfeitLeadership": ClassMutation,

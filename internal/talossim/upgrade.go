@@ -12,6 +12,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -69,11 +70,19 @@ func (l *lifecycleService) Upgrade(
 			"talossim: the upgrade request names no installer image")
 	}
 
+	// Which containerd the installer is run from. A real node refuses a request
+	// that does not say: without a namespace it answers "invalid containerd
+	// namespace" before anything else happens.
+	store, err := imageStore(req.GetContainerd())
+	if err != nil {
+		return err
+	}
+
 	// The node refuses an image it has not pulled, which is what the real
 	// LifecycleService does and the reason ImagePull is a separate call: a
 	// wrong reference fails here, while the node is still running the system
 	// it is running.
-	if !l.server.node.hasImage(ref) {
+	if !l.server.node.hasImage(store + ref) {
 		return status.Errorf(codes.FailedPrecondition,
 			"talossim: %s has not been pulled onto this node", ref)
 	}
@@ -150,6 +159,24 @@ func versionFromInstaller(ref string) (string, error) {
 	return strings.TrimPrefix(ref[i+1:], "v"), nil
 }
 
+// imageStore names the image store a containerd instance selects, the way
+// Talos resolves it: a namespace must be named, the CRI namespace exists only
+// behind the CRI driver, and the system namespace of the containerd driver is
+// Talos's own containerd, a different store from the CRI one.
+func imageStore(inst *common.ContainerdInstance) (string, error) {
+	ns := inst.GetNamespace()
+	if ns != common.ContainerdNamespace_NS_SYSTEM && ns != common.ContainerdNamespace_NS_CRI {
+		return "", status.Errorf(codes.InvalidArgument, "talossim: invalid containerd namespace %s", ns)
+	}
+	if inst.GetDriver() == common.ContainerDriver_CONTAINERD {
+		if ns == common.ContainerdNamespace_NS_CRI {
+			return "", status.Error(codes.InvalidArgument, "talossim: cannot use CRI namespace with containerd driver")
+		}
+		return "system-containerd/" + ns.String() + "/", nil
+	}
+	return "cri-containerd/" + ns.String() + "/", nil
+}
+
 // ImagePull records that an image is on the node.
 //
 // It is a real state change and not a no-op, because Upgrade refuses an image
@@ -171,7 +198,12 @@ func (m *machineService) ImagePull(_ context.Context, req *machine.ImagePullRequ
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	m.server.node.pullImage(ref)
+	// The unary call always pulls through the CRI containerd instance.
+	store, err := imageStore(&common.ContainerdInstance{Driver: common.ContainerDriver_CRI, Namespace: req.GetNamespace()})
+	if err != nil {
+		return nil, err
+	}
+	m.server.node.pullImage(store + ref)
 
 	return &machine.ImagePullResponse{
 		Messages: []*machine.ImagePull{{Metadata: m.server.node.metadata()}},
@@ -433,4 +465,41 @@ func (s *Server) upgradeRefused() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.upgradeRefuses
+}
+
+// imageService serves the pull Talos v1.13 moved off MachineService. A node
+// older than that does not have the service and answers Unimplemented.
+type imageService struct {
+	machine.UnimplementedImageServiceServer
+	server *Server
+}
+
+// Pull records that an image is on the node, in the store the request names.
+func (i *imageService) Pull(
+	req *machine.ImageServicePullRequest,
+	stream grpc.ServerStreamingServer[machine.ImageServicePullResponse],
+) error {
+	if err := i.server.node.up(); err != nil {
+		return err
+	}
+	if v := i.server.node.snapshot().Version; strings.HasPrefix(strings.TrimPrefix(v, "v"), "1.12.") {
+		return status.Error(codes.Unimplemented, "talossim: this node's Talos has no ImageService")
+	}
+
+	ref := req.GetImageRef()
+	if ref == "" {
+		return status.Error(codes.InvalidArgument, "talossim: the pull request names no image")
+	}
+	if _, err := versionFromInstaller(ref); err != nil {
+		return status.Error(codes.InvalidArgument, err.Error())
+	}
+	store, err := imageStore(req.GetContainerd())
+	if err != nil {
+		return err
+	}
+	i.server.node.pullImage(store + ref)
+
+	return stream.Send(&machine.ImageServicePullResponse{
+		Response: &machine.ImageServicePullResponse_Name{Name: ref},
+	})
 }
