@@ -582,6 +582,7 @@ func (s *Server) registerNodeServices(srv *grpc.Server) {
 	// only the first two would answer Unimplemented to the one RPC the
 	// upgrade path depends on.
 	machine.RegisterLifecycleServiceServer(srv, &lifecycleService{server: s})
+	machine.RegisterImageServiceServer(srv, &imageService{server: s})
 	storage.RegisterStorageServiceServer(srv, &storageService{server: s})
 }
 

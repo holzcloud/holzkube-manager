@@ -93,8 +93,8 @@ func TestAResumedUpgradeNeverDowngradesANodeMovedPastTheTarget(t *testing.T) {
 	if n := r.sim("w-1").Calls("Upgrade"); n != 0 {
 		t.Errorf("Upgrade was called %d times on a node already past the target: a downgrade", n)
 	}
-	if n := r.sim("w-1").Calls("ImagePull"); n != 0 {
-		t.Errorf("ImagePull was called %d times on a node that is not to be touched", n)
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a node that is not to be touched", n)
 	}
 	detail := stepNamed(j, up).Detail
 	for _, want := range []string{"v1.14.3", "newer", "not downgraded"} {
