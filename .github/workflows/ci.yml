@@ -163,7 +163,7 @@ jobs:
       # v9, not v6: the v6 action only knows how to install golangci-lint v1,
       # and .golangci.yml is a v2 config. v7 was the first major to speak v2.
       - name: Lint Go
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.16.0
 
