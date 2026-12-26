@@ -104,6 +104,16 @@ func CheckSupportedVersion(version string, allowPreRelease bool) error {
 	return nil
 }
 
+// NoRebootApplyMode reports a version whose apply call has no reboot mode: from
+// v1.14 a configured node answers it with Unimplemented, auto never reboots, and
+// no-reboot takes any change, including ones that only a boot brings into
+// effect. A version that cannot be read is treated as older; a node that old
+// refuses what it cannot do itself.
+func NoRebootApplyMode(version string) bool {
+	major, minor, err := parseMajorMinor(version)
+	return err == nil && !before(major, minor, 1, 14)
+}
+
 // before reports whether a.b sorts before c.d.
 func before(a, b, c, d int) bool {
 	if a != c {

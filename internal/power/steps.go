@@ -273,7 +273,7 @@ func (s *Service) reboot(m member, force bool) jobs.Step {
 	if force {
 		step.Name = "force-reboot " + m.Hostname
 	}
-	return step
+	return jobs.AfterRebooted(step, m.Machine, s.deps.AfterReboot)
 }
 
 // gate asks etcd whether the cluster survives losing this node, immediately
@@ -915,7 +915,11 @@ func (s *Service) rebootAll(members []member) jobs.Step {
 					return err
 				}
 				defer cc.Close() //nolint:errcheck // the verdict is the RPC's
-				return cc.RebootForced(callCtx)
+				if err := cc.RebootForced(callCtx); err != nil {
+					return err
+				}
+				s.rebooted(m)
+				return nil
 			})
 			if len(errs) > 0 {
 				return fmt.Errorf("power: %s", strings.Join(errs, "; "))
@@ -937,8 +941,17 @@ func (s *Service) rebootAll(members []member) jobs.Step {
 					return false, nil
 				}
 			}
+			for _, m := range members {
+				s.rebooted(m)
+			}
 			return true, nil
 		},
+	}
+}
+
+func (s *Service) rebooted(m member) {
+	if s.deps.AfterReboot != nil {
+		s.deps.AfterReboot(m.Machine)
 	}
 }
 
