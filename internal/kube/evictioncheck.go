@@ -6,6 +6,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	policyv1 "k8s.io/api/policy/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -93,6 +94,10 @@ func (c *Client) CheckEvictions(ctx context.Context, node string, opts DrainOpti
 			// May go, or is gone already.
 		case ctx.Err() != nil:
 			return check, ctx.Err()
+		case limiterOutOfTime(err):
+			// The same end of ctx, seen early: the client's rate limiter gives
+			// up before a wait it cannot finish.
+			return check, context.DeadlineExceeded
 		default:
 			reason, veto := vetoReason(err)
 			if !veto {
@@ -102,4 +107,10 @@ func (c *Client) CheckEvictions(ctx context.Context, node string, opts DrainOpti
 		}
 	}
 	return check, nil
+}
+
+// limiterOutOfTime reports the rate limiter's refusal to start a wait that
+// would outlast the context. It wraps no sentinel, so its text is all there is.
+func limiterOutOfTime(err error) bool {
+	return strings.Contains(err.Error(), "would exceed context deadline")
 }
