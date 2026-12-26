@@ -198,8 +198,8 @@ func (st *SnapshotStore) Latest(cluster model.ClusterID) (SafetySnapshot, error)
 		newestSize int64
 	)
 	for _, e := range entries {
-		at, _, ok := parseSnapshotName(e.Name)
-		if !ok || e.IsDir || e.Size == 0 {
+		at, kind, ok := parseSnapshotName(e.Name)
+		if !ok || kind == SnapshotKindRestore || e.IsDir || e.Size == 0 {
 			continue
 		}
 		if at.After(newestAt) {
@@ -230,9 +230,16 @@ func (st *SnapshotStore) Latest(cluster model.ClusterID) (SafetySnapshot, error)
 const (
 	SnapshotKindUpgrade   = "upgrade"
 	SnapshotKindScheduled = "scheduled"
+	// SnapshotKindRestore is the copy taken of a cluster's etcd right before a
+	// restore wipes it. It is the state a restore rolls back, so it does not
+	// count as a fresh snapshot for an upgrade.
+	SnapshotKindRestore = "restore"
 )
 
-const scheduledInfix = ".scheduled"
+const (
+	scheduledInfix = ".scheduled"
+	restoreInfix   = ".restore"
+)
 
 func parseSnapshotName(name string) (time.Time, string, bool) {
 	stem, ok := strings.CutSuffix(name, ".snapshot")
@@ -242,6 +249,8 @@ func parseSnapshotName(name string) (time.Time, string, bool) {
 	kind := SnapshotKindUpgrade
 	if s, scheduled := strings.CutSuffix(stem, scheduledInfix); scheduled {
 		stem, kind = s, SnapshotKindScheduled
+	} else if s, restore := strings.CutSuffix(stem, restoreInfix); restore {
+		stem, kind = s, SnapshotKindRestore
 	}
 	at, err := time.Parse(snapshotStamp, stem)
 	if err != nil {
@@ -252,8 +261,11 @@ func parseSnapshotName(name string) (time.Time, string, bool) {
 
 func snapshotFileName(at time.Time, kind string) string {
 	name := at.UTC().Format(snapshotStamp)
-	if kind == SnapshotKindScheduled {
+	switch kind {
+	case SnapshotKindScheduled:
 		name += scheduledInfix
+	case SnapshotKindRestore:
+		name += restoreInfix
 	}
 	return name + ".snapshot"
 }
@@ -425,5 +437,17 @@ func (s *Service) RequireSafetySnapshot(cluster model.ClusterID) error {
 			"describe the cluster this upgrade is being decided against",
 			ErrSnapshotRequired, s.snapshots.now().Sub(*snap.TakenAt).Round(time.Minute), snap.MaxAgeMinutes)
 	}
+	return nil
+}
+
+// removeKind removes every snapshot of one kind of a cluster.
+func (st *SnapshotStore) removeKind(cluster model.ClusterID, kind string) error {
+	dir, err := st.clusterDir(cluster)
+	if err != nil {
+		return err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.prune(dir, kind, 0)
 	return nil
 }

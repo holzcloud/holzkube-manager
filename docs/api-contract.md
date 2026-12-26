@@ -5400,22 +5400,29 @@ answers `403 forbidden.dry-run` before looking at anything.
 
 | route | body | answer |
 |---|---|---|
-| `restore-snapshot?skip_hash_check=` | the snapshot file | `{"sha256","bytes","hashed"}`. Checked and stored in the data directory; no node is asked. `400 validation.failed` for a file that is not an etcd database, is truncated, fails its hash, or has no hash while the check is not skipped |
-| `restore-plan` | `{"snapshot","target"}` | `{"cluster","snapshot","target","recovery_sent","nodes":[{"machine","hostname","has_etcd_data","volumes"}]}` |
-| `restore-confirm` | `{"snapshot","target","nodes","typed"}` | `{"token","expires"}`. `typed` is the cluster's name, `nodes` exactly the control-plane nodes |
-| `restore-run` | `{"snapshot","target","nodes","confirmation"}` | `202` with the job (`cluster.restore-etcd`). Destructive; the token is single use and bound to the snapshot, the target, the nodes and the volumes each wipe names |
+| `restore-snapshot?skip_hash_check=&other_cluster=` | the snapshot file | `{"sha256","bytes","hashed","cluster"}`. Read through and stored in the data directory; no node is asked. `cluster` is `match`, `other` or `unknown`, by the Kubernetes certificate authority in the database. `400 validation.failed` for a file that is not a whole etcd database, fails its hash, or has no hash while the check is not skipped; `409 conflict.restore-refused` for another cluster's without `other_cluster=true`; `409` while a job holds the cluster |
+| `restore-plan` | `{"snapshot","target"}` | `{"cluster","snapshot","target","recovery_sent","etcd_answers","acknowledge":[],"warnings":[],"nodes":[{"machine","hostname","has_etcd_data","volumes"}]}` |
+| `restore-confirm` | `{"snapshot","target","nodes","acknowledged","typed"}` | `{"token","expires"}`. `typed` is the cluster's name, `nodes` exactly the control-plane nodes, `acknowledged` exactly the plan's `acknowledge` |
+| `restore-run` | `{"snapshot","target","nodes","acknowledged","confirmation"}` | `202` with the job (`cluster.restore-etcd`). Destructive; the token is single use and bound to the snapshot, the target, the nodes, the volumes each wipe names, the acknowledged points and whether etcd answered |
 | `restore-settle` | `{"typed"}` | `204`. Destructive. Forgets that a recovery was sent, which allows a later restore to wipe again |
 
 The plan is refused with `409 conflict.restore-refused` unless every
-control-plane node is in the inventory, answers and is not locked.
+control-plane node is in the inventory, answers and is not locked, and after a
+recovery was sent also when the target is another node than then.
 
 The job wipes `EPHEMERAL` (and a dedicated `ETCD` volume) on every
 control-plane node that has etcd data, all at once, never `STATE` and never a
-user disk; waits until each has rebooted with no etcd data; uploads the snapshot
-to the target and asks for the recovery; and waits until every control-plane
-node is a voting member. Once a recovery has been sent, no node is wiped by this
-job or a later one until the cluster was seen healthy or an administrator
-settled it. A later run then only sends the snapshot, to empty nodes.
+user disk. Before that, where etcd answers, it takes a snapshot of it (kind
+`restore` in the cluster's snapshots) and wipes nothing if it cannot. It waits
+until each node has rebooted with no etcd data, uploads the snapshot to the
+target, asks for the recovery, and waits until every control-plane node is a
+voting member. Once a recovery has been sent, no node is wiped by this job or a
+later one until the cluster was seen healthy or an administrator settled it. A
+later run then only sends the snapshot, to the same node.
+
+Cancelling this job (`POST /jobs/{id}/cancel`) is for administrators
+(`403 forbidden.role`), and from the wipe until the snapshot has been sent it
+is refused with `409 conflict.restore-refused`.
 
 ### Removing a node from a cluster
 

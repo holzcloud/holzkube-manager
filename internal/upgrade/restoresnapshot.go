@@ -12,15 +12,18 @@ package upgrade
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,7 +67,18 @@ type StagedSnapshot struct {
 	// it matches. One without is a copy of a data directory, and it is restored
 	// with the node's integrity check off.
 	Hashed bool `json:"hashed"`
+
+	// Cluster says whose Kubernetes objects it holds: "match" for this
+	// cluster's, "other" for another authority's, "unknown" when it holds
+	// nothing that says.
+	Cluster string `json:"cluster,omitempty"`
 }
+
+const (
+	snapshotOfThisCluster    = "match"
+	snapshotOfOtherCluster   = "other"
+	snapshotOfUnknownCluster = "unknown"
+)
 
 // tailKeeper hashes everything written to it except the last 32 bytes, which it
 // keeps.
@@ -142,6 +156,8 @@ type restoreRecord struct {
 	RecoverySentAt *time.Time      `json:"recovery_sent_at,omitempty"`
 	RecoveryJob    model.JobID     `json:"recovery_job,omitempty"`
 	RecoveryTarget model.MachineID `json:"recovery_target,omitempty"`
+	// RecoveryBoot is the target's boot time when the recovery was sent.
+	RecoveryBoot time.Time `json:"recovery_boot,omitzero"`
 }
 
 type restoreNode struct {
@@ -159,12 +175,18 @@ type restoreNode struct {
 type RestoreStore struct {
 	dir string
 	fs  FileOps
+
+	// instance is this process. A job confirmed by another one wipes nothing:
+	// the confirmation was for the cluster as it was then.
+	instance string
 }
 
 // NewRestoreStore keeps them under dir. The snapshots are cluster secrets; the
 // files are written by the data directory's own primitives.
 func NewRestoreStore(dir string, ops FileOps) *RestoreStore {
-	return &RestoreStore{dir: dir, fs: ops}
+	raw := make([]byte, 12)
+	_, _ = rand.Read(raw) // documented never to fail
+	return &RestoreStore{dir: dir, fs: ops, instance: hex.EncodeToString(raw)}
 }
 
 func (st *RestoreStore) clusterDir(cluster model.ClusterID) (string, error) {
@@ -175,6 +197,7 @@ func (st *RestoreStore) clusterDir(cluster model.ClusterID) (string, error) {
 }
 
 const (
+	incomingName = "incoming"
 	stagedPrefix = "snapshot-"
 	stagedSuffix = ".db"
 	recordFile   = "record.json"
@@ -190,16 +213,22 @@ func plainSHA(sha string) bool {
 
 // stage checks a snapshot while writing it. Nothing is left behind when the
 // check fails. Older snapshots of the cluster are removed, except the one a
-// restore already under way was started with.
-func (st *RestoreStore) stage(cluster model.ClusterID, r io.Reader, allowUnhashed bool) (StagedSnapshot, error) {
+// restore already under way was started with. The caller holds the cluster, so
+// nothing else is writing here.
+func (st *RestoreStore) stage(
+	cluster model.ClusterID, r io.Reader, allowUnhashed bool, ca []byte, allowOther bool,
+) (StagedSnapshot, error) {
 	dir, err := st.clusterDir(cluster)
 	if err != nil {
+		return StagedSnapshot{}, err
+	}
+	if err := st.removeIncoming(dir); err != nil {
 		return StagedSnapshot{}, err
 	}
 
 	// The name carries the hash, which is known only at the end, so the file
 	// is written under one name and then copied to its own.
-	incoming := filepath.Join(dir, "incoming")
+	incoming := filepath.Join(dir, incomingName)
 	var out StagedSnapshot
 	if _, err := st.fs.WriteStream(incoming, func(w io.Writer) (int64, error) {
 		s, cerr := checkSnapshot(r, w, allowUnhashed)
@@ -209,6 +238,17 @@ func (st *RestoreStore) stage(cluster model.ClusterID, r io.Reader, allowUnhashe
 		return StagedSnapshot{}, err
 	}
 	defer func() { _ = st.fs.Remove(incoming) }()
+
+	facts, err := st.inspect(incoming, out)
+	if err != nil {
+		return StagedSnapshot{}, err
+	}
+	out.Cluster = facts.cluster(ca)
+	if out.Cluster == snapshotOfOtherCluster && !allowOther {
+		return StagedSnapshot{}, refused("this snapshot holds the Kubernetes objects of a cluster with " +
+			"another certificate authority, so it is of another cluster. If it is this one from " +
+			"before its Kubernetes authority was replaced, say so and upload it again")
+	}
 
 	src, _, err := st.fs.Open(incoming)
 	if err != nil {
@@ -225,17 +265,88 @@ func (st *RestoreStore) stage(cluster model.ClusterID, r io.Reader, allowUnhashe
 	if err != nil {
 		return StagedSnapshot{}, err
 	}
+	keep := []string{stagedName(out.SHA256)}
+	if rec != nil {
+		keep = append(keep, stagedName(rec.Snapshot))
+	}
+	return out, st.removeSnapshots(dir, keep...)
+}
+
+// inspect reads the database in a stored file.
+func (st *RestoreStore) inspect(path string, snap StagedSnapshot) (etcdFacts, error) {
+	f, _, err := st.fs.Open(path)
+	if err != nil {
+		return etcdFacts{}, err
+	}
+	defer f.Close() //nolint:errcheck // read only
+	ra, ok := f.(io.ReaderAt)
+	if !ok {
+		return etcdFacts{}, errors.New("upgrade: a stored snapshot cannot be read through to check it")
+	}
+	size := snap.Bytes
+	if snap.Hashed {
+		size -= sha256.Size
+	}
+	return inspectEtcdDB(ra, size)
+}
+
+// cluster says whose snapshot it is, against this cluster's Kubernetes
+// authority in PEM.
+func (f etcdFacts) cluster(ca []byte) string {
+	block, _ := pem.Decode(ca)
+	switch {
+	case len(f.rootCAs) == 0 || block == nil:
+		return snapshotOfUnknownCluster
+	case slices.ContainsFunc(f.rootCAs, func(c []byte) bool { return bytes.Equal(c, block.Bytes) }):
+		return snapshotOfThisCluster
+	}
+	return snapshotOfOtherCluster
+}
+
+func (st *RestoreStore) removeIncoming(dir string) error {
 	entries, err := st.fs.List(dir)
 	if err != nil {
-		return StagedSnapshot{}, err
+		return err
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name, stagedPrefix) && e.Name != stagedName(out.SHA256) &&
-			(rec == nil || e.Name != stagedName(rec.Snapshot)) {
-			_ = st.fs.Remove(filepath.Join(dir, e.Name))
+		if e.Name == incomingName || (st.fs.TempPrefix != "" && strings.HasPrefix(e.Name, st.fs.TempPrefix)) {
+			if err := st.fs.Remove(filepath.Join(dir, e.Name)); err != nil {
+				return err
+			}
 		}
 	}
-	return out, nil
+	return nil
+}
+
+// removeSnapshots removes every stored snapshot but the named ones.
+func (st *RestoreStore) removeSnapshots(dir string, keep ...string) error {
+	entries, err := st.fs.List(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name, stagedPrefix) && !slices.Contains(keep, e.Name) {
+			if err := st.fs.Remove(filepath.Join(dir, e.Name)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// clean removes everything a restore of this cluster left here.
+func (st *RestoreStore) clean(cluster model.ClusterID) error {
+	dir, err := st.clusterDir(cluster)
+	if err != nil {
+		return err
+	}
+	if err := st.forget(cluster); err != nil {
+		return err
+	}
+	if err := st.removeIncoming(dir); err != nil {
+		return err
+	}
+	return st.removeSnapshots(dir)
 }
 
 // open returns a staged snapshot after reading it through once more: what is
@@ -315,4 +426,10 @@ func (st *RestoreStore) forget(cluster model.ClusterID) error {
 		return err
 	}
 	return st.fs.Remove(filepath.Join(dir, recordFile))
+}
+
+// path is where a stored snapshot lies. The caller has had the name checked by
+// open.
+func (st *RestoreStore) path(cluster model.ClusterID, sha string) string {
+	return filepath.Join(st.dir, string(cluster), stagedName(sha))
 }

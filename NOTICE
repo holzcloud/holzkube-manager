@@ -74,6 +74,9 @@ are named to give credit; their authors do not endorse this program.
   support matrix.
 - image-factory (Sidero Labs): the schematic format and installer image names.
 - kubectl (The Kubernetes Authors): drain, rollout status and top behaviour.
+- bbolt (The etcd Authors, MIT): the on-disk page format of an etcd database,
+  which an uploaded snapshot is read through against. No code was taken; one
+  test fixture is a database bbolt wrote.
 
 
 Names of others

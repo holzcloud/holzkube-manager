@@ -274,6 +274,7 @@ type Server struct {
 	// upgrade.go on why they are not scenarios.
 	etcdAlarmType  string
 	etcdNoQuorum   bool
+	etcdSilent     bool
 	upgradeRefuses bool
 	srv            *grpc.Server
 
