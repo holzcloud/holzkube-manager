@@ -124,6 +124,10 @@ var ErrPending = errors.New("hostaction: an order is already waiting for the hel
 // nothing until the check ends, so the new order was not placed.
 var ErrBusy = errors.New("hostaction: the helper is busy with an update check")
 
+// ErrDryRun reports an order a dry-run instance did not place. The update
+// check is still placed: it installs and restarts nothing.
+var ErrDryRun = errors.New("hostaction: this instance runs with --dry-run, so no order was placed")
+
 // ResultWithin is how long after its placement an order the helper took may
 // go without a record for its id before nobody expects one any more. The
 // helper records "started" within milliseconds of taking an order; a minute
@@ -169,6 +173,8 @@ type Order struct {
 
 // Config is what a Box works with.
 type Config struct {
+	// DryRun refuses every order but the update check.
+	DryRun bool
 	// FS is rooted at "/"; the helper's result file is read through it.
 	// Production: os.DirFS("/").
 	FS fs.FS
@@ -313,6 +319,9 @@ func (b *Box) orderPath() string {
 func (b *Box) Place(a Action) (Order, error) {
 	if !a.Known() {
 		return Order{}, fmt.Errorf("hostaction: %q is not a host action", string(a))
+	}
+	if b.cfg.DryRun && a != CheckUpdate {
+		return Order{}, ErrDryRun
 	}
 	if b.cfg.Place == nil {
 		return Order{}, errors.New("hostaction: no placement function was configured")

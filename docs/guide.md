@@ -346,7 +346,7 @@ flag > environment > default.
 | `--tls-cert` | `HOLZKUBE_MANAGER_TLS_CERT` | generated on first run |
 | `--tls-key` | `HOLZKUBE_MANAGER_TLS_KEY` | generated on first run |
 | `--insecure-http` | `HOLZKUBE_MANAGER_INSECURE_HTTP` | `false` |
-| `--dry-run` | `HOLZKUBE_MANAGER_DRY_RUN` | `false`; when on, no change reaches a node and the service sends no alerts |
+| `--dry-run` | `HOLZKUBE_MANAGER_DRY_RUN` | `false`; when on, no change reaches a node or a cluster and the service sends no alerts; see [below](#what---dry-run-refuses) |
 | `--allow-prerelease` | `HOLZKUBE_MANAGER_ALLOW_PRERELEASE` | `false` |
 | `--image-factory` | `HOLZKUBE_MANAGER_IMAGE_FACTORY_URL` | `https://factory.talos.dev` |
 | `--sudo-window` | `HOLZKUBE_MANAGER_SUDO_WINDOW` | `5m` |
@@ -356,6 +356,21 @@ flag > environment > default.
 | `--oidc-client-secret` | `HOLZKUBE_MANAGER_OIDC_CLIENT_SECRET` | (none) |
 | `--oidc-client-secret-file` | `HOLZKUBE_MANAGER_OIDC_CLIENT_SECRET_FILE` | (none) |
 | `--log-level` | `HOLZKUBE_MANAGER_LOG_LEVEL` | `info` |
+
+#### What `--dry-run` refuses
+
+- **Talos:** every call that changes a node, and Wake-on-LAN.
+- **Kubernetes:** every request that changes a cluster, so cordon, drain,
+  restarts, scale, delete, sweep, manifest apply, app power and running a
+  command in a container. Reading, access reviews and requests the API server
+  itself only tries (`dryRun=All`) still go through, so plans and reports are
+  still shown. A power-stop, restart or remove-from-cluster job fails at its
+  first step, before anything is marked or a pod is moved.
+- **This machine:** reboot, power off, restarting the service and updating. The
+  update check still runs.
+
+What holzkube-manager keeps about itself, a setting or a saved address, is
+stored as always.
 
 `--version` and `--help` print and exit; the help output is generated from the
 same table as the flags, so it cannot drift from them. The table above is

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,16 +47,33 @@ func (s *Service) Register(e *jobs.Engine) {
 			if len(p.Members) != 1 {
 				return nil, fmt.Errorf("power: a node job walks one node, and this one names %d", len(p.Members))
 			}
-			return s.nodeSteps(a, j.Cluster, p.Members[0]), nil
+			return s.refuseDryRun(a, p.Members, s.nodeSteps(a, j.Cluster, p.Members[0])), nil
 		})
 		e.Register(ClusterJobKind(a), func(j model.Job) ([]jobs.Step, error) {
 			p, err := planFrom(j.Params)
 			if err != nil {
 				return nil, err
 			}
-			return s.clusterSteps(a, j.Cluster, p.Members), nil
+			return s.refuseDryRun(a, p.Members, s.clusterSteps(a, j.Cluster, p.Members)), nil
 		})
 	}
+}
+
+// refuseDryRun makes the first step of a job that cordons, drains or uncordons
+// fail on a dry-run instance. The transports would refuse the calls anyway, but
+// only after the pods had been asked to move and the store had been marked.
+//
+// Start and enable are left to their own refusals: the magic packet first, the
+// transport for the uncordon. Disabling a node that does not answer writes a
+// mark and nothing else, which a dry run may do.
+func (s *Service) refuseDryRun(a Action, members []member, steps []jobs.Step) []jobs.Step {
+	writes := a == Stop || a == Restart || a == ForceRestart ||
+		(a == Disable && slices.ContainsFunc(members, func(m member) bool { return m.Answered }))
+	if !s.deps.DryRun || !writes || len(steps) == 0 {
+		return steps
+	}
+	steps[0].Do = func(context.Context, *model.Job) error { return kube.ErrDryRun }
+	return steps
 }
 
 // drainOptions is the drain a power action runs.
