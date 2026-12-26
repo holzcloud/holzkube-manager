@@ -361,6 +361,7 @@ func run(args []string) error {
 		// is written to it. Inside the literal, like Drift below.
 		ForgetConfig:     drift.Forget,
 		Dialer:           dialer,
+		Mode:             talosMode,
 		MaintenanceCreds: maintenanceCreds,
 		ClusterCreds:     inv.ClusterCreds,
 		Secrets: func(ctx context.Context, id model.ClusterID) (model.ClusterSecrets, error) {

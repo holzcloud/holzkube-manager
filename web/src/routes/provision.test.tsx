@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Candidate, CandidateDisk, Found, Schematic } from '@/api'
+import { api, type Candidate, type CandidateDisk, type Found, type Schematic } from '@/api'
 import { DiskPicker, FoundTable, PlanStep } from '@/routes/provision'
 
 /**
@@ -227,6 +227,7 @@ describe('the schematic control on the plan step', () => {
   }
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -304,5 +305,47 @@ describe('the schematic control on the plan step', () => {
     await user.click(screen.getByRole('combobox', { name: 'Image Factory schematic' }))
     const option = await screen.findByRole('option', { name: /workers/ })
     expect(option).not.toHaveTextContent('filed under another cluster')
+  })
+
+  /**
+   * The apply is an admin's: it sends the cluster's CA keys to an address the
+   * request names. The server refuses everyone else; the screen does not offer
+   * them a button that could only answer "you may not".
+   */
+  async function planAs(role: 'admin' | 'operator') {
+    vi.spyOn(api, 'me').mockResolvedValue({ id: 'u', username: 'u', role, dry_run: false } as never)
+    vi.spyOn(api.provision, 'plan').mockResolvedValue({
+      install_image: 'ghcr.io/siderolabs/installer:v1.13.9',
+      control_plane_after: 1,
+      bootstrap: false,
+      warnings: [],
+      maintenance_warning: '',
+      cni_notice: '',
+    } as never)
+    stub([], [{ id: HOMELAB, name: 'homelab' }])
+    const user = userEvent.setup()
+
+    renderPlan()
+
+    await user.click(await screen.findByRole('combobox', { name: 'Cluster' }))
+    await user.click(await screen.findByRole('option', { name: 'homelab' }))
+    await user.click(screen.getByRole('button', { name: 'Show me what this would do' }))
+    await screen.findByText('ghcr.io/siderolabs/installer:v1.13.9')
+  }
+
+  it('offers an admin the confirmation and the apply', async () => {
+    await planAs('admin')
+
+    expect(
+      await screen.findByRole('button', { name: 'Provision this machine' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows an operator the plan and no way to apply it', async () => {
+    await planAs('operator')
+
+    expect(await screen.findByText(/takes an admin/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Provision this machine' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/to confirm/)).not.toBeInTheDocument()
   })
 })
