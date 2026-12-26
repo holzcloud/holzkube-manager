@@ -195,6 +195,11 @@ type Preview struct {
 	// changed the node in between. It is a precondition and not a permission, and
 	// it is no secret.
 	BaseDigest string `json:"base_digest"`
+
+	// AdminOnly is the changed paths that only an Admin may change, taken from
+	// the unredacted comparison. It is for the authorization of an apply and is
+	// not part of the response.
+	AdminOnly []string `json:"-"`
 }
 
 // Plan computes the diff, the mode and the validation for a set of patches
@@ -211,6 +216,11 @@ func (s *Service) Plan(ctx context.Context, id model.MachineID, patches []string
 	}
 
 	diff, err := Compare(base, patched)
+	if err != nil {
+		return Preview{}, err
+	}
+
+	adminOnly, err := adminOnlyChanges(base, patched)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -236,6 +246,7 @@ func (s *Service) Plan(ctx context.Context, id model.MachineID, patches []string
 		Verdict:    ModeFor(diff.Paths),
 		Result:     string(redacted),
 		BaseDigest: snap.Digest,
+		AdminOnly:  adminOnly,
 	}
 
 	// Idempotence is checked per plan rather than per patch, because what the

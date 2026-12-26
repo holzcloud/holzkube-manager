@@ -694,21 +694,26 @@ machine in maintenance mode has no certificate authority that would tell it apar
 from a server set up to receive them. An operator may scan, inspect and plan; the
 confirmation and the button are shown only to admins.
 
-**What an operator can still reach.** An operator may change a node's machine
-configuration, and some of that is as powerful as the admin-only routes above:
-files and pods that run as root on the node, manifests the cluster applies at
-boot, trust roots, and where images are pulled from. An apply whose diff touches
-those paths (`.machine.files`, `.machine.pods`, `.machine.udev`,
-`.machine.registries`, `.machine.install`, the CA and token fields,
-`.machine.kubelet.extraMounts`/`extraArgs`/`extraConfig`, and
-`.cluster.inlineManifests`, `extraManifests`, `apiServer`, `controllerManager`,
-`scheduler`, `etcd`) is refused with 403 unless an admin makes it. So is every
-change to a document beside the first one (`KubeletConfig`,
-`RegistryMirrorConfig`, `TrustedRootsConfig`, `HostnameConfig` and so on):
-since Talos v1.14 that is where much of a configuration lives. The list for the
-first document is
-a deny-list and cannot be complete: treat an operator as someone who can
-reach the nodes, and give the role to people you would give them to.
+**What an operator can change on a node.** An operator may apply a change to a
+node's machine configuration only if every changed path is one of these, in the
+first document:
+
+- `.machine.network`
+- `.machine.time`
+- `.machine.certSANs`
+- `.machine.nodeLabels`, `.machine.nodeAnnotations`, `.machine.nodeTaints`
+- `.machine.kubelet.nodeIP`
+
+Anything else is refused with 403 unless an admin makes it: files, pods, images,
+manifests, secrets, tokens and certificate authorities, kernel settings,
+features, the cluster section. So is every change to a document beside the first
+one (`KubeletConfig`, `RegistryMirrorConfig`, `TrustedRootsConfig`,
+`HostnameConfig` and so on). Since Talos v1.14 that is where much of a
+configuration lives, so on such a node the hostname, for example, is an admin's.
+The decision is made on the unredacted comparison, so replacing one secret with
+another counts as a change although the plan shows both as redacted; the refusal
+names paths and never values. An operator who can change a node's network can
+still redirect its traffic: give the role to people you would give the nodes to.
 
 Every route names the least privileged role that may use it, and **a route that
 names none cannot be registered**: the process refuses to start. A permission
