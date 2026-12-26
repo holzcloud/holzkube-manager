@@ -1,5 +1,43 @@
 [
   {
+    "version": "v0.12.10",
+    "date": "2026-12-26",
+    "changes": [
+      {
+        "icon": "🔒",
+        "text": "Security: an operator account could have the cluster's private CA keys sent to an address of its choosing, through provisioning. Provisioning a machine is now admin-only. If you have operator accounts, treat the cluster secrets as possibly exposed to them, check the audit log for provisioning runs, and consider rotating the cluster CA."
+      },
+      {
+        "icon": "🔒",
+        "text": "Security: an operator could get admin-only configuration changes through: by replacing a secret, by hiding a change between two strings that look like a private key, or through paths missing from the list. Operators may now change only network, time, certificate names, node labels, annotations, taints and the kubelet node IP. Everything else needs an admin."
+      },
+      {
+        "icon": "🔒",
+        "text": "Security: --dry-run now also holds for provisioning, for every Kubernetes change, and for the host's reboot, shutdown, restart and update buttons."
+      },
+      {
+        "icon": "🛠️",
+        "text": "Talos upgrades still could not succeed: the installer ran but the node was never restarted. Each node is now drained, restarted into the new system and uncordoned. Talos 1.12 can be upgraded too. On 1.13 and newer, a worker with a pod that no controller owns is refused before anything is installed."
+      },
+      {
+        "icon": "🛠️",
+        "text": "Configuration changes offer only the apply modes the node's Talos has: on 1.14 and newer there is no \"reboot\" mode, so the change is staged and you restart the node. \"Try\" reverts after 60 seconds whether or not the node stayed reachable, and now says so."
+      },
+      {
+        "icon": "🛠️",
+        "text": "A reset of named user disks was always refused by the node. The kernel log panel started empty and the support bundle lacked its history. An etcd restore onto a node that still has etcd data is now refused before anything is uploaded, with the steps to take."
+      },
+      {
+        "icon": "📝",
+        "text": "The reset option \"Everything\" never wiped user disks, although it said so. The text is corrected; what it wipes is unchanged."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. All of this is proven against simulators, not against a real node; try an upgrade on one worker first. A Talos upgrade job that is running while holzkube-manager updates is parked. Talos v1.15.0 serves the same installer image with and without SecureBoot, so stay on 1.14 if you rely on SecureBoot. The product is alpha and breaking changes are possible in any release."
+      }
+    ]
+  },
+  {
     "version": "v0.12.9",
     "date": "2026-12-24",
     "changes": [
