@@ -435,7 +435,7 @@ func describeReset(o talos.ResetOptions) string {
 	var b strings.Builder
 	switch o.Mode {
 	case "all":
-		b.WriteString("wiped every disk")
+		b.WriteString("wiped the system disk, no other disks")
 	case "system-disk":
 		b.WriteString("wiped the system disk")
 	case "user-disks":
