@@ -338,10 +338,13 @@ func TestDryRunRefusesTheMutationsThatAreNotInTheMutationClass(t *testing.T) {
 		"/machine.LifecycleService/Upgrade",
 		"/machine.ImageService/Pull",
 		"/machine.MachineService/ImagePull",
+		"/machine.MachineService/Upgrade",
 		"/machine.MachineService/EtcdRecover",
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-		err := callRPC(ctx, cc, method, map[string]bool{method: !strings.HasSuffix(method, "/ImagePull")})
+		err := callRPC(ctx, cc, method, map[string]bool{
+			method: !strings.HasSuffix(method, "/ImagePull") && method != "/machine.MachineService/Upgrade",
+		})
 		cancel()
 
 		if !errors.Is(err, talos.ErrDryRun) {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
+	"github.com/siderolabs/talos/pkg/machinery/client"
 )
 
 // The upgrade RPCs.
@@ -31,8 +32,8 @@ import (
 // LifecycleService is the service the streaming upgrade lives on.
 //
 // It is separate from MachineService because Talos v1.13 moved install and
-// upgrade onto it, and the deprecated MachineService.Upgrade is the one this
-// package does *not* call -- see Upgrade.
+// upgrade onto it. The deprecated MachineService.Upgrade is called only for a
+// node that does not have this service -- see UpgradeLegacy.
 const lifecycleService = "/machine.LifecycleService/"
 
 // imageService is where Talos v1.13 moved the image calls.
@@ -43,6 +44,7 @@ const imageService = "/machine.ImageService/"
 const (
 	MethodLifecycleUpgrade = lifecycleService + "Upgrade"
 	MethodImagePull        = imageService + "Pull"
+	MethodLegacyUpgrade    = machineService + "Upgrade"
 )
 
 // UpgradeProgress is one line of the node's own account of an upgrade.
@@ -141,6 +143,9 @@ func (c *ClusterClient) pull(ctx context.Context, into *common.ContainerdInstanc
 //
 // The image must already be on the node. See ImagePull.
 //
+// It runs the installer and does not restart the node: the caller calls Reboot
+// once the installer has exited zero, as talosctl does.
+//
 // The caller must Close the returned stream.
 func (c *ClusterClient) Upgrade(ctx context.Context, ref string) (*UpgradeStream, error) {
 	if ref == "" {
@@ -159,6 +164,15 @@ func (c *ClusterClient) Upgrade(ctx context.Context, ref string) (*UpgradeStream
 		return nil, err
 	}
 	return &UpgradeStream{s: s, cancel: cancel}, nil
+}
+
+// UpgradeLegacy is the upgrade of a node without LifecycleService, which is
+// Talos 1.12 (the stream of Upgrade then fails with codes.Unimplemented). The
+// node answers, then installs and restarts on its own: the caller must not
+// reboot it. It is deprecated and goes in Talos 1.18.
+func (c *ClusterClient) UpgradeLegacy(ctx context.Context, ref string) error {
+	_, err := c.conn.c.UpgradeWithOptions(ctx, client.WithUpgradeImage(ref)) //nolint:staticcheck // Talos 1.12 only
+	return err
 }
 
 // Recv returns the next line of the upgrade's output.
@@ -199,14 +213,12 @@ func (u *UpgradeStream) Close() error {
 // endings, and getting the third one wrong is the failure this whole file is
 // about:
 //
-//   - io.EOF, which means the node stopped talking. That is the ordinary end
-//     of a successful upgrade and also what a node that fell over looks like.
+//   - io.EOF, the end of the stream. Success is the exit code zero before it,
+//     which the caller has to see in onLine.
 //   - a non-zero exit code, which is the installer refusing. That is a
 //     failure, and the node is still running what it was running.
-//   - any other error, which is the connection going away mid-upgrade. It is
-//     reported as-is and is deliberately **not** turned into a failure: the
-//     upgrade may well be proceeding, and the node is the only thing that can
-//     say.
+//   - any other error, which is the connection going away mid-upgrade or a
+//     node without this service. It is reported as it came.
 func (u *UpgradeStream) Drain(onLine func(UpgradeProgress)) error {
 	for {
 		p, err := u.Recv()

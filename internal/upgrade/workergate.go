@@ -162,9 +162,8 @@ func decideWorker(in WorkerInput) WorkerVerdict {
 		for _, r := range in.Refusals {
 			held = append(held, r.Pod+": "+r.Reason)
 		}
-		reasons = append(reasons, fmt.Sprintf("%s would be held on %s: %s. Talos drains a worker itself when "+
-			"it upgrades and gives up after five minutes and goes on, so a budget would not protect a pod "+
-			"through this upgrade. Raise the replica count of the workload, loosen the budget or move the "+
+		reasons = append(reasons, fmt.Sprintf("%s would be held on %s: %s. The restart of an upgrade does not "+
+			"wait for a budget, so a budget would not protect a pod through this upgrade. Raise the replica count of the workload, loosen the budget or move the "+
 			"load, then start the upgrade again",
 			podCount(len(in.Refusals)), in.Node, strings.Join(held, "; ")))
 	}

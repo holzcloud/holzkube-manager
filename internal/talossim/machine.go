@@ -13,6 +13,7 @@ import (
 	"hash/fnv"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -69,6 +70,9 @@ type nodeState struct {
 
 	reboots  int
 	lastBoot time.Time
+
+	// installed is a version written to disk and not booted yet.
+	installed string
 
 	// images is what ImagePull has put on this node. Upgrade refuses a
 	// reference that is not here, which is what makes the two-call shape the
@@ -223,24 +227,26 @@ func (n *nodeState) hasImage(ref string) bool {
 	return n.images[ref]
 }
 
-// upgradeTo is what makes an upgrade observable.
-//
-// It changes what Version reports, and the reason it is a state change rather
-// than a streamed line is the whole of the post-upgrade version check: a node
-// that streamed an upgrade's output and then reported the same version it
-// reported before has not upgraded, and nothing about the stream says so. A
-// simulator that only streamed could not tell the two apart, and neither could
-// a test written against it.
-//
-// The reboot counter advances too, because a node that has installed a new
-// system reboots into it -- and the uptime that follows from it is what the
-// reboot job's own verification reads.
-func (n *nodeState) upgradeTo(version string) {
+// install records a new system on disk. What the node reports does not change
+// until it boots into it.
+func (n *nodeState) install(version string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.version = version
-	n.reboots++
-	n.lastBoot = n.now().Add(n.bootTakes)
+	n.installed = version
+}
+
+// bootInstalled makes a boot run what was installed. The caller holds mu.
+func (n *nodeState) bootInstalled() {
+	if n.installed != "" {
+		n.version, n.installed = n.installed, ""
+	}
+}
+
+// isTalos112 is a node older than the APIs Talos 1.13 added.
+func (n *nodeState) isTalos112() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return strings.HasPrefix(strings.TrimPrefix(n.version, "v"), "1.12.")
 }
 
 // removeMember drops a member from this node's idea of the etcd membership.
@@ -421,6 +427,7 @@ func (n *nodeState) reboot(mode string) {
 	case n.stayUp:
 		// Accepted, and nothing happened.
 	default:
+		n.bootInstalled()
 		n.lastBoot = n.now().Add(n.bootTakes)
 	}
 }
@@ -449,6 +456,7 @@ func (n *nodeState) powerOn() {
 	}
 	n.powerOns++
 	n.poweredOff = false
+	n.bootInstalled()
 	n.lastBoot = n.now().Add(n.bootTakes)
 }
 
@@ -474,6 +482,7 @@ func (n *nodeState) reset(reboot bool) {
 	defer n.mu.Unlock()
 
 	n.resets++
+	n.installed = ""
 	n.bootstrapped = false
 	n.ring.leave(n.hostname)
 	n.appliedConfigs = 0
