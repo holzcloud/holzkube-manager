@@ -231,7 +231,10 @@ must satisfy **all three** conditions simultaneously. Failing any one gives
 `403` with code `csrf.precondition-unmet`.
 
 1. `Content-Type: application/json`, optionally with parameters
-   (`; charset=utf-8` is accepted).
+   (`; charset=utf-8` is accepted). The snapshot upload
+   (`/machines/{id}/etcd/restore`) sends a file and also accepts
+   `application/octet-stream`, which is not an encoding an HTML form can send
+   either.
 2. `X-Holzkube-Manager-CSRF: 1` — the value is checked, not just the header's presence.
    Any other value is a refusal, so a client cannot drift to `true` and only
    discover it later.

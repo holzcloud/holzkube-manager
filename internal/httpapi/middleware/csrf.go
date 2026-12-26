@@ -25,6 +25,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -66,7 +67,8 @@ const (
 //
 // It is a predicate passed in rather than a check made here, so that the
 // decision is visible at the composition root next to the rest of the chain.
-func CSRF(exempt func(*http.Request) bool, deny func(http.ResponseWriter, *http.Request, error)) Middleware {
+func CSRF(exempt func(*http.Request) bool, deny func(http.ResponseWriter, *http.Request, error),
+	alsoAccept ...string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !IsMutating(r.Method) {
@@ -77,7 +79,7 @@ func CSRF(exempt func(*http.Request) bool, deny func(http.ResponseWriter, *http.
 				next.ServeHTTP(w, r)
 				return
 			}
-			if err := checkCSRF(r); err != nil {
+			if err := checkCSRF(r, alsoAccept...); err != nil {
 				if deny != nil {
 					deny(w, r, err)
 				}
@@ -98,8 +100,8 @@ func IsMutating(method string) bool {
 	}
 }
 
-func checkCSRF(r *http.Request) error {
-	if err := checkContentType(r); err != nil {
+func checkCSRF(r *http.Request, alsoAccept ...string) error {
+	if err := checkContentType(r, alsoAccept...); err != nil {
 		return err
 	}
 	if got := r.Header.Get(CSRFHeader); got != CSRFHeaderValue {
@@ -112,13 +114,13 @@ func checkCSRF(r *http.Request) error {
 }
 
 // checkContentType requires JSON, tolerating parameters such as a charset.
-func checkContentType(r *http.Request) error {
+func checkContentType(r *http.Request, alsoAccept ...string) error {
 	ct := r.Header.Get("Content-Type")
 	if ct == "" {
 		return errors.New("missing Content-Type; mutating requests must send application/json")
 	}
 	mediaType, _, err := mime.ParseMediaType(ct)
-	if err != nil || mediaType != "application/json" {
+	if err != nil || (mediaType != "application/json" && !slices.Contains(alsoAccept, mediaType)) {
 		return errors.New("Content-Type must be application/json")
 	}
 	return nil

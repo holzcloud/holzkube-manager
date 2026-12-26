@@ -190,6 +190,7 @@ func upgradeRoutes(d httpapi.Deps) []httpapi.Route {
 			MinRole:         model.RoleAdmin,
 			Destructive:     true,
 			Action:          "etcd.restore",
+			BytesBody:       true,
 			// The most destructive route in the product used to be the one
 			// the read-only lock did not see: it is a machine route, and it
 			// declared no cluster. The cluster is the machine's, read from
