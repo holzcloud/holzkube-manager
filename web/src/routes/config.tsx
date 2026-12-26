@@ -6,6 +6,7 @@ import { createRoute } from '@tanstack/react-router'
 import { AlertTriangle, Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type ConfigPreview, type Machine } from '@/api'
+import { PowerMenu } from '@/components/PowerMenu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -206,6 +207,7 @@ function NodeConfig({ machine, machineID }: { machine?: Machine; machineID: stri
           key={planSeq}
           preview={preview}
           machineID={machineID}
+          nodeName={machine?.hostname.value || machineID.slice(0, 8)}
           cluster={machine?.cluster ?? ''}
           patch={patch}
           refusal={refusal}
@@ -229,10 +231,14 @@ function NodeConfig({ machine, machineID }: { machine?: Machine; machineID: stri
  * - a `.machine.install` change, which applies, reports success and does
  *   nothing until the next install;
  * - a network change, which gets the rollback timer and its countdown.
+ *
+ * Which modes are offered depends on the node's Talos version, as the verdict
+ * reports it.
  */
 function PreviewCard({
   preview,
   machineID,
+  nodeName,
   cluster,
   patch,
   refusal,
@@ -242,6 +248,7 @@ function PreviewCard({
 }: {
   preview: ConfigPreview
   machineID: string
+  nodeName: string
   cluster: string
   patch: string
   refusal: string
@@ -252,6 +259,9 @@ function PreviewCard({
   const queryClient = useQueryClient()
   const [mode, setMode] = useState(preview.verdict.mode)
   const [applied, setApplied] = useState('')
+  // Set once a staged apply landed on a node that has no reboot mode: the
+  // restart is then the second half of the change.
+  const [awaitsRestart, setAwaitsRestart] = useState(false)
   const [failure, setFailure] = useState('')
 
   const apply = useMutation({
@@ -259,6 +269,7 @@ function PreviewCard({
     onSuccess: (r) => {
       setApplied(`Applied in ${r.mode} mode. ${r.details}`)
       setFailure('')
+      setAwaitsRestart(mode === 'staged' && !preview.verdict.reboot_mode_available)
       void queryClient.invalidateQueries({ queryKey: ['config', machineID] })
     },
     onError: (e: Error) => {
@@ -367,7 +378,9 @@ function PreviewCard({
                 <SelectItem value="no-reboot">no-reboot</SelectItem>
                 <SelectItem value="try">try (rollback timer)</SelectItem>
                 <SelectItem value="staged">staged (next boot)</SelectItem>
-                <SelectItem value="reboot">reboot</SelectItem>
+                {preview.verdict.reboot_mode_available && (
+                  <SelectItem value="reboot">reboot</SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -392,6 +405,15 @@ function PreviewCard({
               before the next change.
             </p>
           </>
+        )}
+        {awaitsRestart && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="max-w-prose">
+              The change is staged and not yet active. Restart the node to bring it into effect.
+            </p>
+            {/* The same restart, with its confirmation, as on the node's page. */}
+            <PowerMenu target={{ kind: 'node', machine: machineID, name: nodeName }} />
+          </div>
         )}
         {failure !== '' && <p className="text-destructive">{failure}</p>}
       </CardContent>
@@ -422,8 +444,8 @@ function TryCountdown({ seconds, running }: { seconds: number; running: boolean 
   return (
     <p className="text-sm text-muted-foreground">
       {running
-        ? `Rolls back in ${left}s unless the node stays reachable.`
-        : `The node will undo this after ${seconds}s if it becomes unreachable.`}
+        ? `Rolls back in ${left}s.`
+        : `The node will undo this after ${seconds}s, whether or not it stays reachable.`}
     </p>
   )
 }

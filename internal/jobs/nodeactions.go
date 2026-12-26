@@ -62,10 +62,10 @@ func AfterReboot(fn func(model.MachineID)) NodeOption {
 	return func(o *nodeOptions) { o.afterReboot = fn }
 }
 
-// afterRebooted wraps a reboot step so that hook runs when the node is known to
+// AfterRebooted wraps a reboot step so that hook runs when the node is known to
 // have rebooted. It adds no step: a job record written by an older build has two
 // steps, and a rebuilt list of three would park it.
-func afterRebooted(s Step, id model.MachineID, hook func(model.MachineID)) Step {
+func AfterRebooted(s Step, id model.MachineID, hook func(model.MachineID)) Step {
 	if hook == nil {
 		return s
 	}
@@ -99,7 +99,7 @@ func RegisterNodeActions(e *Engine, connect Connector, opts ...NodeOption) {
 	e.Register(model.JobReboot, func(j model.Job) ([]Step, error) {
 		return []Step{
 			ReachableStep(connect, j.Machine),
-			afterRebooted(RebootStep(connect, j.Machine, false), j.Machine, o.afterReboot),
+			AfterRebooted(RebootStep(connect, j.Machine, false), j.Machine, o.afterReboot),
 		}, nil
 	})
 

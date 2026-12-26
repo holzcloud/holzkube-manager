@@ -52,6 +52,9 @@ type spec struct {
 }
 
 type rig struct {
+	rebootedMu sync.Mutex
+	rebooted   []model.MachineID
+
 	t      *testing.T
 	st     store.Store
 	svc    *power.Service
@@ -211,6 +214,7 @@ func newRig(t *testing.T, specs []spec, kopts kubesim.Options) *rig {
 		Machines:     machines,
 		Gate:         upgrade.NewGate(connect, controlPlanes),
 		Waker:        r.waker,
+		AfterReboot:  r.noteReboot,
 		PollInterval: 20 * time.Millisecond,
 		BootBudget:   4 * time.Second,
 		KubeBudget:   2 * time.Second,
@@ -225,6 +229,18 @@ func newRig(t *testing.T, specs []spec, kopts kubesim.Options) *rig {
 		}
 	}
 	return r
+}
+
+func (r *rig) noteReboot(id model.MachineID) {
+	r.rebootedMu.Lock()
+	defer r.rebootedMu.Unlock()
+	r.rebooted = append(r.rebooted, id)
+}
+
+func (r *rig) rebootedNodes() []model.MachineID {
+	r.rebootedMu.Lock()
+	defer r.rebootedMu.Unlock()
+	return slices.Compact(slices.Sorted(slices.Values(r.rebooted)))
 }
 
 // restart is the daemon going away and coming back: the running engine is

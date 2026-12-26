@@ -48,6 +48,9 @@ type nodeState struct {
 	hostname string
 	version  string
 
+	// staged is a configuration waiting for the next boot.
+	staged []byte
+
 	bootstrapped   bool
 	bootstrapCalls int
 
@@ -513,6 +516,27 @@ func (n *nodeState) bootTime() time.Time {
 
 // applyConfig records an applied machine configuration. A dry run is not an
 // application and is not recorded by the caller.
+// stage remembers the configuration for the next boot; nil forgets it.
+func (n *nodeState) stage(raw []byte) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.staged = bytes.Clone(raw)
+}
+
+// takeStaged hands over the staged configuration if this boot happened.
+func (n *nodeState) takeStaged() []byte {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if n.stayUp || n.stayDown {
+		return nil
+	}
+	staged := n.staged
+	n.staged = nil
+	return staged
+}
+
 func (n *nodeState) applyConfig() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -912,6 +936,12 @@ func (m *machineService) ApplyConfiguration(ctx context.Context, req *machine.Ap
 		return nil, status.Error(codes.InvalidArgument, "talossim: empty machine configuration")
 	}
 
+	// The mode is checked before a dry run is answered, as on a real node.
+	mode, err := m.server.applyMode(ctx, req.GetMode(), req.GetData())
+	if err != nil {
+		return nil, err
+	}
+
 	details := "configuration applied"
 	if req.GetDryRun() {
 		details = "dry run: configuration validated, nothing written"
@@ -930,17 +960,32 @@ func (m *machineService) ApplyConfiguration(ctx context.Context, req *machine.Ap
 		// serve back, and it keeps the old behaviour of counting the apply.
 		// That is also the surface the provisioning path uses, which applies
 		// through maintenance mode rather than here.
+		//
+		// A staged one is only written for the next boot: the active
+		// configuration stays what it was until the node has rebooted.
 		if m.server.opts.Cluster != nil {
-			if err := m.server.setMachineConfig(ctx, req.GetData()); err != nil {
-				return nil, status.Error(codes.InvalidArgument, err.Error())
+			if mode == machine.ApplyConfigurationRequest_STAGED {
+				if err := checkConfig(req.GetData()); err != nil {
+					return nil, status.Error(codes.InvalidArgument, err.Error())
+				}
+				m.server.node.stage(req.GetData())
+			} else {
+				m.server.node.stage(nil)
+				if err := m.server.setMachineConfig(ctx, req.GetData()); err != nil {
+					return nil, status.Error(codes.InvalidArgument, err.Error())
+				}
 			}
+		}
+		//nolint:staticcheck // the node's own reboot mode, up to v1.13
+		if mode == machine.ApplyConfigurationRequest_REBOOT && !m.server.opts.Maintenance {
+			m.server.node.reboot(machine.RebootRequest_DEFAULT.String())
 		}
 	}
 
 	return &machine.ApplyConfigurationResponse{
 		Messages: []*machine.ApplyConfiguration{{
 			Metadata:    m.server.node.metadata(),
-			Mode:        req.GetMode(),
+			Mode:        mode,
 			ModeDetails: details,
 		}},
 	}, nil
@@ -949,12 +994,19 @@ func (m *machineService) ApplyConfiguration(ctx context.Context, req *machine.Ap
 // Reboot restarts the node. etcd data survives, so a bootstrapped node comes
 // back bootstrapped; what moves is the last-boot timestamp the service list
 // reports.
-func (m *machineService) Reboot(_ context.Context, req *machine.RebootRequest) (*machine.RebootResponse, error) {
+func (m *machineService) Reboot(ctx context.Context, req *machine.RebootRequest) (*machine.RebootResponse, error) {
 	if err := m.server.node.up(); err != nil {
 		return nil, err
 	}
 
 	m.server.node.reboot(req.GetMode().String())
+
+	// The boot is what applies a staged configuration.
+	if staged := m.server.node.takeStaged(); staged != nil {
+		if err := m.server.setMachineConfig(ctx, staged); err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	}
 
 	// ip_changes_on_reboot models a DHCP lease that did not survive the reboot.
 	// The rebind happens before the reply is written and severs this connection

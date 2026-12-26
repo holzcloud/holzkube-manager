@@ -66,6 +66,10 @@ type Deps struct {
 	// cluster survive losing that node.
 	Gate *upgrade.Gate
 
+	// AfterReboot, if set, runs for each node known to have rebooted here: a
+	// configuration staged for the next boot is no longer waiting.
+	AfterReboot func(model.MachineID)
+
 	// Waker sends Wake-on-LAN.
 	Waker Waker
 
