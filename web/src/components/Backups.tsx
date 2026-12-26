@@ -52,6 +52,7 @@ const PRESETS: { value: string; label: string }[] = [
 const KIND_LABEL: Record<string, string> = {
   scheduled: 'scheduled',
   upgrade: 'before an upgrade',
+  restore: 'before a restore',
 }
 
 export function intervalLabel(interval: string): string {

@@ -32,6 +32,7 @@ import (
 // destructive route needs.
 
 type upgradeHarness struct {
+	restoreDir string
 	*inventoryHarness
 	machine model.MachineID
 }
@@ -97,8 +98,11 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 	}
 	t.Cleanup(func() { _ = sim.Close() })
 
+	var store *fsstore.Store
+	restoreDir := t.TempDir()
 	h := newHarness(t, append([]harnessOpt{
 		withInventory(func(st *fsstore.Store) *inventory.Service {
+			store = st
 			return inventory.New(inventory.Deps{
 				Store:  st,
 				Dialer: talos.NewDirectDialer(sim.Port()),
@@ -134,14 +138,23 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 					return "factory.example/" + repo + "/" + schematicID + ":" + version, nil
 				},
 			}
-			deps.Restores = upgrade.NewRestoreStore(t.TempDir(), snapshotOps())
+			deps.Restores = upgrade.NewRestoreStore(restoreDir, snapshotOps())
+			deps.Snapshots = upgrade.NewSnapshotStore(t.TempDir(), snapshotOps(), time.Now)
+			deps.ClusterCA = func(ctx context.Context, cluster model.ClusterID) ([]byte, error) {
+				sec, err := store.ClusterSecrets().Get(ctx, cluster)
+				if err != nil {
+					return nil, err
+				}
+				return sec.K8sCACrt, nil
+			}
+			deps.ClusterLocked = h.inv.CheckLock
 			deps.RestorePoll = 10 * time.Millisecond
 			upgrade.Register(h.jobs, deps)
 			deps.Gate = upgrade.NewGate(deps.Connect, h.inv.ControlPlanesOf)
 
 			svc := upgrade.NewService(deps, func(context.Context) ([]string, error) {
 				return []string{"v1.13.9", "v1.14.0", "v1.14.1", "v1.15.0-rc.1"}, nil
-			}).WithSnapshots(upgrade.NewSnapshotStore(t.TempDir(), snapshotOps(), time.Now))
+			}).WithSnapshots(deps.Snapshots)
 			if opts.KubernetesReleases != nil {
 				svc.WithKubernetesReleases(opts.KubernetesReleases)
 			}
@@ -165,7 +178,7 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 	}
 
 	ih := &inventoryHarness{harness: h, sim: sim, cluster: cl}
-	uh := &upgradeHarness{inventoryHarness: ih, machine: ih.adoptedMachine(t)}
+	uh := &upgradeHarness{inventoryHarness: ih, machine: ih.adoptedMachine(t), restoreDir: restoreDir}
 
 	// etcd has to be running for the health gate and the member list to have
 	// anything to read. A node that was never bootstrapped refuses every Etcd*

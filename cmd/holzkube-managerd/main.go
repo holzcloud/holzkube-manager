@@ -496,12 +496,44 @@ func run(args []string) error {
 				}
 				return out, err
 			},
-			Remove:   fsstore.RemoveFile,
-			ReadFile: fsstore.ReadFile,
-			Open:     fsstore.OpenFile,
+			Remove:     fsstore.RemoveFile,
+			TempPrefix: fsstore.TempPrefix,
+			ReadFile:   fsstore.ReadFile,
+			Open:       fsstore.OpenFile,
 		},
 	)
 
+	// One store: it refuses a second snapshot of a cluster while one is being
+	// taken, which two of them would not know about each other.
+	snapshots := upgrade.NewSnapshotStore(
+		filepath.Join(cfg.DataDir, backup.UpgradeSnapshotsDirName),
+		upgrade.FileOps{
+			WriteStream: fsstore.WriteStreamAtomic,
+			List: func(dir string) ([]upgrade.DirFile, error) {
+				entries, err := fsstore.ListDir(dir)
+				out := make([]upgrade.DirFile, 0, len(entries))
+				for _, e := range entries {
+					out = append(out, upgrade.DirFile{Name: e.Name, Size: e.Size, IsDir: e.IsDir})
+				}
+				return out, err
+			},
+			Remove:     fsstore.RemoveFile,
+			TempPrefix: fsstore.TempPrefix,
+			ReadFile:   fsstore.ReadFile,
+			Open:       fsstore.OpenFile,
+			FreeBytes:  fsstore.FreeBytes,
+		},
+		time.Now,
+	)
+	upgradeDeps.Snapshots = snapshots
+	upgradeDeps.ClusterCA = func(ctx context.Context, cluster model.ClusterID) ([]byte, error) {
+		sec, err := st.ClusterSecrets().Get(ctx, cluster)
+		if err != nil {
+			return nil, err
+		}
+		return sec.K8sCACrt, nil
+	}
+	upgradeDeps.ClusterLocked = inv.CheckLock
 	upgrade.Register(engine, upgradeDeps)
 	// Draining a node. The client is a function
 	// rather than a value because a job outlives the request that submitted it
@@ -590,26 +622,7 @@ func run(args []string) error {
 			return nil, errors.New("this instance was started without an Image Factory client")
 		}
 		return factory.Versions(ctx)
-	}).WithKubernetesReleases(k8sReleases.Newest).WithSnapshots(upgrade.NewSnapshotStore(
-		filepath.Join(cfg.DataDir, backup.UpgradeSnapshotsDirName),
-		upgrade.FileOps{
-			WriteStream: fsstore.WriteStreamAtomic,
-			List: func(dir string) ([]upgrade.DirFile, error) {
-				entries, err := fsstore.ListDir(dir)
-				out := make([]upgrade.DirFile, 0, len(entries))
-				for _, e := range entries {
-					out = append(out, upgrade.DirFile{Name: e.Name, Size: e.Size, IsDir: e.IsDir})
-				}
-				return out, err
-			},
-			Remove:     fsstore.RemoveFile,
-			TempPrefix: fsstore.TempPrefix,
-			ReadFile:   fsstore.ReadFile,
-			Open:       fsstore.OpenFile,
-			FreeBytes:  fsstore.FreeBytes,
-		},
-		time.Now,
-	))
+	}).WithKubernetesReleases(k8sReleases.Newest).WithSnapshots(snapshots)
 
 	// The scheduled etcd snapshots: the job kind, the standing the overview
 	// reads, and (further down, after Resume) the scheduler itself.

@@ -83,6 +83,9 @@ func TestEveryAllowlistedActionIsAReachableRoute(t *testing.T) {
 		// OIDC callback, a GET, which the audit middleware does not record;
 		// the handler writes the record itself.
 		"user.identity-link",
+		// Which file an automated restore took in: known only once the body
+		// has been read, so the upload's handler writes it itself.
+		"etcd.restore-snapshot-stored",
 	} {
 		emitted[action] = true
 	}
