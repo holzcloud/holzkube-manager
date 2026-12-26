@@ -113,6 +113,12 @@ type Route struct {
 	// window has been refreshed and a held response is not a stream.
 	Streaming bool
 
+	// BytesBody declares that the request body is a file and not JSON, so the
+	// CSRF check also accepts application/octet-stream. That is not one of the
+	// encodings an HTML form can send, and the custom header and the origin are
+	// required as on every other route.
+	BytesBody bool
+
 	// ClusterScope names the cluster a mutating route acts on, so that the
 	// per-cluster read-only lock can be enforced at the route rather than
 	// inside every handler.
@@ -509,13 +515,18 @@ func New(d Deps) http.Handler {
 // disk-exhaustion lever. So csrf.precondition-unmet and auth.unauthenticated
 // remain unrecorded here by choice, not by accident.
 func (d Deps) wrapRoute(rt Route) http.Handler {
+	var bodies []string
+	if rt.BytesBody {
+		bodies = []string{"application/octet-stream"}
+	}
+
 	inner := middleware.Chain(
 		// Exempt for a bearer token, and for one reason: CSRF is an attack on
 		// ambient credentials, and a token is not ambient. See CSRF's own doc.
 		middleware.CSRF(tokenAuthenticated,
 			func(w http.ResponseWriter, r *http.Request, err error) {
 				WriteProblem(w, r, CSRFFailed(err.Error()))
-			}),
+			}, bodies...),
 		middleware.Authn(rt.RequiresSession,
 			func(r *http.Request) bool {
 				return d.Auth.IsAuthenticated(r.Context()) || d.wallLinkOpens(rt, r)
