@@ -242,9 +242,12 @@ func resetPreview(d httpapi.Deps) http.HandlerFunc {
 						"maintenance mode and can be provisioned again.",
 				},
 				{
-					Mode:        "all",
-					Label:       "Everything",
-					Description: "Wipes every disk on the machine. Nothing on it survives.",
+					Mode:  "all",
+					Label: "Everything",
+					// Talos wipes a user disk only when the request names it, and this
+					// mode names none.
+					Description: "Wipes the disk Talos is installed on. Other disks are NOT wiped: " +
+						"name them under User disks only for that.",
 				},
 			},
 			Defaults: resetDefaults{
@@ -255,7 +258,7 @@ func resetPreview(d httpapi.Deps) http.HandlerFunc {
 				Graceful: true,
 				Reboot:   true,
 			},
-			TalosDefaultWarning: "talosctl reset defaults to wiping every disk and leaving the machine " +
+			TalosDefaultWarning: "talosctl reset defaults to the widest scope and leaving the machine " +
 				"powered off. holzkube-manager does not pre-select either: choose the scope and both flags.",
 		})
 	}
