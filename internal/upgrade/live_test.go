@@ -65,6 +65,27 @@ func liveNode(t *testing.T) (*talossim.Server, *talos.ClusterClient) {
 	return sim, cc
 }
 
+// wipedNode is a control-plane node with an empty etcd data directory, which is
+// the only state a real node recovers into, and an API snapshot taken from the
+// cluster before.
+func wipedNode(t *testing.T) (*talossim.Server, *talos.ClusterClient, []byte) {
+	t.Helper()
+
+	sim, cc := liveNode(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	var taken bytes.Buffer
+	if _, err := upgrade.Snapshot(ctx, cc, &taken); err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	if err := cc.Reset(ctx, talos.ResetOptions{Mode: "system-disk", Reboot: true}); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	return sim, cc, taken.Bytes()
+}
+
 // TestAnUpgradeChangesWhatTheNodeReports is the post-upgrade version check in
 // its simplest form.
 //
@@ -593,38 +614,31 @@ func TestTalosOwnArgumentsAreNotDrift(t *testing.T) {
 func TestARestoreReplacesEtcdWithTheSnapshot(t *testing.T) {
 	t.Parallel()
 
-	sim, cc := liveNode(t)
+	sim, cc, taken := wipedNode(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	// A real snapshot, taken from this node, so the integrity check the node
-	// makes is being exercised rather than skipped.
-	var taken bytes.Buffer
-	if _, err := upgrade.Snapshot(ctx, cc, &taken); err != nil {
-		t.Fatalf("Snapshot: %v", err)
-	}
-
 	n, err := upgrade.Restore(ctx, cc, upgrade.RestoreRequest{
-		Snapshot: bytes.NewReader(taken.Bytes()),
+		Snapshot: bytes.NewReader(taken),
 		Role:     model.RoleControlPlane,
 	})
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if n != int64(taken.Len()) {
-		t.Errorf("the restore reported %d bytes uploaded and the snapshot was %d", n, taken.Len())
+	if n != int64(len(taken)) {
+		t.Errorf("the restore reported %d bytes uploaded and the snapshot was %d", n, len(taken))
 	}
 
 	state := sim.Node()
 	if state.RecoverCalls != 1 {
 		t.Errorf("the node saw %d EtcdRecover uploads, want 1", state.RecoverCalls)
 	}
-	if !bytes.Equal(state.UploadedSnapshot, taken.Bytes()) {
+	if !bytes.Equal(state.UploadedSnapshot, taken) {
 		t.Errorf("the node holds %d bytes and the snapshot was %d; the upload did not arrive intact",
-			len(state.UploadedSnapshot), taken.Len())
+			len(state.UploadedSnapshot), len(taken))
 	}
-	if !bytes.Equal(state.RecoveredFrom, taken.Bytes()) {
+	if !bytes.Equal(state.RecoveredFrom, taken) {
 		t.Error("the node did not start etcd from the uploaded snapshot. An upload that is never " +
 			"recovered from leaves the cluster running its old data while somebody believes it " +
 			"was restored")
@@ -636,7 +650,7 @@ func TestARestoreReplacesEtcdWithTheSnapshot(t *testing.T) {
 func TestAnUploadThatIsNotFollowedByARecoveryIsNotARestore(t *testing.T) {
 	t.Parallel()
 
-	sim, cc := liveNode(t)
+	sim, cc, _ := wipedNode(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -650,7 +664,7 @@ func TestAnUploadThatIsNotFollowedByARecoveryIsNotARestore(t *testing.T) {
 	if err == nil {
 		t.Fatal("a restore from bytes the node refuses reported success")
 	}
-	if !strings.Contains(err.Error(), "still running the data it had") {
+	if !strings.Contains(err.Error(), "was not started from it") {
 		t.Errorf("the failure %q does not say the cluster was left alone, which is the one thing "+
 			"an operator needs to know at that moment", err)
 	}
@@ -671,7 +685,7 @@ func TestAnUploadThatIsNotFollowedByARecoveryIsNotARestore(t *testing.T) {
 func TestSkippingTheHashCheckIsHowADataDirectoryCopyIsRestored(t *testing.T) {
 	t.Parallel()
 
-	sim, cc := liveNode(t)
+	sim, cc, _ := wipedNode(t)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -687,6 +701,58 @@ func TestSkippingTheHashCheckIsHowADataDirectoryCopyIsRestored(t *testing.T) {
 
 	if !bytes.Equal(sim.Node().RecoveredFrom, copied) {
 		t.Error("the node did not recover from the copied data directory")
+	}
+}
+
+// TestARestoreOntoANodeWithEtcdDataIsRefusedBeforeTheUpload: a real node does
+// not replace a running etcd, so the refusal has to come before the snapshot is
+// sent.
+func TestARestoreOntoANodeWithEtcdDataIsRefusedBeforeTheUpload(t *testing.T) {
+	t.Parallel()
+
+	sim, cc := liveNode(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	_, err := upgrade.Restore(ctx, cc, upgrade.RestoreRequest{
+		Snapshot:      bytes.NewReader([]byte("anything")),
+		Role:          model.RoleControlPlane,
+		SkipHashCheck: true,
+	})
+	if !errors.Is(err, upgrade.ErrEtcdDataPresent) {
+		t.Fatalf("Restore onto a node with etcd data: %v, want ErrEtcdDataPresent", err)
+	}
+	if n := sim.Node().RecoverCalls; n != 0 {
+		t.Errorf("the node received %d uploads before the refusal, want 0", n)
+	}
+}
+
+// TestANodeRefusesToRecoverOverItsEtcdData holds the simulator to what a real
+// node does when the recovery is asked for anyway.
+func TestANodeRefusesToRecoverOverItsEtcdData(t *testing.T) {
+	t.Parallel()
+
+	sim, cc := liveNode(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	if err := cc.EtcdRecover(ctx, bytes.NewReader([]byte("anything"))); err != nil {
+		t.Fatalf("EtcdRecover: %v", err)
+	}
+	bootCtx, cancelBoot, err := talos.WithClassDeadline(ctx, talos.MethodBootstrap)
+	if err != nil {
+		t.Fatalf("WithClassDeadline: %v", err)
+	}
+	defer cancelBoot()
+
+	err = cc.BootstrapFromSnapshot(bootCtx, true)
+	if err == nil || !strings.Contains(err.Error(), "etcd data directory is not empty") {
+		t.Fatalf("a recovery over existing etcd data: %v, want the node's refusal", err)
+	}
+	if len(sim.Node().RecoveredFrom) != 0 {
+		t.Error("the node recovered over its etcd data")
 	}
 }
 

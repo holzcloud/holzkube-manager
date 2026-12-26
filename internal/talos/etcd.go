@@ -263,7 +263,7 @@ func DescribeMember(m EtcdMemberDetail) string {
 // the size of somebody's cluster into this process's resident set.
 //
 // Uploading is not restoring. This call leaves the snapshot on the node and
-// changes nothing: the node still runs whatever etcd it was running. What acts
+// changes nothing. What acts
 // on it is BootstrapFromSnapshot, and keeping them apart is what lets a restore
 // fail at the upload without having touched the cluster.
 func (c *ClusterClient) EtcdRecover(ctx context.Context, snapshot io.Reader) error {
@@ -276,9 +276,9 @@ func (c *ClusterClient) EtcdRecover(ctx context.Context, snapshot io.Reader) err
 // It is a constant for the same reason SnapshotNotice is: it states what the
 // operation does to a cluster, and every softer wording of it is a wording that
 // gets somebody to click.
-const RestoreNotice = "Restoring replaces the cluster's etcd with the contents of the snapshot. " +
+const RestoreNotice = "Restoring starts the cluster's etcd again from the contents of the snapshot. " +
 	"Everything written since the snapshot was taken is gone -- every object created, every " +
-	"change applied, every secret rotated. The cluster is unavailable while it happens, and the " +
-	"other control-plane nodes have to be reset and rejoined afterwards, because their etcd is " +
-	"the one being replaced and they will not agree with the recovered member. This is what you " +
-	"do when the alternative is rebuilding the cluster."
+	"change applied, every secret rotated. It works only after the EPHEMERAL partition of every " +
+	"control-plane node has been wiped, which is not done for you; the others join the recovered " +
+	"node afterwards. The node restores in the background, so check etcd's members before " +
+	"trusting it. This is what you do when the alternative is rebuilding the cluster."

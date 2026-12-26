@@ -292,6 +292,10 @@ func (m *machineService) List(req *machine.ListRequest, stream grpc.ServerStream
 		}
 	}
 
+	if root == etcdDataPath {
+		return m.listEtcdData(stream)
+	}
+
 	hide := m.server.opts.ListHidesSymlinks
 	items, err := m.server.sysfs.walk(root, maxDepth, !hide)
 	if err != nil {
@@ -360,6 +364,26 @@ const (
 	// without CONFIG_THERMAL_HWMON.
 	SensorsThermalZoneOnly
 )
+
+// etcdDataPath is where a Talos control-plane node keeps etcd's data.
+const etcdDataPath = "/var/lib/etcd"
+
+// listEtcdData lists etcd's data directory: it holds "member" exactly while the
+// node is bootstrapped, and is empty on a node that was never bootstrapped or
+// whose data was wiped by a reset or by leaving etcd.
+func (m *machineService) listEtcdData(stream grpc.ServerStreamingServer[machine.FileInfo]) error {
+	items := []*machine.FileInfo{{Name: etcdDataPath, RelativeName: ".", IsDir: true}}
+	if m.server.node.snapshot().Bootstrapped {
+		items = append(items, &machine.FileInfo{Name: etcdDataPath + "/member", RelativeName: "member", IsDir: true})
+	}
+	for _, fi := range items {
+		fi.Metadata = m.server.node.metadata()
+		if err := stream.Send(fi); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // sysfs is a read-only simulated filesystem: files with contents, symlinks
 // with targets, and the directories they imply.
