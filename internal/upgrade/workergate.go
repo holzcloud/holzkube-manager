@@ -19,13 +19,12 @@ import (
 // The gate before a worker's reboot.
 //
 // A control-plane node has a gate before it is touched: etcd must be able to
-// spare it. A worker had none, and a worker's reboot takes the pods on it down
-// as surely as a removal does. Talos drains a worker itself when it upgrades,
-// but its drain loop gives up after five minutes, writes a warning, and goes on
-// -- so a PodDisruptionBudget that holds a pod protects it for five minutes and
-// then not at all. This gate stands before the first call to the node
-// (ImagePull, Upgrade) and can only look: it cannot change how Talos behaves
-// afterwards, so it says in advance what it can see.
+// spare it. A worker's gate is this one, and it stands before the first call
+// to the node (ImagePull, Upgrade): the job drains the node before it restarts
+// it (drainjob.go), and a drain that would not finish is better known before
+// anything has been installed. A Talos 1.12 node drains itself, and its drain
+// gives up after five minutes and goes on, so there this gate is the only
+// thing that stands for a budget. It can only look.
 //
 // What it checks. Every other node in the cluster is Ready, because losing a
 // worker when another one is already out is the second failure and not the first
@@ -37,8 +36,8 @@ import (
 //
 // What it does not do, said once so that nobody takes it for more:
 //
-//   - It is a snapshot. Talos drains afterwards on its own and the cluster can
-//     change in between.
+//   - It is a snapshot. The drain comes afterwards and the cluster can change
+//     in between.
 //   - It asks one pod at a time against the state as it is now. Two pods of one
 //     budget that allows one disruption both pass; the budget that is dangerous
 //     is the one that allows none, and that one is found.
@@ -93,14 +92,19 @@ type WorkerInput struct {
 	// Refusals are the pods the cluster would not let go.
 	Refusals []kube.EvictionRefusal
 
-	// Unowned are the pods nothing owns: Talos stops them at the reboot and no
-	// budget protects them. Information, never a refusal.
+	// Unowned are the pods nothing owns: no budget protects them. A refusal
+	// only with DrainFirst; a Talos 1.12 node stops them at its reboot.
 	Unowned []string
 
 	// NotReady are the other nodes whose Ready is not True, as "name
 	// (Ready=state)". Ignored are the nodes left out of that on purpose: their
 	// machine is Disabled here.
 	NotReady, Ignored []string
+
+	// DrainFirst is set when this product drains the node before the restart
+	// (Talos 1.13 and later, not yet on the target): a pod nothing owns would
+	// stop that drain, so it refuses here, before the install.
+	DrainFirst bool
 
 	// SelfReady is the Ready of the worker being upgraded. It does not close the
 	// gate: its reboot takes nothing away from a node that is not serving.
@@ -162,10 +166,16 @@ func decideWorker(in WorkerInput) WorkerVerdict {
 		for _, r := range in.Refusals {
 			held = append(held, r.Pod+": "+r.Reason)
 		}
-		reasons = append(reasons, fmt.Sprintf("%s would be held on %s: %s. The restart of an upgrade does not "+
-			"wait for a budget, so a budget would not protect a pod through this upgrade. Raise the replica count of the workload, loosen the budget or move the "+
-			"load, then start the upgrade again",
+		reasons = append(reasons, fmt.Sprintf("%s would be held on %s: %s. The drain before the restart "+
+			"would stop there (and a Talos 1.12 node, which drains itself, does not wait for a budget). Raise "+
+			"the replica count of the workload, loosen the budget or move the load, then start the upgrade again",
 			podCount(len(in.Refusals)), in.Node, strings.Join(held, "; ")))
+	}
+
+	if in.DrainFirst && len(in.Unowned) > 0 {
+		reasons = append(reasons, fmt.Sprintf("no controller owns %s on %s, and the drain before the restart "+
+			"does not move such a pod, because nothing would recreate it. Delete it or have something own it, "+
+			"then start the upgrade again", strings.Join(in.Unowned, ", "), in.Node))
 	}
 
 	if len(reasons) == 0 {
@@ -253,7 +263,11 @@ func workerGateStep(d Deps, cluster model.ClusterID, id model.MachineID) jobs.St
 					"step, so this one has nothing to check"
 				return nil
 			}
-			return d.holdWorkerGate(ctx, cluster, me, machines, detail)
+			var to *Version
+			if v, err := ParseVersion(job.Params["to"]); err == nil {
+				to = &v
+			}
+			return d.holdWorkerGate(ctx, cluster, me, machines, to, detail)
 		},
 
 		// The gate only reads, and asking it again costs a call and risks
@@ -263,12 +277,23 @@ func workerGateStep(d Deps, cluster model.ClusterID, id model.MachineID) jobs.St
 	}
 }
 
+// drainsFirst reports whether this product will drain the node before it
+// restarts it into to: Talos 1.13 or later, not there yet.
+func (d Deps) drainsFirst(ctx context.Context, id model.MachineID, to Version) (bool, error) {
+	at, err := talosVersionOf(ctx, d, id)
+	if err != nil {
+		return false, err
+	}
+	return !sameRelease(at, to) && (at.Major > 1 || at.Minor >= 13), nil
+}
+
 // holdWorkerGate asks until the gate is open, the budget ends, or ctx does.
 func (d Deps) holdWorkerGate(
 	ctx context.Context,
 	cluster model.ClusterID,
 	me model.Machine,
 	machines []model.Machine,
+	to *Version,
 	detail *string,
 ) error {
 	budget := d.workerGateBudget()
@@ -284,7 +309,7 @@ func (d Deps) holdWorkerGate(
 		// One pass, under a context that ends with the budget: the call that
 		// hangs is bounded by it, not only the loop around it.
 		passCtx, cancel := context.WithTimeout(ctx, remaining)
-		verdict, err := d.evaluateWorker(passCtx, cluster, me, machines)
+		verdict, err := d.evaluateWorker(passCtx, cluster, me, machines, to)
 		cancel()
 
 		if ctx.Err() != nil {
@@ -338,6 +363,7 @@ func (d Deps) evaluateWorker(
 	cluster model.ClusterID,
 	me model.Machine,
 	machines []model.Machine,
+	to *Version,
 ) (WorkerVerdict, error) {
 	if d.Kube == nil {
 		return WorkerVerdict{}, fmt.Errorf("upgrade: this build was wired without a Kubernetes client, so "+
@@ -399,6 +425,17 @@ func (d Deps) evaluateWorker(
 	in.PodsChecked = check.Checked
 	in.Refusals = check.Refusals
 	in.Unowned = check.Unowned
+	// Asked only when it decides something: before the install (to is set)
+	// with a pod nothing owns.
+	if to != nil && len(in.Unowned) > 0 {
+		in.DrainFirst, err = d.drainsFirst(ctx, me.ID, *to)
+		if err != nil {
+			// Not taken for "Talos drains it itself": that would open the gate.
+			return WorkerVerdict{unanswered: true, Reason: fmt.Sprintf("which Talos %s runs could not "+
+				"be read (%v), so whether the pods nothing owns (%s) stop the drain before its restart "+
+				"cannot be told", nameOf(me), err, strings.Join(in.Unowned, ", "))}, nil
+		}
+	}
 	return decideWorker(in), nil
 }
 

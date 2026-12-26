@@ -37,9 +37,10 @@ import (
 // evaluating it against a cluster that the previous node has since changed,
 // which is exactly the cluster the requirement is about.
 //
-// A Talos upgrade has three steps for every node: the Kubernetes gate
-// ("check Kubernetes can spare <id>"), the install ("upgrade <id>") and the
-// restart into what was installed ("restart <id>"). The install and the
+// A Talos upgrade has six steps for every node: the Kubernetes gate
+// ("check Kubernetes can spare <id>"), the install ("upgrade <id>"), the
+// restart into what was installed ("restart <id>"), and around the restart the
+// cordon, drain and uncordon (see drainjob.go). The install and the
 // restart are separate so that the job's record says which of them a restart
 // of the daemon interrupted: a node with a new system on disk reports the old
 // version, exactly like one nothing was done to.
@@ -67,7 +68,7 @@ var ErrStopRequested = errors.New("upgrade: stopped after the current node, as a
 
 // Deps is what the rolling upgrade needs.
 type Deps struct {
-	// DryRun fails a node removal before its drain.
+	// DryRun fails a node removal, and an upgrade's restart, before the drain.
 	DryRun bool
 
 	// Connect opens a client to one machine.
@@ -152,6 +153,10 @@ type Deps struct {
 	// again while it is closed. Zero is WorkerGateBudget, which is what
 	// production runs with; the field is a seam, like DrainBudget.
 	WorkerGateBudget time.Duration
+
+	// ReadyBudget is how long the uncordon after a restart waits for
+	// Kubernetes to report the node Ready. Zero is ReappearBudget.
+	ReadyBudget time.Duration
 }
 
 // Register teaches a job engine both rolling upgrades.
@@ -208,7 +213,8 @@ type Request struct {
 }
 
 // talosSteps builds the steps of a Talos upgrade: for every node a gate step,
-// its install step and its restart step.
+// its install step, and its restart step with the drain before it and the
+// uncordon after it.
 func talosSteps(d Deps, req Request, cluster model.ClusterID) ([]jobs.Step, error) {
 	to, err := ParseVersion(req.To)
 	if err != nil {
@@ -218,7 +224,7 @@ func talosSteps(d Deps, req Request, cluster model.ClusterID) ([]jobs.Step, erro
 		return nil, errors.New("upgrade: this run names no nodes")
 	}
 
-	steps := make([]jobs.Step, 0, 3*len(req.Machines))
+	steps := make([]jobs.Step, 0, 6*len(req.Machines))
 	for _, id := range req.Machines {
 		installer := req.Installers[id]
 		if installer == "" {
@@ -230,7 +236,10 @@ func talosSteps(d Deps, req Request, cluster model.ClusterID) ([]jobs.Step, erro
 		steps = append(steps,
 			workerGateStep(d, cluster, id),
 			talosInstallStep(d, cluster, id, to, req.Schematics[id], installer),
-			talosRestartStep(d, cluster, id, to, req.Schematics[id]))
+			noteCordonStep(d, cluster, id, to),
+			drainNodeStep(d, cluster, id, to),
+			talosRestartStep(d, cluster, id, to, req.Schematics[id]),
+			uncordonNodeStep(d, cluster, id))
 	}
 	return steps, nil
 }
@@ -253,7 +262,7 @@ func talosInstallStep(
 ) jobs.Step {
 
 	return jobs.Step{
-		Name: "upgrade " + string(id) + " to " + to.String(),
+		Name: installStepName(id, to),
 
 		Do: func(ctx context.Context, job *model.Job) error {
 			machines, err := d.Machines(ctx, cluster)
@@ -426,8 +435,8 @@ func forfeitLeadership(ctx context.Context, cc *talos.ClusterClient, me model.Ma
 }
 
 // talosRestartStep restarts a node into what its install step installed, and
-// verifies it. It follows that step in the job, which is how it reads what was
-// done.
+// verifies it. It follows the drain in the job, and reads what the install
+// step left in the job's record.
 func talosRestartStep(
 	d Deps,
 	cluster model.ClusterID,
@@ -447,15 +456,20 @@ func talosRestartStep(
 			if !ok {
 				return fmt.Errorf("upgrade: %s is no longer in the inventory", id)
 			}
-			installed := job.Steps[job.Current-1]
+			var installed model.JobStep
+			for _, s := range job.Steps {
+				if s.Name == installStepName(id, to) {
+					installed = s
+				}
+			}
 			detail := &job.Steps[job.Current].Detail
 
 			// A node that does not answer here is very probably restarting
 			// already: this step also runs after a restart of the daemon.
 			current, err := waitForTalosVersion(ctx, d, id)
 			if err != nil {
-				return fmt.Errorf("upgrade: could not read which Talos %s runs, so it was not "+
-					"restarted: %w", nameOf(me), err)
+				return withCordonNote(fmt.Errorf("upgrade: could not read which Talos %s runs, so it was not "+
+					"restarted: %w", nameOf(me), err), cordonKept(job, id))
 			}
 
 			switch {
@@ -469,6 +483,10 @@ func talosRestartStep(
 				return nil
 			default:
 				if err := restartInstalled(ctx, d, cluster, me, job, installed.FinishedAt); err != nil {
+					// Not restarted, so the node goes back to work.
+					if ctx.Err() == nil {
+						err = withCordonNote(err, d.releaseCordon(ctx, job, id))
+					}
 					return err
 				}
 			}
@@ -478,6 +496,9 @@ func talosRestartStep(
 			// own services running.
 			obs, err := waitForUpgrade(ctx, d, id, to, schematic)
 			if err != nil {
+				if ctx.Err() == nil {
+					err = withCordonNote(err, cordonKept(job, id))
+				}
 				return err
 			}
 			*detail = fmt.Sprintf("%s is running Talos %s and its services are up", nameOf(me), obs.TalosVersion)
@@ -514,8 +535,6 @@ func restartInstalled(
 			ErrNotUpgraded, nameOf(me), RollbackNotice)
 	}
 
-	const stillOld = "The new version is installed and the node was not restarted: its next boot runs it"
-
 	detail := &job.Steps[job.Current].Detail
 	if me.Role == model.RoleControlPlane {
 		verdict, err := d.Gate.Evaluate(ctx, cluster, me.ID)
@@ -531,7 +550,7 @@ func restartInstalled(
 		if err != nil {
 			return err
 		}
-		if err := d.holdWorkerGate(ctx, cluster, me, machines, detail); err != nil {
+		if err := d.holdWorkerGate(ctx, cluster, me, machines, nil, detail); err != nil {
 			return fmt.Errorf("%w. %s", err, stillOld)
 		}
 	}

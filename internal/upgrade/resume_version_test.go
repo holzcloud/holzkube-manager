@@ -64,11 +64,8 @@ func (r *removalRig) stageTalosUpgradeOf(t *testing.T, host string) (model.JobID
 		To: gateTarget, Machines: []model.MachineID{m.ID},
 		Installers: map[model.MachineID]string{m.ID: "ghcr.io/siderolabs/installer:" + gateTarget},
 	}
-	gate := gateStepPrefix + string(m.ID)
-	up := upgradeStepPrefix + string(m.ID) + " to " + gateTarget
-	restart := restartStepPrefix + string(m.ID) + " into " + gateTarget
-	return r.stageUpgradeAt(t, upgrade.JobKindTalosUpgrade, req, []string{gate, up, restart},
-		map[string]bool{gate: true, up: true, restart: true}, 1), up
+	names := talosStepNames(m.ID)
+	return r.stageUpgradeAt(t, upgrade.JobKindTalosUpgrade, req, names, allVerifiable(names), 1), names[1]
 }
 
 func (r *removalRig) resume(t *testing.T) {

@@ -1377,29 +1377,52 @@ not undo an upgrade; see *It verifies upgrades and does not undo them* below for
 what a rollback is and is not. The snapshot is the way back from the one failure
 a rollback cannot help with.
 
-**Workers have a gate of their own.** Before a worker is rebooted, a step of its
-own (*check Kubernetes can spare ...*, one before every node's upgrade and restart steps)
-checks that every other node is Ready (a node you switched off on purpose,
-*Disabled* here, does not count and is named) and asks the cluster, in a dry-run
-eviction, whether each pod a drain would move may go. It never changes a
-workload. If the gate is closed it asks again every ten seconds for up to five
+**Workers have a gate of their own.** Before anything is installed on a worker,
+a step of its own (*check Kubernetes can spare ...*, one before every node's
+upgrade) checks that every other node is Ready (a node you switched off on
+purpose, *Disabled* here, does not count and is named) and asks the cluster, in
+a dry-run eviction, whether each pod a drain would move may go. It never changes
+a workload. If the gate is closed it asks again every ten seconds for up to five
 minutes, because the second worker of a rolling upgrade meets it while the first
 one's pods are still coming back; then the step ends with a sentence, and nothing
 was pulled or started on the node. A budget that allows no disruption at all (a
 single replica with `minAvailable: 1`) stops it **with no way past it**: raise
 the replica count, loosen the budget or move the load, then start the upgrade
-again. The restart of an upgrade does not wait for a budget, so the budget would
-not protect that pod; the gate is the reason to say so before the reboot instead
-of after.
+again. On a node the job is going to drain (Talos 1.13 and later), a pod that no
+controller owns stops it too: the drain does not move such a pod, because
+nothing would recreate it. On a Talos 1.12 node it is only named.
 
 **Installing and restarting are two steps.** From Talos 1.13 the upgrade call
 only writes the new system to disk, so the job then restarts the node, asking the
-gate again first. Talos 1.12 restarts by itself. Nothing is evicted before the
-restart from 1.13 on: drain the node first if its pods must move rather than
-stop.
+gate again first. Talos 1.12 drains and restarts by itself, and the job leaves
+that to it.
 
-What it does not do: it is a snapshot (the gate evicts nothing, and the cluster
-can change in between); it asks one pod at a time (two pods of a
+**The node is drained before its restart, and uncordoned after it.** Every node
+upgraded this way, control plane and worker, a cluster of one included, is
+cordoned and drained with the same drain a removal uses: pods are evicted, never
+deleted, every PodDisruptionBudget is honoured and asked again for up to ten
+minutes, and pods with an `emptyDir` move and lose its contents. Once the node
+runs the new version, the job waits for Kubernetes to report it Ready (a node
+that was not Ready before is not waited for) and uncordons it.
+
+- A node that was cordoned before the run stays cordoned.
+- A drain that does not finish stops the run **without restarting the node**, and
+  names the pod and the budget. The new system is installed, so the node's next
+  boot runs it. The job takes back the cordon it made, or says that it could not.
+  The same holds when the gate refuses just before the restart. Pods already
+  evicted stay evicted.
+- A node that does not come back, or not Ready, stays cordoned, and the job says
+  so: `kubectl uncordon <name>` once it is well. A run you cancel also leaves its
+  cordon in place.
+- A daemon that restarts during a run carries on, and still knows which cordon
+  was its own.
+- A cluster this product has no Kubernetes access to is restarted without a
+  drain, and the steps say so. A Kubernetes that does not answer stops the run
+  before the restart -- also on a cluster of one.
+- With `--dry-run` nothing is cordoned or evicted.
+
+What the gate does not do: it is a snapshot (the gate evicts nothing, and the
+cluster can change before the drain); it asks one pod at a time (two pods of a
 budget that allows one disruption both pass, and the budget that is dangerous is
 the one that allows none, which it finds); and the preview in the plan does not
 show it, because it runs only in the job. Control-plane nodes keep their etcd
@@ -1885,8 +1908,9 @@ it for five minutes and then not at all.
   that is no longer an etcd member is not refused for the quorum it no longer
   counts in.
 - **A removal or a Talos upgrade that was running while the daemon updated is
-  parked.** Their lists of steps changed in this release, so the position the
-  job had recorded no longer means what it did. Look at the node, then start it
+  parked** when that release changed its list of steps -- as the one that added
+  the drain to a Talos upgrade did -- because the position the job had recorded
+  no longer means what it did. Look at the node, then start it
   again.
 - **What a failure leaves.** Before the wipe, the node was not wiped and is still
   listed here, and pods the drain had already evicted run elsewhere. When the
