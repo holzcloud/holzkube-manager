@@ -161,6 +161,26 @@ func collect(t *testing.T, deps support.Deps) ([]entry, support.Manifest) {
 	return open(t, buf.Bytes()), man
 }
 
+// TestTheBundleHoldsTheWholeKernelLog: the lines that explain a failed disk or
+// network card were written before anybody asked for a bundle, so dmesg.log
+// has to hold what the buffer already had, and the collection has to end.
+func TestTheBundleHoldsTheWholeKernelLog(t *testing.T) {
+	t.Parallel()
+
+	_, deps := liveCluster(t)
+	entries, man := collect(t, deps)
+
+	got, ok := find(entries, "nodes/cp-1/dmesg.log")
+	if !ok {
+		t.Fatalf("the bundle has no dmesg.log; gaps: %+v", man.Incomplete)
+	}
+	for _, want := range []string{"message 1 of 4", "message 4 of 4"} {
+		if !strings.Contains(string(got.body), want) {
+			t.Errorf("dmesg.log has no %q; it holds:\n%s", want, got.body)
+		}
+	}
+}
+
 // TestABundleCarriesWhatSomebodyDebuggingWouldCollectByHand is criterion 1.
 func TestABundleCarriesWhatSomebodyDebuggingWouldCollectByHand(t *testing.T) {
 	t.Parallel()

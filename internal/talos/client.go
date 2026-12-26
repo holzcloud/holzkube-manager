@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 )
 
 // ClusterClient is a connection to a configured Talos node, using full cluster
@@ -816,7 +818,8 @@ type ResetOptions struct {
 	Reboot bool
 
 	// UserDisksToWipe names specific block devices, and applies only to the
-	// user-disks mode.
+	// user-disks mode. A name is the disk as the node lists it ("sdb") or its
+	// device path ("/dev/sdb").
 	UserDisksToWipe []string
 }
 
@@ -837,13 +840,53 @@ func (c *ClusterClient) Reset(ctx context.Context, opts ResetOptions) error {
 		return fmt.Errorf("talos: %q is not a wipe mode; one of %v", opts.Mode, ResetWipeModes())
 	}
 
-	_, err := c.conn.c.MachineService().Reset(ctx, &machine.ResetRequest{
+	disks, err := c.devicePaths(ctx, opts.UserDisksToWipe)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.conn.c.MachineService().Reset(ctx, &machine.ResetRequest{
 		Graceful:        opts.Graceful,
 		Reboot:          opts.Reboot,
 		Mode:            mode,
-		UserDisksToWipe: opts.UserDisksToWipe,
+		UserDisksToWipe: disks,
 	})
 	return err
+}
+
+// devicePaths turns disk names into the device paths a node's reset matches its
+// list against, by asking the node which disks it has now.
+//
+// Each name stands for one disk, matched whole against that disk's resource id
+// or device path. A name the node has no disk for refuses the list: nothing is
+// sent, rather than the part of the list that did match.
+func (c *ClusterClient) devicePaths(ctx context.Context, names []string) ([]string, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+
+	known := map[string]string{}
+	err := eachResource(ctx, c.COSI(), block.NamespaceName, block.DiskType, func(d *block.Disk) {
+		if path := d.TypedSpec().DevPath; path != "" {
+			known[d.Metadata().ID()] = path
+			known[path] = path
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("talos: read the disks before wiping any: %w", err)
+	}
+
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
+		path, ok := known[name]
+		if !ok {
+			return nil, fmt.Errorf("talos: the node has no disk %q; nothing was wiped", name)
+		}
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
 }
 
 func wipeMode(name string) (machine.ResetRequest_WipeMode, bool) {
@@ -924,23 +967,23 @@ func (c *ClusterClient) Logs(ctx context.Context, service string) (*LogStream, e
 	return &LogStream{s: s, cancel: cancel}, nil
 }
 
-// Dmesg opens a follow stream of the node's kernel ring buffer.
+// Dmesg streams the node's kernel ring buffer from its oldest line: the whole
+// boot is in it, and that is what somebody opening it during an incident, or
+// collecting a support bundle afterwards, is after. With follow the stream then
+// stays open for new lines; without it, it ends where the buffer ends.
+//
+// The request's tail flag is never set. On a node it does not mean "the last
+// lines" but "only what is written from now on".
 //
 // It returns the same LogStream type as Logs, and that is not laziness: both
-// are a follow stream of length-delimited chunks with the same deadline class
-// and the same release obligation, and two types with identical method sets
-// would be two places to fix the cancellation bug this one already has fixed.
-// What differs is the RPC, and that difference is here.
-//
-// tail is how many existing lines to replay before following. A node's ring
-// buffer holds the whole boot, and an operator opening dmesg during an
-// incident almost always wants what is already there -- an empty panel that
-// fills only when something new happens is indistinguishable from a broken
-// one.
-func (c *ClusterClient) Dmesg(ctx context.Context, tail bool) (*LogStream, error) {
+// are a stream of length-delimited chunks with the same deadline class and the
+// same release obligation, and two types with identical method sets would be
+// two places to fix the cancellation bug this one already has fixed. What
+// differs is the RPC, and that difference is here.
+func (c *ClusterClient) Dmesg(ctx context.Context, follow bool) (*LogStream, error) {
 	streamCtx, cancel := context.WithCancel(ctx)
 
-	s, err := c.conn.c.Dmesg(streamCtx, true, tail)
+	s, err := c.conn.c.Dmesg(streamCtx, follow, false)
 	if err != nil {
 		cancel()
 		return nil, err

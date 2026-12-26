@@ -283,9 +283,10 @@ func (c *Collector) collectNode(
 	c.collectConfig(nodeCtx, tw, dir, cc, m, man)
 
 	// dmesg, which is where a node explains a disk or a network card. It is
-	// bounded by MaxLogBytes like every stream here.
+	// bounded by MaxLogBytes like every stream here. Not followed: a followed
+	// ring buffer has no end.
 	c.collectStream(nodeCtx, tw, path.Join(dir, "dmesg.log"), m, man, func(ctx context.Context) (*talos.LogStream, error) {
-		return cc.Dmesg(ctx, true)
+		return cc.Dmesg(ctx, false)
 	})
 
 	// The services worth having logs for. Named rather than derived from the
