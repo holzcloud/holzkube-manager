@@ -94,6 +94,27 @@ func (s *Server) SetHostname(ctx context.Context, hostname string) error {
 	return nil
 }
 
+// checkConfig refuses what a node would refuse.
+func checkConfig(raw []byte) error {
+	_, err := loadConfig(raw)
+	return err
+}
+
+func loadConfig(raw []byte) (talosconfig.Provider, error) {
+	provider, err := configloader.NewFromBytes(raw)
+	if err != nil {
+		return nil, fmt.Errorf("talossim: the applied machine configuration does not load: %w", err)
+	}
+	// Loading is not accepting. A three-line fragment loads, and a real node
+	// refuses it: it names no machine type, no cluster and no secrets. This
+	// simulator stored such a fragment as the node's whole configuration, and
+	// the Kubernetes upgrade passed every test while doing exactly that.
+	if _, err := provider.ValidateAsClient(simValidationMode{}); err != nil {
+		return nil, fmt.Errorf("talossim: the applied machine configuration is not valid: %w", err)
+	}
+	return provider, nil
+}
+
 // setMachineConfig replaces the node's active machine configuration.
 //
 // It is what makes ApplyConfiguration an operation rather than a counter: the
@@ -106,16 +127,9 @@ func (s *Server) SetHostname(ctx context.Context, hostname string) error {
 // validates before it writes, and a simulator that accepted anything would let
 // a test pass on a document Talos rejects.
 func (s *Server) setMachineConfig(ctx context.Context, raw []byte) error {
-	provider, err := configloader.NewFromBytes(raw)
+	provider, err := loadConfig(raw)
 	if err != nil {
-		return fmt.Errorf("talossim: the applied machine configuration does not load: %w", err)
-	}
-	// Loading is not accepting. A three-line fragment loads, and a real node
-	// refuses it: it names no machine type, no cluster and no secrets. This
-	// simulator stored such a fragment as the node's whole configuration, and
-	// the Kubernetes upgrade passed every test while doing exactly that.
-	if _, err := provider.ValidateAsClient(simValidationMode{}); err != nil {
-		return fmt.Errorf("talossim: the applied machine configuration is not valid: %w", err)
+		return err
 	}
 
 	next := configres.NewMachineConfig(provider)

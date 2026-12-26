@@ -29,6 +29,10 @@ var (
 	// ErrDryRun reports that this instance was started with --dry-run and
 	// cannot apply anything. It is not a failure of the request.
 	ErrDryRun = errors.New("machineconfig: this instance runs in dry-run mode and applies nothing")
+
+	// ErrNoRebootMode reports a reboot apply for a node whose Talos has no such
+	// mode. It is refused here so the answer says what to do instead.
+	ErrNoRebootMode = errors.New("machineconfig: Talos 1.14 and later have no reboot apply mode: apply in staged mode, then restart the node")
 )
 
 // Connector opens a client to a machine, exactly as the jobs package takes
@@ -205,7 +209,7 @@ type Preview struct {
 // Plan computes the diff, the mode and the validation for a set of patches
 // without touching the node.
 func (s *Service) Plan(ctx context.Context, id model.MachineID, patches []string) (Preview, error) {
-	base, err := s.read(ctx, id)
+	base, version, err := s.readVersioned(ctx, id)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -243,7 +247,7 @@ func (s *Service) Plan(ctx context.Context, id model.MachineID, patches []string
 	p := Preview{
 		Machine:    id,
 		Diff:       diff,
-		Verdict:    ModeFor(diff.Paths),
+		Verdict:    ModeForVersion(diff.Paths, version),
 		Result:     string(redacted),
 		BaseDigest: snap.Digest,
 		AdminOnly:  adminOnly,
@@ -371,6 +375,16 @@ func (s *Service) apply(ctx context.Context, id model.MachineID, patches []strin
 		return talos.ApplyResult{}, err
 	}
 
+	if mode == ModeReboot {
+		version, err := cc.Version(ctx)
+		if err != nil {
+			return talos.ApplyResult{}, err
+		}
+		if talos.NoRebootApplyMode(version) {
+			return talos.ApplyResult{}, ErrNoRebootMode
+		}
+	}
+
 	// Strictly before ApplyConfigurationWithMode: the observer of the drift
 	// baseline hangs in that method, and a refusal in front of it never reaches
 	// it, so a refused apply leaves no expectation behind.
@@ -474,6 +488,25 @@ func (s *Service) read(ctx context.Context, id model.MachineID) ([]byte, error) 
 	defer cc.Close() //nolint:errcheck // the read's verdict is its own
 
 	return cc.MachineConfigYAML(ctx)
+}
+
+// readVersioned is read with the node's Talos version, from the same client.
+func (s *Service) readVersioned(ctx context.Context, id model.MachineID) ([]byte, string, error) {
+	cc, err := s.deps.Connect(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	defer cc.Close() //nolint:errcheck // the read's verdict is its own
+
+	raw, err := cc.MachineConfigYAML(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	version, err := cc.Version(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	return raw, version, nil
 }
 
 // renderFull re-encodes a configuration with its comments and defaults, which

@@ -302,3 +302,75 @@ describe('any other failure of the apply', () => {
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
   })
 })
+
+describe('what the node’s Talos version can do', () => {
+  const staged = (available: boolean) => {
+    const a = answer(DIGEST_1)
+    return previewSchema.parse({
+      ...a,
+      verdict: {
+        ...a.verdict,
+        mode: 'staged',
+        reboot_required: true,
+        reboot_mode_available: available,
+      },
+    })
+  }
+
+  const openModes = async () => {
+    await userEvent.click(screen.getByRole('combobox', { name: 'Apply mode' }))
+    return screen.findAllByRole('option').then((all) => all.map((o) => o.textContent))
+  }
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn()
+    Element.prototype.hasPointerCapture = vi.fn(() => false)
+  })
+
+  it('offers no reboot mode on a node that dropped it, and the restart after staging', async () => {
+    mirror()
+    vi.spyOn(api.power, 'get').mockResolvedValue({ state: 'running', disabled: false, actions: [] })
+    vi.spyOn(api.config, 'plan').mockResolvedValue(staged(false))
+    vi.spyOn(api.config, 'apply').mockResolvedValue({ mode: 'STAGED', details: '' })
+    await planned()
+
+    expect(await openModes()).toEqual(['no-reboot', 'try (rollback timer)', 'staged (next boot)'])
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: /^Power:/ })).toBeNull()
+
+    await userEvent.click(applyButton())
+
+    expect(await screen.findByText(/Restart the node to bring it into effect/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Power:/ })).toBeInTheDocument()
+  })
+
+  it('keeps reboot mode where the node has it', async () => {
+    mirror()
+    vi.spyOn(api.config, 'plan').mockResolvedValue(staged(true))
+    vi.spyOn(api.config, 'apply').mockResolvedValue({ mode: 'STAGED', details: '' })
+    await planned()
+
+    expect(await openModes()).toContain('reboot')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(applyButton())
+
+    await screen.findByText(/Applied in STAGED mode/)
+    expect(screen.queryByRole('button', { name: /^Power:/ })).toBeNull()
+  })
+
+  it('says that try reverts however the node fares', async () => {
+    mirror()
+    const a = answer(DIGEST_1)
+    vi.spyOn(api.config, 'plan').mockResolvedValue(
+      previewSchema.parse({
+        ...a,
+        verdict: { ...a.verdict, mode: 'try', try_seconds: 60 },
+      }),
+    )
+    await planned()
+
+    expect(screen.getByText(/The node will undo this after 60s/)).toHaveTextContent(
+      'whether or not it stays reachable',
+    )
+  })
+})

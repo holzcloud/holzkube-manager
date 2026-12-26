@@ -43,12 +43,19 @@ type planNode struct {
 
 func newPlanNode(t *testing.T) *planNode {
 	t.Helper()
+	return newPlanNodeAt(t, "")
+}
+
+// newPlanNodeAt is newPlanNode on a named Talos version; "" is the simulator's
+// default.
+func newPlanNodeAt(t *testing.T, version string) *planNode {
+	t.Helper()
 
 	cl, err := talossim.NewCluster("homelab", "https://192.168.1.10:6443")
 	if err != nil {
 		t.Fatalf("NewCluster: %v", err)
 	}
-	sim, err := talossim.New(talossim.Options{Hostname: "cp-1", Cluster: cl, ControlPlane: true})
+	sim, err := talossim.New(talossim.Options{Hostname: "cp-1", Cluster: cl, ControlPlane: true, TalosVersion: version})
 	if err != nil {
 		t.Fatalf("talossim.New: %v", err)
 	}
@@ -113,7 +120,8 @@ func (n *planNode) raw() string {
 }
 
 // thirdParty changes the node as talosctl or another operator would: a client
-// without an observer, no reboot.
+// without an observer, in talosctl's default mode (a token change
+// restarts a node up to v1.13, so no-reboot would be refused).
 func (n *planNode) thirdParty(patch string) {
 	n.t.Helper()
 	ctx, cancel := n.ctx()
@@ -131,7 +139,7 @@ func (n *planNode) thirdParty(patch string) {
 	if err != nil {
 		n.t.Fatalf("ApplyPatches: %v", err)
 	}
-	if _, err := cc.ApplyConfigurationWithMode(ctx, patched, "no-reboot"); err != nil {
+	if _, err := cc.ApplyConfigurationWithMode(ctx, patched, "auto"); err != nil {
 		n.t.Fatalf("a third party cannot apply: %v", err)
 	}
 }

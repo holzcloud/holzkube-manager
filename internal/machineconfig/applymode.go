@@ -5,24 +5,29 @@ package machineconfig
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/holzcloud/holzkube-manager/internal/talos"
 )
 
 // Which apply mode a change needs, computed rather than guessed.
 //
-// Talos accepts a configuration in four modes, and choosing wrong is not a
-// failure that announces itself:
+// The modes offered here, and choosing wrong is not a failure that announces
+// itself. What they do depends on the node's Talos version:
 //
-//   - `auto` lets Talos decide, which usually means a reboot.
-//   - `no-reboot` refuses outright if the change needs one -- which is the
-//     safe direction, and the reason it is not the default here is that a
-//     refusal at apply time is worse than a warning before it.
+//   - `no-reboot` applies now. Up to v1.13 the node refuses it outright for a
+//     change that needs a reboot; from v1.14 it takes any change, and one that
+//     only a boot brings into effect waits without saying so.
+//   - `reboot` applies and restarts. It exists up to v1.13 only: from v1.14 the
+//     same is done by `staged` followed by a reboot of the node.
 //   - `staged` writes the configuration for the *next* boot and changes
 //     nothing now. A second staged apply silently replaces the first.
-//   - `try` applies with a timer and rolls back if nobody confirms. It is
-//     what stands between a network change and a node nobody can reach.
+//   - `try` applies with a timer and rolls back when it runs out, whether or
+//     not the node stayed reachable. It is what stands between a network change
+//     and a node nobody can reach.
 //
 // The table below is a whitelist: a path that is not in it needs a reboot.
 // That default is the conservative one -- it over-reports rather than
@@ -64,24 +69,31 @@ const TryTimeout = 60 * time.Second
 // A prefix matches its children: `.machine.network` covers
 // `.machine.network.interfaces[0].addresses`.
 var noRebootPaths = []string{
+	".debug",
 	".cluster",
 	".machine.time",
 	".machine.network",
 	".machine.sysctls",
 	".machine.sysfs",
-	".machine.env",
-	".machine.files",
 	".machine.logging",
+	".machine.controlplane",
 	".machine.kubelet",
+	".machine.kernel",
 	".machine.registries",
 	".machine.nodeLabels",
 	".machine.nodeAnnotations",
 	".machine.nodeTaints",
 	".machine.certSANs",
-	".machine.features",
 	".machine.pods",
-	".machine.udev",
 	".machine.seccompProfiles",
+
+	// Not the whole of .machine.features: these five are the ones a node
+	// changes while running.
+	".machine.features.kubernetesTalosAPIAccess",
+	".machine.features.kubePrism",
+	".machine.features.hostDNS",
+	".machine.features.imageCache",
+	".machine.features.nodeAddressSortAlgorithm",
 
 	// The two authority fields a CA rotation writes. Talos applies
 	// them by restarting the services that hold them -- apid and trustd -- and
@@ -93,6 +105,17 @@ var noRebootPaths = []string{
 	".machine.ca",
 	".machine.acceptedCAs",
 }
+
+// noRebootSince114 are the paths that apply while running from Talos v1.14 only.
+var noRebootSince114 = []string{
+	// The udev rules have a controller that rewrites them and reloads udevd.
+	".machine.udev",
+}
+
+// bootOnlyPaths are accepted without a word by a no-reboot apply from Talos
+// v1.14 and read at boot only: the environment of the services, and the files
+// written by the boot sequence. They are named so the sentence can say so.
+var bootOnlyPaths = []string{".machine.env", ".machine.files"}
 
 // installPrefix is the path whose changes report success and do nothing until
 // the next install or upgrade.
@@ -112,6 +135,11 @@ type Verdict struct {
 	// Mode is the mode holzkube-manager recommends. It is a recommendation and not a
 	// decision: the operator chooses, and the screen shows why.
 	Mode Mode `json:"mode"`
+
+	// RebootModeAvailable reports that the node's Talos has the `reboot` apply
+	// mode (up to v1.13). Without it, a change that needs a boot is staged and
+	// the node restarted afterwards.
+	RebootModeAvailable bool `json:"reboot_mode_available"`
 
 	// RebootRequired reports that at least one changed path is outside the
 	// no-reboot whitelist.
@@ -139,8 +167,13 @@ type Verdict struct {
 // ModeFor computes the apply mode a set of changed paths needs.
 //
 // paths are dotted, rooted at the document: `.machine.network.hostname`.
-func ModeFor(paths []string) Verdict {
-	v := Verdict{Mode: ModeNoReboot}
+// It is the verdict for a node up to Talos v1.13; where the node's version is
+// known, ModeForVersion is the one to ask.
+func ModeFor(paths []string) Verdict { return ModeForVersion(paths, "") }
+
+// ModeForVersion is ModeFor for a node running talosVersion.
+func ModeForVersion(paths []string, talosVersion string) Verdict {
+	v := Verdict{Mode: ModeNoReboot, RebootModeAvailable: !talos.NoRebootApplyMode(talosVersion)}
 
 	for _, p := range paths {
 		switch {
@@ -150,7 +183,7 @@ func ModeFor(paths []string) Verdict {
 			v.NetworkPaths = append(v.NetworkPaths, p)
 		}
 
-		if !noReboot(p) {
+		if !noReboot(p) && (v.RebootModeAvailable || !under(p, noRebootSince114)) {
 			v.RebootRequired = true
 			v.RebootPaths = append(v.RebootPaths, p)
 		}
@@ -161,8 +194,10 @@ func ModeFor(paths []string) Verdict {
 	sort.Strings(v.NetworkPaths)
 
 	switch {
-	case v.RebootRequired:
+	case v.RebootRequired && v.RebootModeAvailable:
 		v.Mode = ModeReboot
+	case v.RebootRequired:
+		v.Mode = ModeStaged
 	case len(v.NetworkPaths) > 0:
 		// A network change that is wrong makes the node unreachable, and an
 		// unreachable node cannot be told to undo it. `try` is the only mode
@@ -185,12 +220,14 @@ func noReboot(path string) bool {
 	if strings.HasPrefix(path, installPrefix) {
 		return false
 	}
-	for _, prefix := range noRebootPaths {
-		if path == prefix || strings.HasPrefix(path, prefix+".") || strings.HasPrefix(path, prefix+"[") {
-			return true
-		}
-	}
-	return false
+	return under(path, noRebootPaths)
+}
+
+// under reports whether path is one of the prefixes or a child of one.
+func under(path string, prefixes []string) bool {
+	return slices.ContainsFunc(prefixes, func(prefix string) bool {
+		return path == prefix || strings.HasPrefix(path, prefix+".") || strings.HasPrefix(path, prefix+"[")
+	})
 }
 
 func sentencesFor(v Verdict, total int) []string {
@@ -205,9 +242,9 @@ func sentencesFor(v Verdict, total int) []string {
 		out = append(out, "This applies immediately without restarting the node.")
 	case ModeTry:
 		out = append(out, fmt.Sprintf(
-			"This changes the node's network. Apply it with a %d-second rollback timer: "+
-				"if the node becomes unreachable, it undoes the change by itself. "+
-				"Without the timer, a mistake here is a node you cannot reach to fix.",
+			"This changes the node's network. Try it first with the rollback timer: the node undoes the change by itself "+
+				"after %d seconds, whether or not it stayed reachable, so a mistake costs a wait "+
+				"and not the node. To keep the change, plan again and apply it in no-reboot mode.",
 			v.TrySeconds))
 	case ModeReboot:
 		out = append(out, fmt.Sprintf(
@@ -215,7 +252,22 @@ func sentencesFor(v Verdict, total int) []string {
 			joinPaths(v.RebootPaths),
 			plural(len(v.RebootPaths), "is", "are")))
 	case ModeStaged:
-		out = append(out, "This is written for the next boot and changes nothing now.")
+		out = append(out, fmt.Sprintf(
+			"This takes effect only after a reboot: %s cannot be counted on to change while the "+
+				"node runs. Talos 1.14 and later cannot apply and reboot in one step: apply it as "+
+				"staged, then restart the node.",
+			joinPaths(v.RebootPaths)))
+		var quiet []string
+		for _, p := range v.RebootPaths {
+			if under(p, bootOnlyPaths) {
+				quiet = append(quiet, p)
+			}
+		}
+		if len(quiet) > 0 {
+			out = append(out, fmt.Sprintf(
+				"In no-reboot mode the node would accept %s without an error and still use the old "+
+					"value until it boots.", joinPaths(quiet)))
+		}
 	}
 
 	if len(v.InstallOnly) > 0 {
@@ -226,7 +278,7 @@ func sentencesFor(v Verdict, total int) []string {
 			plural(len(v.InstallOnly), "takes effect", "take effect")))
 	}
 
-	if len(v.NetworkPaths) > 0 && v.Mode == ModeReboot {
+	if len(v.NetworkPaths) > 0 && v.RebootRequired {
 		out = append(out, "It also changes the network, so check the addresses carefully: "+
 			"the reboot is what applies them, and there is no rollback timer on a reboot.")
 	}
@@ -251,7 +303,7 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// NoRebootPaths returns the whitelist, so a test can walk it rather than
+// NoRebootPaths returns the whitelist of every supported version, so a test can walk it rather than
 // restate it.
 func NoRebootPaths() []string { return append([]string(nil), noRebootPaths...) }
 

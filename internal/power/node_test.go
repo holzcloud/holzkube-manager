@@ -372,3 +372,45 @@ func TestANodeOfALockedClusterOffersNothing(t *testing.T) {
 		}
 	}
 }
+
+// A restart from the power menu is how a configuration staged for the next boot
+// gets applied, so whoever remembers that one is waiting has to hear about it.
+func TestEveryRestartReportsTheNodesThatRebooted(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		cluster bool
+		action  power.Action
+		want    []string
+	}{
+		{name: "node restart", action: power.Restart, want: []string{"w-1"}},
+		{name: "node force restart", action: power.ForceRestart, want: []string{"w-1"}},
+		{name: "cluster force restart", cluster: true, action: power.ForceRestart, want: []string{"cp-1", "w-1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := newRig(t, []spec{{host: "cp-1", cp: true, endpoint: true}, {host: "w-1"}}, kubesim.Options{})
+			var j model.Job
+			var err error
+			if tc.cluster {
+				j, err = r.svc.SubmitCluster(t.Context(), testCluster, tc.action, "tester")
+			} else {
+				j, err = r.svc.SubmitMachine(t.Context(), r.ids["w-1"], tc.action, "tester")
+			}
+			if err != nil {
+				t.Fatalf("submit: %v", err)
+			}
+			r.succeeded(j)
+
+			var want []model.MachineID
+			for _, host := range tc.want {
+				want = append(want, r.ids[host])
+			}
+			if got := r.rebootedNodes(); !slices.Equal(got, want) {
+				t.Errorf("reported as rebooted: %v, want %v", got, want)
+			}
+		})
+	}
+}

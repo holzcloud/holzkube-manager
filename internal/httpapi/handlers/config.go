@@ -447,6 +447,9 @@ func writeConfigError(w http.ResponseWriter, r *http.Request, d httpapi.Deps, er
 		// The handler stops this first; the branch keeps the service and the
 		// route in step.
 		httpapi.WriteProblem(w, r, baseDigestProblem(""))
+	case errors.Is(err, machineconfig.ErrNoRebootMode):
+		httpapi.WriteProblem(w, r, httpapi.Validation(err.Error(),
+			httpapi.FieldError{Field: "mode", Reason: "not supported by this node's Talos version"}))
 	case errors.Is(err, machineconfig.ErrDryRun):
 		httpapi.WriteProblem(w, r, &httpapi.Problem{
 			Type:   httpapi.TypeForbidden,

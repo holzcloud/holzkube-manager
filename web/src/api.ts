@@ -3252,6 +3252,9 @@ export const changeSchema = z.object({
 export const verdictSchema = z.object({
   mode: z.enum(['no-reboot', 'reboot', 'staged', 'try']),
   reboot_required: z.boolean(),
+  /** False from Talos 1.14, which has no `reboot` apply mode: a change that
+   * needs a boot is staged and the node restarted afterwards. */
+  reboot_mode_available: z.boolean().default(true),
   reboot_paths: z.array(z.string()).nullish().transform(orEmpty),
   /** Paths under .machine.install: they apply and change nothing until the
    * next install or upgrade. */

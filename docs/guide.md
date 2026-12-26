@@ -1608,7 +1608,28 @@ or `auto` on a control-plane node asks the same health gate an upgrade asks
 before each node, and is refused with its sentence when the cluster would not
 survive losing that node now (an alarm, a member that does not answer, fewer
 than three voters). A single-node cluster is the gate's exception, as in an
-upgrade. `no-reboot`, `staged` and `try` do not reboot and do not ask.
+upgrade. `no-reboot`, `staged` and `try` do not reboot and do not ask. (From
+Talos 1.14 `auto` never reboots either; it is still counted as if it might.)
+
+**Apply modes, by Talos version.** The plan recommends a mode from the changed
+paths and the node's version.
+
+| Mode | Talos 1.12 and 1.13 | Talos 1.14 and later |
+|---|---|---|
+| `no-reboot` | applies now; the node refuses a change that needs a reboot | applies now and takes any change, including ones that wait for a boot without saying so |
+| `try` | like `no-reboot`, then reverts | like `no-reboot`, then reverts |
+| `staged` | written for the next boot | written for the next boot |
+| `reboot` | applies and reboots | does not exist: apply `staged`, then restart the node |
+
+`try` reverts after 60 seconds **in every case**, whether or not the node stayed
+reachable, and there is nothing to confirm. It is a test: to keep the change,
+plan again and apply it in `no-reboot` mode.
+
+On every version a change under `machine.env` or `machine.files` takes effect at
+a boot only. Most of `machine.features` is treated the same, and up to 1.13 so
+are the udev rules. On 1.14 and later the screen recommends `staged` for these
+and, once it has been applied, offers the node's power menu, whose **Restart**
+empties the node, reboots it and brings it back.
 
 **What it cannot do.**
 
@@ -1727,8 +1748,8 @@ secrets and patches.
   that really restarts: the simulator applies every mode at once.
 - A real node is only assumed to return what was sent after an apply. If it
   does not, an apply made here shows up as drift that you confirm, and nothing is
-  hidden. The simulator the tests run against cannot stage or try, so those rules
-  are checked on stored records and not against a node.
+  hidden. The simulator the tests run against stages but has no `try` timer, and
+  the drift rules for both are checked on stored records and not against a node.
 - The reading is up to one pass old. A reading that lands in the roughly one
   minute a `try` apply is active sees the trial configuration and says drift
   until the next reading.
