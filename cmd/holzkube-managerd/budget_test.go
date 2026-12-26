@@ -846,6 +846,51 @@ var routeBudgets = slices.Concat([]routeBudget{
 			"marked Streaming, so the write timeout does not apply to it either.",
 	},
 	{
+		route: "POST /api/v1/clusters/{id}/etcd/restore-plan",
+		calls: []upstreamCall{
+			{name: "NewClusterClient: Version (per control-plane node)", class: nodeProbeCall},
+			{name: "SystemStat: boot time (per node)", class: nodeFastReadCall},
+			{name: "COSI Get: the EPHEMERAL and ETCD volumes (per node)", class: nodeFastReadCall},
+			{name: "List: the etcd data directory (per node)", class: nodeFastReadCall},
+			{name: "COSI List: the discovered members (per node)", class: nodeFastReadCall},
+			{name: "EtcdMemberList (per node)", class: nodeFastReadCall},
+		},
+		routeDeadline: handlers.UpgradeReadRouteBudget,
+		verdict:       withinBudget,
+		clipping:      uncut,
+		why:           "It looks at every control-plane node and changes nothing.",
+	},
+	{
+		route: "POST /api/v1/clusters/{id}/etcd/restore-confirm",
+		calls: []upstreamCall{
+			{name: "NewClusterClient: Version (per control-plane node)", class: nodeProbeCall},
+			{name: "SystemStat: boot time (per node)", class: nodeFastReadCall},
+			{name: "COSI Get: the EPHEMERAL and ETCD volumes (per node)", class: nodeFastReadCall},
+			{name: "List: the etcd data directory (per node)", class: nodeFastReadCall},
+			{name: "COSI List: the discovered members (per node)", class: nodeFastReadCall},
+			{name: "EtcdMemberList (per node)", class: nodeFastReadCall},
+		},
+		routeDeadline: handlers.UpgradeReadRouteBudget,
+		verdict:       withinBudget,
+		clipping:      uncut,
+		why:           "The same look, so that what is confirmed is what is there.",
+	},
+	{
+		route: "POST /api/v1/clusters/{id}/etcd/restore-run",
+		calls: []upstreamCall{
+			{name: "NewClusterClient: Version (per control-plane node)", class: nodeProbeCall},
+			{name: "SystemStat: boot time (per node)", class: nodeFastReadCall},
+			{name: "COSI Get: the EPHEMERAL and ETCD volumes (per node)", class: nodeFastReadCall},
+			{name: "List: the etcd data directory (per node)", class: nodeFastReadCall},
+			{name: "COSI List: the discovered members (per node)", class: nodeFastReadCall},
+			{name: "EtcdMemberList (per node)", class: nodeFastReadCall},
+		},
+		routeDeadline: handlers.UpgradeReadRouteBudget,
+		verdict:       withinBudget,
+		clipping:      uncut,
+		why:           "The same look once more, then a job is started. The wipe and the restore happen in the job.",
+	},
+	{
 		route:         "POST /api/v1/machines/{id}/etcd/restore",
 		calls:         nil,
 		routeDeadline: 0,
@@ -1917,6 +1962,10 @@ func TestEveryRouteThatReachesUpstreamHasABudgetRow(t *testing.T) {
 		// the data directory and the service's memory. Saving an address sends
 		// nothing while the request is open; the next pass of the service does.
 		"GET /api/v1/alerting", "PUT /api/v1/alerting",
+		// The automated etcd restore's upload writes into the data directory,
+		// and settling it removes a record there. Neither asks a node.
+		"POST /api/v1/clusters/{id}/etcd/restore-snapshot",
+		"POST /api/v1/clusters/{id}/etcd/restore-settle",
 	} {
 		noUpstream[r] = true
 	}

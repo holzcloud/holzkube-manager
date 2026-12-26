@@ -56,7 +56,7 @@ func UpgradeRoutes(d httpapi.Deps) []httpapi.Route {
 	// they run; see JobKindExclusive.
 	registerExclusive(d.Jobs)
 
-	return append(upgradeRoutes(d), backupRoutes(d)...)
+	return append(append(upgradeRoutes(d), etcdRestoreRoutes(d)...), backupRoutes(d)...)
 }
 
 func upgradeRoutes(d httpapi.Deps) []httpapi.Route {

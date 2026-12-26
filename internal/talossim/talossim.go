@@ -231,7 +231,18 @@ type Options struct {
 	// build a node whose boot is visibly after the request, or the wait it is
 	// testing can never end.
 	BootTakes time.Duration
+
+	// EtcdVolume is how the node lays out its ETCD volume: empty for none,
+	// EtcdVolumeDirectory for a directory inside EPHEMERAL, and
+	// EtcdVolumePartition for a partition of its own.
+	EtcdVolume string
 }
+
+// The layouts of Options.EtcdVolume.
+const (
+	EtcdVolumeDirectory = "directory"
+	EtcdVolumePartition = "partition"
+)
 
 // Server is a running simulated node.
 type Server struct {

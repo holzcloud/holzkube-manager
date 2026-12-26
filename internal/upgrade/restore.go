@@ -13,7 +13,8 @@ package upgrade
 // the snapshot and changes nothing. BootstrapFromSnapshot then starts etcd from
 // the uploaded file, which a node does only while its etcd data directory is
 // empty: it replaces nothing. Emptying it -- wiping the EPHEMERAL partition of
-// every control-plane node -- is not done here. Keeping the two calls apart is what lets an upload fail without having touched
+// every control-plane node -- is not done here but by the automated restore
+// (restorejob.go). Keeping the two calls apart is what lets an upload fail without having touched
 // the cluster, and it is also what makes the half-done state nameable: a
 // snapshot uploaded and never recovered from is a cluster running its old data
 // while somebody believes it was restored.
@@ -35,8 +36,8 @@ var ErrNotControlPlane = errors.New("upgrade: only a control-plane node has an e
 // ErrEtcdDataPresent reports a restore aimed at a node that still has etcd data,
 // which a real node refuses to recover over.
 var ErrEtcdDataPresent = errors.New("upgrade: this node still has etcd data, and Talos restores a " +
-	"snapshot only onto an empty one, so nothing was uploaded and nothing changed. To restore, first " +
-	"wipe the EPHEMERAL partition of every control-plane node, for each of them: " +
+	"snapshot only onto an empty one, so nothing was uploaded and nothing changed. Use the automated " +
+	"restore, or first wipe the EPHEMERAL partition of every control-plane node, for each of them: " +
 	"talosctl -n <node> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL " +
 	"(it destroys everything in that partition, including etcd and the local data of workloads); " +
 	"then restore onto one of them")

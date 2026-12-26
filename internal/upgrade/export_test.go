@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/jobs"
 	"github.com/holzcloud/holzkube-manager/internal/model"
 )
 
@@ -68,3 +69,7 @@ func ApplyComponentImage(ctx context.Context, d Deps, id model.MachineID, compon
 
 // NoticeInstalled is what the install step leaves for the restart step.
 const NoticeInstalled = noticeInstalled
+
+// RestoreSteps are the automated restore's steps for a job, so a test can run
+// one, change the world, and run the next.
+func RestoreSteps(d Deps, j model.Job) ([]jobs.Step, error) { return restoreSteps(d, j) }

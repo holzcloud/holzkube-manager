@@ -484,6 +484,23 @@ func run(args []string) error {
 	}
 
 	upgradeDeps.DryRun = cfg.DryRun
+	upgradeDeps.Restores = upgrade.NewRestoreStore(
+		filepath.Join(cfg.DataDir, backup.EtcdRestoreDirName),
+		upgrade.FileOps{
+			WriteStream: fsstore.WriteStreamAtomic,
+			List: func(dir string) ([]upgrade.DirFile, error) {
+				entries, err := fsstore.ListDir(dir)
+				out := make([]upgrade.DirFile, 0, len(entries))
+				for _, e := range entries {
+					out = append(out, upgrade.DirFile{Name: e.Name, Size: e.Size, IsDir: e.IsDir})
+				}
+				return out, err
+			},
+			Remove:   fsstore.RemoveFile,
+			ReadFile: fsstore.ReadFile,
+			Open:     fsstore.OpenFile,
+		},
+	)
 
 	upgrade.Register(engine, upgradeDeps)
 	// Draining a node. The client is a function
