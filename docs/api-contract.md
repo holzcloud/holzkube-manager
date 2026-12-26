@@ -4331,7 +4331,10 @@ set twice differs from applying it once, which is nearly always an append.
 `verdict.mode` comes from the changed paths against a curated whitelist, and
 anything not on the whitelist is reported as needing a reboot — the conservative
 direction, because the alternative is a change that claims to take effect and
-does not.
+does not. The whitelist and the answer depend on the node's Talos version.
+`verdict.reboot_mode_available` is `false` from Talos 1.14, which has no `reboot`
+apply mode: a change that needs a boot is then answered with `staged`, and
+applying `reboot` is refused with `400 validation` on `mode`.
 
 Three cases are called out by name:
 

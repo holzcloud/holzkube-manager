@@ -531,6 +531,8 @@ func run(args []string) error {
 		Gate:     upgradeDeps.Gate,
 		Waker:    waker,
 		DryRun:   cfg.DryRun,
+		// The restart in the power menu is how a staged configuration is applied.
+		AfterReboot: configSvc.ClearStaged,
 	})
 	// Before Resume, like every registration: a stored power job whose kind
 	// this engine did not know at resume would be parked instead of continued.

@@ -17,7 +17,7 @@ func TestAfterRebootedRunsTheHookOnlyWhenTheNodeRebooted(t *testing.T) {
 	var cleared []model.MachineID
 	hook := func(id model.MachineID) { cleared = append(cleared, id) }
 
-	failing := afterRebooted(Step{
+	failing := AfterRebooted(Step{
 		Do:       func(context.Context, *model.Job) error { return errors.New("refused") },
 		Happened: func(context.Context, *model.Job) (bool, error) { return false, nil },
 	}, "m1", hook)
@@ -28,7 +28,7 @@ func TestAfterRebootedRunsTheHookOnlyWhenTheNodeRebooted(t *testing.T) {
 		t.Fatalf("hook ran for a reboot that did not happen: %v", cleared)
 	}
 
-	good := afterRebooted(Step{
+	good := AfterRebooted(Step{
 		Do:       func(context.Context, *model.Job) error { return nil },
 		Happened: func(context.Context, *model.Job) (bool, error) { return true, nil },
 	}, "m2", hook)
@@ -48,7 +48,7 @@ func TestAfterRebootedWithoutAHookIsTheStepItself(t *testing.T) {
 	t.Parallel()
 
 	s := Step{Name: "x", Do: func(context.Context, *model.Job) error { return nil }}
-	if got := afterRebooted(s, "m", nil); got.Happened != nil || got.Name != "x" {
+	if got := AfterRebooted(s, "m", nil); got.Happened != nil || got.Name != "x" {
 		t.Fatal("a nil hook changed the step")
 	}
 }
