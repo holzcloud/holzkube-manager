@@ -104,12 +104,16 @@ func Compare(before, after []byte) (Diff, error) {
 	if err != nil {
 		return Diff{}, err
 	}
+	return compareDecoded(redactedBefore, redactedAfter)
+}
 
-	left, err := decodeDocuments(redactedBefore)
+// compareDecoded is Compare on the bytes it is given, redacted or not.
+func compareDecoded(before, after []byte) (Diff, error) {
+	left, err := decodeDocuments(before)
 	if err != nil {
 		return Diff{}, fmt.Errorf("machineconfig: parse the current configuration: %w", err)
 	}
-	right, err := decodeDocuments(redactedAfter)
+	right, err := decodeDocuments(after)
 	if err != nil {
 		return Diff{}, fmt.Errorf("machineconfig: parse the proposed configuration: %w", err)
 	}

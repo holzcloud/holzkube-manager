@@ -52,7 +52,7 @@ var pemPrivateKey = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*
 //  1. machinery's own RedactSecrets, which knows the schema and removes the
 //     fields it names -- including ones that are not obviously secrets, like
 //     the cluster token;
-//  2. a sweep for PEM private keys over the resulting bytes, which knows
+//  2. a sweep for PEM private keys over every value of the result, which knows
 //     nothing about the schema and catches a key in a field this build has
 //     never heard of.
 //
@@ -88,7 +88,11 @@ func Redact(raw []byte) ([]byte, error) {
 		return nil, fmt.Errorf("machineconfig: encode the redacted configuration: %w", err)
 	}
 
-	return pemPrivateKey.ReplaceAll(out, []byte(RedactedMarker)), nil
+	swept, err := sweepPrivateKeys(out)
+	if err != nil {
+		return nil, fmt.Errorf("machineconfig: sweep the redacted configuration: %w", err)
+	}
+	return swept, nil
 }
 
 // RedactString is Redact for callers holding a string, which is every UI path.

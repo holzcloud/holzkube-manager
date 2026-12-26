@@ -255,45 +255,26 @@ func plural(n int, one, many string) string {
 // restate it.
 func NoRebootPaths() []string { return append([]string(nil), noRebootPaths...) }
 
-// adminOnlyPaths are the configuration paths whose change gives whoever makes
-// it more than node settings: code or files on the node as root, a manifest
-// applied to the cluster, new trust roots, or where the node pulls images
-// from. An Operator may change a node's configuration; these are the places
-// where doing so is the same as holding the credentials the Admin-only routes
-// guard (kubeconfig, exec, the manifest apply), so a change that touches them
-// asks for an Admin. A list like this is a deny-list and cannot be complete;
-// it narrows the way round the Admin routes and does not close it, which is
-// why the guide also says what an Operator can reach.
-var adminOnlyPaths = []string{
-	".cluster.inlineManifests",
-	".cluster.extraManifests",
-	".cluster.apiServer",
-	".cluster.controllerManager",
-	".cluster.scheduler",
-	".cluster.etcd",
-	".cluster.adminKubeconfig",
-	".cluster.ca",
-	".cluster.token",
-	".cluster.secret",
-	".cluster.aescbcEncryptionSecret",
-	".cluster.secretboxEncryptionSecret",
-	".cluster.serviceAccount",
-	".machine.pods",
-	".machine.files",
-	".machine.udev",
-	".machine.registries",
-	".machine.install",
-	".machine.ca",
-	".machine.acceptedCAs",
-	".machine.token",
-	".machine.kubelet.extraMounts",
-	".machine.kubelet.extraArgs",
-	".machine.kubelet.extraConfig",
-	".machine.kubelet.credentialProviderConfig",
+// operatorPaths are the configuration paths an Operator may change. Everything
+// else gives whoever changes it more than node settings, or has not been shown
+// not to: code or files on the node as root, a manifest or an image for the
+// cluster, secrets and trust roots, kernel settings. It is a list of what is
+// allowed, so that a field a later Talos adds, or one nobody thought about, is
+// an Admin's until somebody decides otherwise.
+var operatorPaths = []string{
+	".machine.network",
+	".machine.time",
+	".machine.certSANs",
+	".machine.nodeLabels",
+	".machine.nodeAnnotations",
+	".machine.nodeTaints",
+	".machine.kubelet.nodeIP",
 }
 
 // AdminOnlyPaths returns, sorted, the changed paths among paths that only an
-// Admin may change. A prefix matches its children, as in noReboot.
+// Admin may change: all those not at or below one of operatorPaths. A section
+// added or removed as a whole is reported under its own path, so adding
+// `.machine.kubelet` is an Admin's even when all it holds is nodeIP.
 //
 // The table above describes the first document, whose paths are rooted
 // (`.machine...`). Every path without that dot is in another document (see
@@ -303,15 +284,15 @@ var adminOnlyPaths = []string{
 func AdminOnlyPaths(paths []string) []string {
 	var out []string
 	for _, p := range paths {
-		if !strings.HasPrefix(p, ".") {
-			out = append(out, p)
-			continue
-		}
-		for _, prefix := range adminOnlyPaths {
+		allowed := false
+		for _, prefix := range operatorPaths {
 			if p == prefix || strings.HasPrefix(p, prefix+".") || strings.HasPrefix(p, prefix+"[") {
-				out = append(out, p)
+				allowed = true
 				break
 			}
+		}
+		if !allowed {
+			out = append(out, p)
 		}
 	}
 	sort.Strings(out)
