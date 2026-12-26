@@ -366,15 +366,21 @@ func (n *nodeState) acceptSnapshot(b []byte) {
 
 // recoverBootstrap starts etcd from an uploaded snapshot.
 //
-// Unlike an ordinary bootstrap it is allowed on a node that already has an
-// etcd data directory -- replacing that directory is the entire operation. It
-// refuses a node with no uploaded snapshot, which is what a real node does:
-// there is nothing to recover from.
+// It needs an empty etcd data directory exactly as an ordinary bootstrap does:
+// a real node replaces nothing, and refuses with AlreadyExists while there is
+// data (v1.13 and v1.14 read the directory, v1.15 goes by etcd membership). It
+// also refuses a node with no uploaded snapshot: there is nothing to recover
+// from.
 func (n *nodeState) recoverBootstrap(skipHashCheck bool) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 
 	n.bootstrapCalls++
+
+	if n.bootstrapped {
+		return status.Errorf(codes.AlreadyExists,
+			"talossim: %s cannot recover: etcd data directory is not empty", n.hostname)
+	}
 
 	if n.uploadedSnapshot == nil {
 		return status.Errorf(codes.FailedPrecondition,
@@ -395,6 +401,7 @@ func (n *nodeState) recoverBootstrap(skipHashCheck bool) error {
 
 	n.recoveredFrom = n.uploadedSnapshot
 	n.bootstrapped = true
+	n.ring.join(n.hostname)
 	return nil
 }
 
@@ -795,10 +802,8 @@ func (m *machineService) Bootstrap(_ context.Context, req *machine.BootstrapRequ
 		return nil, err
 	}
 
-	// Two operations behind one RPC, and the simulator keeps them apart for
-	// the reason the product's two client methods do: an ordinary bootstrap
-	// refuses a node that already has etcd, and a recovery bootstrap is
-	// defined by replacing it.
+	// Two operations behind one RPC, and the simulator keeps them apart as the
+	// product's two client methods do. Both refuse a node that already has etcd.
 	if req.GetRecoverEtcd() {
 		if err := m.server.node.recoverBootstrap(req.GetRecoverSkipHashCheck()); err != nil {
 			return nil, err

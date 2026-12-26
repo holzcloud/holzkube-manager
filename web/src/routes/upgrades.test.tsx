@@ -235,7 +235,8 @@ describe('the etcd snapshot card', () => {
   it('says what a restore costs before offering one', () => {
     wrapEtcd()
     expect(screen.getByText(/Everything written since it was taken is gone/i)).toBeInTheDocument()
-    expect(screen.getByText(/reset and rejoined/i)).toBeInTheDocument()
+    expect(screen.getByText(/only works on a node with no etcd data/i)).toBeInTheDocument()
+    expect(screen.getByText(/--system-labels-to-wipe=EPHEMERAL/)).toBeInTheDocument()
     expect(screen.getByText(/Nothing here does that for you/i)).toBeInTheDocument()
   })
 
