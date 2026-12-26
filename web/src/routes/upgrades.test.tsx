@@ -498,7 +498,13 @@ describe('the automated etcd restore', () => {
     const answers: Record<string, unknown> = {
       '/machines': { machines: [controlPlaneFixture()] },
       'restore-snapshot': snapshot,
-      'restore-plan': { snapshot, target: 'cp-1-uuid', nodes: [node] },
+      'restore-plan': {
+        snapshot,
+        target: 'cp-1-uuid',
+        nodes: [node],
+        acknowledge: ['cp-9 is gone'],
+        warnings: ['etcd still answers on a node'],
+      },
       'restore-confirm': { token: 'once' },
       'restore-run': {},
     }
@@ -541,6 +547,9 @@ describe('the automated etcd restore', () => {
     await user.type(screen.getByLabelText(/Type the cluster's name to confirm/i), 'homela')
     expect(start).toBeDisabled()
     await user.type(screen.getByLabelText(/Type the cluster's name to confirm/i), 'b')
+    expect(screen.getByText('etcd still answers on a node')).toBeInTheDocument()
+    expect(start).toBeDisabled()
+    await user.click(screen.getByLabelText(/cp-9 is gone/))
     await user.click(start)
 
     await screen.findByText(/Started\./)
@@ -548,6 +557,7 @@ describe('the automated etcd restore', () => {
       snapshot: 'abc',
       target: 'cp-1-uuid',
       nodes: ['cp-1-uuid'],
+      acknowledged: ['cp-9 is gone'],
       confirmation: 'once',
     })
   })

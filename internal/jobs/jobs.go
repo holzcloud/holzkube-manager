@@ -61,6 +61,10 @@ var (
 	// already finished.
 	ErrNotCancellable = errors.New("jobs: job is no longer running")
 
+	// ErrCommitted reports a cancel request against a job in a part where
+	// stopping would leave things worse than finishing.
+	ErrCommitted = errors.New("jobs: this job cannot be cancelled at this point")
+
 	// ErrClosed reports a submission to an engine that has been shut down.
 	ErrClosed = errors.New("jobs: the engine is shutting down")
 )
@@ -81,6 +85,10 @@ type Step struct {
 	// "this node is booting for another reason". A nil Happened makes the step
 	// unverifiable, which makes an interrupted run of it a parked job.
 	Happened func(ctx context.Context, j *model.Job) (bool, error)
+
+	// NoCancel marks a step a running job cannot be cancelled during, because
+	// stopping there leaves a cluster worse off than finishing.
+	NoCancel bool
 }
 
 // Verifiable reports whether this step can be resumed without a human.
@@ -138,6 +146,13 @@ type Engine struct {
 	// the step boundary promptly rather than at the next poll.
 	running map[model.JobID]context.CancelFunc
 
+	// committed marks a running job that is in a part it may not be cancelled
+	// out of, and cancelling one a cancel has been accepted for. Both are
+	// read and written under mu, so that a cancel is either refused or is
+	// seen before the first such step starts.
+	committed  map[model.JobID]bool
+	cancelling map[model.JobID]bool
+
 	// shutdown is cancelled by Close and by nothing else. It is what tells a
 	// step that was interrupted because the process is going away (resumable,
 	// Resume decides) from one the operator cancelled (finished, cancelled).
@@ -165,6 +180,8 @@ func New(d Deps) *Engine {
 		builders:       map[model.JobKind]Builder{},
 		leases:         map[model.ClusterID]model.JobID{},
 		running:        map[model.JobID]context.CancelFunc{},
+		committed:      map[model.JobID]bool{},
+		cancelling:     map[model.JobID]bool{},
 	}
 }
 
@@ -300,6 +317,8 @@ func (e *Engine) start(j model.Job, steps []Step) bool {
 		defer func() {
 			e.mu.Lock()
 			delete(e.running, j.ID)
+			delete(e.committed, j.ID)
+			delete(e.cancelling, j.ID)
 			e.mu.Unlock()
 			e.release(j.Cluster, j.ID)
 		}()
@@ -367,6 +386,9 @@ func (e *Engine) run(ctx context.Context, j model.Job, steps []Step) {
 			e.deps.Logger.Info("job interrupted by shutdown at a step boundary",
 				slog.String("job", string(j.ID)))
 			return
+		}
+		if !cancelled && !e.enter(j.ID, steps[i].NoCancel) {
+			cancelled, reason = true, "the job was cancelled"
 		}
 		if cancelled {
 			e.finishCancelled(j, steps[i].Name, model.StepPending, reason)
@@ -614,6 +636,18 @@ func (e *Engine) park(ctx context.Context, j model.Job, reason string) {
 		slog.String("reason", reason))
 }
 
+// enter records whether the step about to run may be cancelled. It answers
+// false for one that may not when a cancel has already been accepted.
+func (e *Engine) enter(id model.JobID, noCancel bool) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if noCancel && e.cancelling[id] {
+		return false
+	}
+	e.committed[id] = noCancel
+	return true
+}
+
 // Cancel asks a job to stop at its next step boundary.
 func (e *Engine) Cancel(ctx context.Context, id model.JobID) (model.Job, error) {
 	j, err := e.deps.Store.Jobs().Get(ctx, id)
@@ -625,6 +659,16 @@ func (e *Engine) Cancel(ctx context.Context, id model.JobID) (model.Job, error) 
 	}
 	if j.State.Terminal() {
 		return model.Job{}, ErrNotCancellable
+	}
+
+	e.mu.Lock()
+	committed := e.committed[id]
+	if !committed && e.running[id] != nil {
+		e.cancelling[id] = true
+	}
+	e.mu.Unlock()
+	if committed {
+		return model.Job{}, ErrCommitted
 	}
 
 	j.CancelRequested = true

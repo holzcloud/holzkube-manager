@@ -994,6 +994,9 @@ func (m *machineService) EtcdStatus(_ context.Context, _ *emptypb.Empty) (*machi
 	}
 
 	n := m.server.node.snapshot()
+	if m.server.etcdIsSilent() {
+		return nil, status.Error(codes.Unavailable, "talossim: etcd does not answer")
+	}
 	if !n.Bootstrapped {
 		return nil, status.Errorf(codes.FailedPrecondition,
 			"talossim: etcd is not running on %s: the node has not been bootstrapped", n.Hostname)

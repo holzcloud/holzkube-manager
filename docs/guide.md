@@ -1043,7 +1043,7 @@ patches/               reusable configuration patches, versioned
 config-baselines/      per node, the last configuration seen, redacted (drift detection)
 bootstrap/             the etcd bootstrap lease and its intent records
 backups/               tarballs, from a migration or from `backup`
-upgrade-snapshots/     the etcd snapshots: before an upgrade and scheduled (not in backups)
+upgrade-snapshots/     the etcd snapshots: before an upgrade, before a restore and scheduled (not in backups)
 ```
 
 It is plain files on purpose: readable, and backed up with `cp` — or with the
@@ -2646,27 +2646,51 @@ user disks are not touched. A node with etcd on a volume of its own has that
 
 **The automated restore** is for administrators:
 
-1. Upload the snapshot. It is checked (that it is an etcd database, and that its
-   hash matches) and stored in the data directory before any node is touched.
-   Only for a copy of a data directory, which carries no hash, waive the check.
-2. Pick the node that restores it and read the list of nodes that will be wiped.
-3. Type the cluster's name and start. The confirmation is good once, for exactly
-   that snapshot, that node and those nodes.
+1. Upload the snapshot. Before any node is touched it is read through: the
+   database has to be whole, a hash has to match, and the Kubernetes certificate
+   authority in it is compared with this cluster's. A snapshot of another
+   cluster is refused; one of this cluster from before its authority was
+   replaced can be accepted on purpose. A database that names no authority is
+   accepted with a warning. Only for a copy of a data directory, which carries
+   no hash, waive the hash check. Which file was taken in, and what was waived,
+   is in the audit log.
+2. Pick the node that restores it and read the plan: the nodes that will be
+   wiped, the warnings, and the points to acknowledge. An etcd member the
+   snapshot lists and the inventory does not is one: it is gone for good, or it
+   has to be added first.
+3. Acknowledge each point, type the cluster's name and start. The confirmation
+   is good once, for exactly that snapshot, those nodes and those points.
 
 The job holds the cluster. It refuses to start wiping unless every control-plane
-node answers, none is locked, and no control-plane node or etcd member is known
-that is not in the list. It then resets the nodes, waits until each has rebooted
-and reports empty etcd, sends the snapshot to the one node, and waits until every
-control-plane node is a healthy member again. Workers are not touched. It is
-refused on a `--dry-run` instance.
+node answers and is the machine the inventory says it is, neither it nor the
+cluster is locked, no machine of the cluster is of unknown role, and no
+control-plane node or running etcd member is known that is not in the list.
+
+**If etcd still answers on any node, the cluster may be healthy.** The plan says
+so, and a copy of the etcd of now is taken before anything is wiped. It is kept
+with the cluster's snapshots as *before a restore* (the newest two) and can be
+downloaded there. If etcd answers and no copy can be taken, nothing is wiped.
+
+It then resets the nodes, waits until each has rebooted and reports empty etcd,
+sends the snapshot to the one node, and waits until every control-plane node is
+a healthy member again. Workers are not touched. It is refused on a `--dry-run`
+instance. Only an administrator can cancel it, and not between the wipe and the
+sending of the snapshot.
 
 When it stops half way, the job says what state the cluster is in and what to do
 next. Before the snapshot was sent, starting again with the same snapshot is the
-answer; only nodes that still have etcd data are wiped. **Once a recovery has
-been sent, nothing is wiped again**, because the node may still be restoring in
-the background. Starting again only sends the snapshot to nodes that are still
-empty. If a node has data again and you have looked and decided that the cluster
-is to be wiped anyway, say so with *Settle* on the same screen.
+answer; only nodes that still have etcd data are wiped. If holzkube-manager
+restarts before anything was wiped, the job stops and has to be confirmed again.
+**Once a recovery has been sent, nothing is wiped again**, because the node may
+still be restoring in the background. Starting again only sends the snapshot,
+only to the same node, and only once that node has rebooted or the earlier
+recovery has had its time. If the other control-plane nodes have not joined the
+restored one, reboot them. If a node has data again and you have looked and
+decided that the cluster is to be wiped anyway, say so with *Settle* on the same
+screen.
+
+The uploaded snapshot is removed when the restore succeeds, and with the
+cluster when the cluster is forgotten.
 
 It has been tried against the simulator this repository carries, not yet against
 real hardware.

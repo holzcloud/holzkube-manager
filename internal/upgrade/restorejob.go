@@ -63,6 +63,11 @@ const (
 	restoreParamTarget   = "target"
 	restoreParamNodes    = "nodes"
 	restoreParamVolumes  = "volumes"
+	restoreParamAck      = "acknowledged"
+	restoreParamSafety   = "safety"
+	restoreParamInstance = "instance"
+
+	keepRestoreSnapshots = 2
 )
 
 // RestoreNode is one control-plane node of a restore plan.
@@ -87,6 +92,17 @@ type RestorePlan struct {
 	// RecoverySent says an earlier restore sent a recovery and was never seen
 	// to succeed. This one wipes nothing.
 	RecoverySent bool `json:"recovery_sent"`
+
+	// EtcdAnswers says etcd still answers on a node, so a copy of it is taken
+	// before anything is wiped.
+	EtcdAnswers bool `json:"etcd_answers"`
+
+	// Acknowledge is what the administrator has to name as known before this
+	// can be confirmed, and Warnings what they are only told.
+	Acknowledge []string `json:"acknowledge"`
+	Warnings    []string `json:"warnings"`
+
+	instance string
 }
 
 // NodeIDs are the plan's nodes, sorted.
@@ -109,7 +125,14 @@ func (p RestorePlan) Params() map[string]string {
 	}
 	slices.Sort(ids)
 	slices.Sort(volumes)
+	safety := "no"
+	if p.EtcdAnswers {
+		safety = "yes"
+	}
 	return map[string]string{
+		restoreParamAck:      strings.Join(p.Acknowledge, "\n"),
+		restoreParamSafety:   safety,
+		restoreParamInstance: p.instance,
 		restoreParamSnapshot: p.Snapshot.SHA256,
 		restoreParamTarget:   string(p.Target),
 		restoreParamNodes:    strings.Join(ids, ","),
@@ -136,12 +159,51 @@ func (d Deps) restoreRead(
 ) error {
 	ctx, cancel := context.WithTimeout(ctx, restoreReadTimeout)
 	defer cancel()
-	cc, err := d.Connect(ctx, id)
+	cc, err := d.connectVerified(ctx, id)
 	if err != nil {
 		return err
 	}
 	defer cc.Close() //nolint:errcheck // the read's verdict is its own
 	return read(ctx, cc)
+}
+
+// connectVerified connects to a machine and has it say that it is that one:
+// an address is a lease, and what is at it may be another node by now.
+func (d Deps) connectVerified(ctx context.Context, id model.MachineID) (*talos.ClusterClient, error) {
+	cc, err := d.Connect(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	idCtx, cancel := context.WithTimeout(ctx, restoreReadTimeout)
+	defer cancel()
+	got, err := cc.MachineUUID(idCtx)
+	if err == nil && got != id {
+		err = fmt.Errorf("upgrade: the node at this address says it is another machine (%s)", got)
+	}
+	if err != nil {
+		_ = cc.Close()
+		return nil, err
+	}
+	return cc, nil
+}
+
+func (d Deps) clusterUnlocked(ctx context.Context, cluster model.ClusterID) error {
+	if d.ClusterLocked == nil {
+		return nil
+	}
+	return d.ClusterLocked(ctx, cluster)
+}
+
+// clusterCA is the authority an uploaded snapshot is compared with.
+func (d Deps) clusterCA(ctx context.Context, cluster model.ClusterID) ([]byte, error) {
+	if d.ClusterCA == nil {
+		return nil, errors.New("upgrade: this instance cannot tell whose snapshot this is")
+	}
+	ca, err := d.ClusterCA(ctx, cluster)
+	if err != nil {
+		return nil, fmt.Errorf("upgrade: the cluster's certificate authority could not be read: %w", err)
+	}
+	return ca, nil
 }
 
 type nodeLook struct {
@@ -183,6 +245,15 @@ func (d Deps) planRestore(
 		return RestorePlan{}, nil, err
 	}
 	_ = f.Close()
+	ca, err := d.clusterCA(ctx, cluster)
+	if err != nil {
+		return RestorePlan{}, nil, err
+	}
+	facts, err := d.Restores.inspect(d.Restores.path(cluster, sha), snap)
+	if err != nil {
+		return RestorePlan{}, nil, err
+	}
+	snap.Cluster = facts.cluster(ca)
 
 	machines, err := d.Machines(ctx, cluster)
 	if err != nil {
@@ -196,14 +267,33 @@ func (d Deps) planRestore(
 		return RestorePlan{}, nil, refused("the node to restore onto is not a control-plane node of this cluster")
 	}
 
+	for _, m := range machines {
+		if m.Role != model.RoleControlPlane && m.Role != model.RoleWorker {
+			return RestorePlan{}, nil, refused("it is not known whether %s is a control-plane node, and "+
+				"a control-plane node left out keeps the old etcd", nameOf(m))
+		}
+	}
+
 	rec, err := d.Restores.load(cluster)
 	if err != nil {
 		return RestorePlan{}, nil, err
+	}
+	if rec != nil && rec.RecoverySentAt != nil && rec.RecoveryTarget != target {
+		first := string(rec.RecoveryTarget)
+		for _, m := range cps {
+			if m.ID == rec.RecoveryTarget {
+				first = nameOf(m)
+			}
+		}
+		return RestorePlan{}, nil, refused("a recovery was already sent to %s, and restoring onto a "+
+			"second node makes two clusters out of one. Restore onto %s, or check the etcd members "+
+			"and settle the previous restore", first, first)
 	}
 
 	plan := RestorePlan{
 		Cluster: cluster, Snapshot: snap, Target: target,
 		RecoverySent: rec != nil && rec.RecoverySentAt != nil,
+		Acknowledge:  []string{}, Warnings: []string{}, instance: d.Restores.instance,
 	}
 	looks := map[model.MachineID]nodeLook{}
 	for _, m := range cps {
@@ -224,6 +314,9 @@ func (d Deps) planRestore(
 				rec.RecoverySentAt.UTC().Format(time.RFC3339), nameOf(m))
 		}
 		looks[m.ID] = l
+		if l.hasData && d.probeStatus(ctx, m.ID) == nil {
+			plan.EtcdAnswers = true
+		}
 		plan.Nodes = append(plan.Nodes, RestoreNode{
 			Machine: m.ID, Hostname: m.Hostname, HasEtcdData: l.hasData, Volumes: l.labels,
 		})
@@ -232,6 +325,31 @@ func (d Deps) planRestore(
 	if err := d.unknownControlPlane(ctx, cps); err != nil {
 		return RestorePlan{}, nil, err
 	}
+
+	// Discovery forgets a node half an hour after it went quiet. The snapshot
+	// does not: its members are another list of who was control plane.
+	for _, e := range facts.members {
+		known := slices.ContainsFunc(cps, func(m model.Machine) bool { return matchesMachine(e, m) })
+		if !known {
+			plan.Acknowledge = append(plan.Acknowledge, fmt.Sprintf("the snapshot lists the etcd member "+
+				"%q, which is no control-plane node in the inventory: it is gone for good, or it has "+
+				"to be added first", e.Name))
+		}
+	}
+	switch snap.Cluster {
+	case snapshotOfOtherCluster:
+		plan.Acknowledge = append(plan.Acknowledge, "the snapshot was made under another Kubernetes "+
+			"certificate authority than this cluster's")
+	case snapshotOfUnknownCluster:
+		plan.Warnings = append(plan.Warnings, "The snapshot holds nothing that says which cluster it "+
+			"is from. Make sure it is this one.")
+	}
+	if plan.EtcdAnswers {
+		plan.Warnings = append(plan.Warnings, "etcd still answers on a node, so this cluster may be "+
+			"healthy. Everything changed since the snapshot was taken is rolled back. A copy of the "+
+			"etcd of now is kept before anything is wiped.")
+	}
+	slices.Sort(plan.Acknowledge)
 	return plan, looks, nil
 }
 
@@ -330,9 +448,12 @@ func restoreSteps(d Deps, j model.Job) ([]jobs.Step, error) {
 
 	return []jobs.Step{
 		{Name: "check the snapshot and every control-plane node", Do: r.check, Happened: again},
-		{Name: "wipe etcd on every control-plane node", Do: r.wipe, Happened: again},
-		{Name: "wait for the nodes to come back with empty etcd", Do: r.waitEmpty, Happened: again},
-		{Name: "restore etcd from the snapshot", Do: r.recover, Happened: r.recovered},
+		{Name: "wipe etcd on every control-plane node", Do: r.wipe, Happened: again, NoCancel: true},
+		{
+			Name: "wait for the nodes to come back with empty etcd",
+			Do:   r.waitEmpty, Happened: again, NoCancel: true,
+		},
+		{Name: "restore etcd from the snapshot", Do: r.recover, Happened: r.recovered, NoCancel: true},
 		{Name: "wait for a healthy cluster", Do: r.waitHealthy, Happened: again},
 	}, nil
 }
@@ -380,7 +501,8 @@ func (r restoreRun) check(ctx context.Context, job *model.Job) error {
 		return fmt.Errorf("%w. Nothing has been changed", err)
 	}
 	if plan.Params()[restoreParamNodes] != job.Params[restoreParamNodes] ||
-		plan.Params()[restoreParamVolumes] != job.Params[restoreParamVolumes] {
+		plan.Params()[restoreParamVolumes] != job.Params[restoreParamVolumes] ||
+		plan.Params()[restoreParamAck] != job.Params[restoreParamAck] {
 		return refused("the control-plane nodes or their volumes are no longer what was confirmed. " +
 			"Nothing has been changed")
 	}
@@ -411,6 +533,9 @@ func (r restoreRun) check(ctx context.Context, job *model.Job) error {
 func (r restoreRun) wipe(ctx context.Context, job *model.Job) error {
 	if r.d.DryRun {
 		return ErrRestoreDryRun
+	}
+	if err := r.d.clusterUnlocked(ctx, r.cluster); err != nil {
+		return fmt.Errorf("upgrade: no node was wiped by this step: %w", err)
 	}
 	cps, err := r.machines(ctx)
 	if err != nil {
@@ -467,6 +592,15 @@ func (r restoreRun) wipe(ctx context.Context, job *model.Job) error {
 		return nil
 	}
 
+	if job.Params[restoreParamInstance] != r.d.Restores.instance {
+		return errors.New("upgrade: holzkube-manager restarted since this restore was confirmed, and " +
+			"nothing had been wiped. Nothing is wiped on an old confirmation: start the restore again")
+	}
+	kept, err := r.keepCurrentEtcd(ctx, job, cps)
+	if err != nil {
+		return fmt.Errorf("upgrade: no node was wiped: %w", err)
+	}
+
 	for _, m := range send {
 		rec.Nodes[m.ID].ResetSent = true
 	}
@@ -508,8 +642,71 @@ func (r restoreRun) wipe(ctx context.Context, job *model.Job) error {
 			"again; a node whose etcd data is already gone is not wiped again",
 			strings.Join(failed, ", "), listOrNone(wiped))
 	}
-	job.Steps[job.Current].Detail = "told to wipe etcd and reboot: " + strings.Join(wiped, ", ")
+	job.Steps[job.Current].Detail = "told to wipe etcd and reboot: " + strings.Join(wiped, ", ") + ". " + kept
 	return nil
+}
+
+// keepCurrentEtcd takes a copy of the etcd of now before it is wiped, from a
+// node that answers, and says what it did. When none answers there is nothing
+// to copy; when one answers and no copy can be had, nothing is wiped.
+func (r restoreRun) keepCurrentEtcd(ctx context.Context, job *model.Job, cps []model.Machine) (string, error) {
+	ordered := slices.Clone(cps)
+	slices.SortStableFunc(ordered, func(a, b model.Machine) int {
+		switch {
+		case a.ID == r.target:
+			return -1
+		case b.ID == r.target:
+			return 1
+		}
+		return 0
+	})
+	var answering []model.Machine
+	for _, m := range ordered {
+		if l, err := r.d.look(ctx, m.ID); err == nil && l.hasData && r.d.probeStatus(ctx, m.ID) == nil {
+			answering = append(answering, m)
+		}
+	}
+	if len(answering) == 0 {
+		if job.Params[restoreParamSafety] == "yes" {
+			return "", errors.New("etcd answered when this was confirmed and does not now, so no copy " +
+				"of it can be kept. Start the restore again")
+		}
+		return "No etcd answered, so there was none to keep a copy of", nil
+	}
+	if r.d.Snapshots == nil {
+		return "", ErrNoSnapshotStore
+	}
+
+	var last error
+	for _, m := range answering {
+		if last = r.snapshotFrom(ctx, m.ID); last == nil {
+			return "A copy of the etcd from before is kept with the cluster's snapshots", nil
+		}
+	}
+	return "", fmt.Errorf("etcd answers, and no copy of it could be taken: %w. A cluster that may be "+
+		"healthy is not wiped without one", last)
+}
+
+func (r restoreRun) snapshotFrom(ctx context.Context, id model.MachineID) error {
+	ctx, cancel := context.WithTimeout(ctx, SafetySnapshotTimeout)
+	defer cancel()
+	cc, err := r.d.connectVerified(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer cc.Close() //nolint:errcheck // the snapshot's verdict is its own
+	_, err = r.d.Snapshots.writeKind(r.cluster, SnapshotKindRestore, keepRestoreSnapshots, 0,
+		func(w io.Writer) (int64, error) {
+			stream, err := cc.EtcdSnapshot(ctx)
+			if err != nil {
+				return 0, err
+			}
+			defer stream.Close() //nolint:errcheck // the copy's verdict is its own
+			// Checked as an upload is: a copy that cannot be restored is none.
+			snap, err := checkSnapshot(stream, w, false)
+			return snap.Bytes, err
+		})
+	return err
 }
 
 func listOrNone(s []string) string {
@@ -519,13 +716,17 @@ func listOrNone(s []string) string {
 	return strings.Join(s, ", ")
 }
 
+func (r restoreRun) budget() time.Duration {
+	if r.d.RestoreBudget > 0 {
+		return r.d.RestoreBudget
+	}
+	return RestoreBudget
+}
+
 // poll asks until done says so or the budget is spent; it answers done's last
 // account of what is missing.
 func (r restoreRun) poll(ctx context.Context, done func() (missing []string)) ([]string, error) {
-	budget, pace := r.d.RestoreBudget, r.d.RestorePoll
-	if budget <= 0 {
-		budget = RestoreBudget
-	}
+	budget, pace := r.budget(), r.d.RestorePoll
 	if pace <= 0 {
 		pace = RestorePoll
 	}
@@ -625,6 +826,21 @@ func (r restoreRun) retryWhileStarting(ctx context.Context, call func() error) e
 	return last
 }
 
+// rebootOthers says what a node that has not joined the restored one needs.
+func rebootOthers(cps []model.Machine, target model.MachineID) string {
+	var names []string
+	for _, m := range cps {
+		if m.ID != target {
+			names = append(names, nameOf(m))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "If the restored node has etcd data and the others have not joined it, reboot each of them " +
+		"(talosctl -n <node> reboot): " + strings.Join(names, ", ") + ". "
+}
+
 const afterRecoveryAdvice = "No node will be wiped while this stands. Next: check the etcd members and " +
 	"the etcd log of the node (talosctl -n <node> logs etcd). If it has no etcd data, start the restore " +
 	"again: it wipes nothing and only sends the snapshot. If the cluster turns out healthy, settle the " +
@@ -634,6 +850,9 @@ func (r restoreRun) recover(ctx context.Context, job *model.Job) error {
 	if r.d.DryRun {
 		return ErrRestoreDryRun
 	}
+	if err := r.d.clusterUnlocked(ctx, r.cluster); err != nil {
+		return fmt.Errorf("upgrade: no snapshot was sent: %w", err)
+	}
 	cps, err := r.machines(ctx)
 	if err != nil {
 		return err
@@ -641,6 +860,10 @@ func (r restoreRun) recover(ctx context.Context, job *model.Job) error {
 	rec, err := r.record()
 	if err != nil {
 		return err
+	}
+	if rec.RecoverySentAt != nil && rec.RecoveryTarget != r.target {
+		return errors.New("upgrade: a recovery was already sent to another node, so none is sent to " +
+			"this one: two restored nodes are two clusters")
 	}
 	if rec.RecoverySentAt != nil && rec.RecoveryJob == job.ID {
 		return fmt.Errorf("upgrade: this job has sent its recovery already and does not send a second "+
@@ -654,7 +877,18 @@ func (r restoreRun) recover(ctx context.Context, job *model.Job) error {
 			"control-plane node answers", strings.Join(missing, "; "))
 	}
 
-	cc, err := r.d.Connect(ctx, r.target)
+	// An earlier recovery may still be running in the background, and a second
+	// upload would truncate the file it reads. It is over when the node has
+	// rebooted since, or has had as long as a recovery is given.
+	if at := rec.RecoverySentAt; at != nil && r.d.now().Sub(*at) < r.budget() {
+		if l, err := r.d.look(ctx, r.target); err != nil || !l.boot.After(rec.RecoveryBoot.Add(rebootMargin)) {
+			return fmt.Errorf("upgrade: a recovery was sent to this node at %s and may still be running, "+
+				"so no snapshot was sent. Reboot the node or wait, then start the restore again",
+				at.UTC().Format(time.RFC3339))
+		}
+	}
+
+	cc, err := r.d.connectVerified(ctx, r.target)
 	if err != nil {
 		return fmt.Errorf("upgrade: the node to restore onto did not answer; no snapshot was sent: %w", err)
 	}
@@ -678,6 +912,11 @@ func (r restoreRun) recover(ctx context.Context, job *model.Job) error {
 	}
 
 	// Written before the call it describes: from here on nothing is wiped.
+	before, err := r.d.look(ctx, r.target)
+	if err != nil {
+		return fmt.Errorf("upgrade: the node stopped answering, so the recovery was not asked for: %w", err)
+	}
+	rec.RecoveryBoot = before.boot
 	now := r.d.now().UTC()
 	rec.RecoverySentAt, rec.RecoveryJob, rec.RecoveryTarget = &now, job.ID, r.target
 	if err := r.d.Restores.save(r.cluster, rec); err != nil {
@@ -750,9 +989,9 @@ func (r restoreRun) waitHealthy(ctx context.Context, job *model.Job) error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("upgrade: the recovery was sent, and the cluster is not healthy after it: %s. "+
-			"%s", strings.Join(missing, "; "), afterRecoveryAdvice)
+			"%s%s", strings.Join(missing, "; "), rebootOthers(cps, r.target), afterRecoveryAdvice)
 	}
-	if err := r.d.Restores.forget(r.cluster); err != nil {
+	if err := r.d.Restores.clean(r.cluster); err != nil {
 		return fmt.Errorf("upgrade: the cluster is restored and healthy, but the record could not be "+
 			"cleared; settle the restore by hand: %w", err)
 	}
@@ -763,7 +1002,7 @@ func (r restoreRun) waitHealthy(ctx context.Context, job *model.Job) error {
 
 // StageRestoreSnapshot checks an uploaded snapshot and keeps it.
 func (s *Service) StageRestoreSnapshot(
-	ctx context.Context, cluster model.ClusterID, r io.Reader, allowUnhashed bool,
+	ctx context.Context, cluster model.ClusterID, r io.Reader, allowUnhashed, allowOther bool,
 ) (StagedSnapshot, error) {
 	if s.deps.DryRun {
 		return StagedSnapshot{}, ErrRestoreDryRun
@@ -778,7 +1017,11 @@ func (s *Service) StageRestoreSnapshot(
 	if len(machines) == 0 {
 		return StagedSnapshot{}, refused("this cluster has no machines in the inventory")
 	}
-	return s.deps.Restores.stage(cluster, r, allowUnhashed)
+	ca, err := s.deps.clusterCA(ctx, cluster)
+	if err != nil {
+		return StagedSnapshot{}, err
+	}
+	return s.deps.Restores.stage(cluster, r, allowUnhashed, ca, allowOther)
 }
 
 // PlanRestore says what an automated restore would do, or why it would not.
@@ -800,4 +1043,18 @@ func (s *Service) SettleRestore(cluster model.ClusterID) error {
 		return ErrNoSnapshotStore
 	}
 	return s.deps.Restores.forget(cluster)
+}
+
+// ForgetRestoreData removes everything kept for restoring a cluster that has
+// been forgotten: it is that cluster's secrets.
+func (s *Service) ForgetRestoreData(cluster model.ClusterID) error {
+	if s.deps.Restores != nil {
+		if err := s.deps.Restores.clean(cluster); err != nil {
+			return err
+		}
+	}
+	if s.deps.Snapshots != nil {
+		return s.deps.Snapshots.removeKind(cluster, SnapshotKindRestore)
+	}
+	return nil
 }

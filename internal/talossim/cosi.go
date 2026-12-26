@@ -782,3 +782,6 @@ func (s *Server) seedCertificates(ctx context.Context) error {
 	}
 	return nil
 }
+
+// NodeUUID is the identifier the node of that hostname reports.
+func NodeUUID(hostname string) string { return nodeUUID(hostname) }

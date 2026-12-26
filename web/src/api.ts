@@ -1921,12 +1921,16 @@ export const stagedSnapshotSchema = z.object({
   sha256: z.string(),
   bytes: z.number(),
   hashed: z.boolean(),
+  cluster: z.string().default(''),
 })
 
 export const etcdRestorePlanSchema = z.object({
   snapshot: stagedSnapshotSchema,
   target: z.string(),
   recovery_sent: z.boolean().default(false),
+  etcd_answers: z.boolean().default(false),
+  acknowledge: z.array(z.string()).nullish().transform(orEmpty),
+  warnings: z.array(z.string()).nullish().transform(orEmpty),
   nodes: z.array(
     z.object({
       machine: z.string(),
@@ -4362,15 +4366,24 @@ export const api = {
      * plan says which nodes are wiped, and one typed confirmation starts the
      * job.
      */
-    stageSnapshot: (cluster: string, snapshot: Blob, skipHashCheck: boolean) =>
-      sendBody(
+    stageSnapshot: (
+      cluster: string,
+      snapshot: Blob,
+      skipHashCheck: boolean,
+      otherCluster: boolean,
+    ) => {
+      const query = new URLSearchParams()
+      if (skipHashCheck) query.set('skip_hash_check', 'true')
+      if (otherCluster) query.set('other_cluster', 'true')
+      return sendBody(
         'POST',
         `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/restore-snapshot${
-          skipHashCheck ? '?skip_hash_check=true' : ''
+          query.size > 0 ? `?${query}` : ''
         }`,
         stagedSnapshotSchema,
         snapshot,
-      ),
+      )
+    },
 
     restorePlan: (cluster: string, snapshot: string, target: string): Promise<EtcdRestorePlan> =>
       sendJSON(
@@ -4383,7 +4396,7 @@ export const api = {
     /** Confirms and submits in one go: the token is good for one start. */
     restoreRun: async (
       cluster: string,
-      request: { snapshot: string; target: string; nodes: string[] },
+      request: { snapshot: string; target: string; nodes: string[]; acknowledged: string[] },
       typed: string,
     ): Promise<void> => {
       const { token } = await sendJSON(

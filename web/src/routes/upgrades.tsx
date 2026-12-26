@@ -836,6 +836,8 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
   const [skipHashCheck, setSkipHashCheck] = useState(false)
   const [target, setTarget] = useState('')
   const [typed, setTyped] = useState('')
+  const [otherCluster, setOtherCluster] = useState(false)
+  const [acknowledged, setAcknowledged] = useState<string[]>([])
   const [settleTyped, setSettleTyped] = useState('')
 
   const stage = useMutation({
@@ -843,7 +845,7 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
       if (file === null) {
         throw new Error('no snapshot chosen')
       }
-      return api.etcd.stageSnapshot(cluster, file, skipHashCheck)
+      return api.etcd.stageSnapshot(cluster, file, skipHashCheck, otherCluster)
     },
   })
   const plan = useMutation({
@@ -857,7 +859,12 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
       }
       return api.etcd.restoreRun(
         cluster,
-        { snapshot: p.snapshot.sha256, target: p.target, nodes: p.nodes.map((n) => n.machine) },
+        {
+          snapshot: p.snapshot.sha256,
+          target: p.target,
+          nodes: p.nodes.map((n) => n.machine),
+          acknowledged,
+        },
         typed,
       )
     },
@@ -869,6 +876,7 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
     plan.reset()
     run.reset()
     setTyped('')
+    setAcknowledged([])
   }
 
   return (
@@ -918,6 +926,24 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
         <span className="text-muted-foreground">
           The file is a copy of a node's etcd data directory and carries no hash. Leave this off for
           a snapshot downloaded from this screen.
+        </span>
+      </label>
+
+      <label className="flex max-w-prose items-start gap-2 text-xs">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={otherCluster}
+          onChange={(event) => {
+            setOtherCluster(event.target.checked)
+            stage.reset()
+            forget()
+          }}
+          aria-label="Accept a snapshot made under another certificate authority"
+        />
+        <span className="text-muted-foreground">
+          Accept a snapshot made under another certificate authority. Only for one of this cluster
+          from before its Kubernetes authority was replaced.
         </span>
       </label>
 
@@ -989,6 +1015,24 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
               </li>
             ))}
           </ul>
+          {plan.data.warnings.map((warning) => (
+            <Notice key={warning} text={warning} danger />
+          ))}
+          {plan.data.acknowledge.map((point) => (
+            <label key={point} className="flex max-w-prose items-start gap-2 text-xs">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={acknowledged.includes(point)}
+                onChange={(event) =>
+                  setAcknowledged((before) =>
+                    event.target.checked ? [...before, point] : before.filter((p) => p !== point),
+                  )
+                }
+              />
+              <span>I know that {point}.</span>
+            </label>
+          ))}
           <div className="max-w-md space-y-1.5">
             <Label htmlFor="auto-restore-confirm">
               Type the cluster's name to confirm: <code className="text-[11px]">{name}</code>
@@ -1002,7 +1046,13 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
           <Button
             type="button"
             variant="destructive"
-            disabled={name === '' || typed !== name || run.isPending || run.isSuccess}
+            disabled={
+              name === '' ||
+              typed !== name ||
+              plan.data.acknowledge.some((point) => !acknowledged.includes(point)) ||
+              run.isPending ||
+              run.isSuccess
+            }
             onClick={() => run.mutate()}
           >
             {run.isPending ? 'Starting…' : 'Wipe and restore'}

@@ -607,9 +607,17 @@ func forgetCluster(d httpapi.Deps) http.HandlerFunc {
 			httpapi.WriteProblem(w, r, p)
 			return
 		}
-		if err := d.Inventory.ForgetCluster(r.Context(), model.ClusterID(r.PathValue("id"))); err != nil {
+		id := model.ClusterID(r.PathValue("id"))
+		if err := d.Inventory.ForgetCluster(r.Context(), id); err != nil {
 			writeInventoryError(w, r, d, err)
 			return
+		}
+		if d.Upgrade != nil {
+			if err := d.Upgrade.ForgetRestoreData(id); err != nil {
+				// The cluster is gone either way; what is left is on the record.
+				d.Logger.ErrorContext(r.Context(), "a forgotten cluster's restore data could not be removed",
+					"cluster", id, "error", err)
+			}
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

@@ -7,13 +7,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/jobs"
 	"github.com/holzcloud/holzkube-manager/internal/model"
 	"github.com/holzcloud/holzkube-manager/internal/talossim"
+	"github.com/holzcloud/holzkube-manager/internal/upgrade"
 )
 
 // The automated etcd restore through the real router: what one confirmation
@@ -101,6 +107,12 @@ func TestAnAutomatedRestoreNeedsItsOwnTypedConfirmation(t *testing.T) {
 		}
 		return c.Token
 	}
+	// The waived check and the file taken in are on the record.
+	if log := h.auditRaw(t, "?limit=200"); !strings.Contains(log, "etcd.restore-snapshot-stored") ||
+		!strings.Contains(log, staged.SHA256) || !strings.Contains(log, `"skip_hash_check":false`) {
+		t.Errorf("the upload is not on the record: %s", log)
+	}
+
 	run := func(snapshot, token string) (int, []byte) {
 		resp, raw := h.do(t, http.MethodPost, base+"restore-run", map[string]any{
 			"snapshot": snapshot, "target": h.machine, "nodes": nodes, "confirmation": token,
@@ -157,7 +169,9 @@ func TestAnAutomatedRestoreNeedsItsOwnTypedConfirmation(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// One typed confirmation, one wipe.
+	// One typed confirmation, one wipe. A restore that succeeded removed the
+	// file, so it is uploaded again to get as far as the confirmation.
+	h.upload(t, cluster, talossim.FakeSnapshot("api"))
 	if code, raw := run(staged.SHA256, token); code != http.StatusForbidden {
 		t.Errorf("the same confirmation again: %d (%s)", code, raw)
 	}
@@ -222,5 +236,145 @@ func TestAnOperatorCannotTouchTheEtcdRestore(t *testing.T) {
 	}
 	if resp, raw = h.upload(t, cluster, talossim.FakeSnapshot("api")); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("upload as an operator: %d (%s)", resp.StatusCode, raw)
+	}
+}
+
+func TestAnUploadWaitsItsTurnAndForgettingTheClusterRemovesIt(t *testing.T) {
+	t.Parallel()
+	h := newUpgradeHarness(t)
+	cluster := h.clusterID(t)
+	resp, raw := h.do(t, http.MethodPost, "/api/v1/auth/sudo", map[string]string{"password": testPass})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("sudo: %d (%s)", resp.StatusCode, raw)
+	}
+	h.unlockEverything(t)
+
+	release := make(chan struct{})
+	h.jobs.Register("test.block", func(model.Job) ([]jobs.Step, error) {
+		return []jobs.Step{{Name: "block", Do: func(context.Context, *model.Job) error {
+			<-release
+			return nil
+		}}}, nil
+	})
+	if _, err := h.jobs.Submit(t.Context(), model.Job{Kind: "test.block", Cluster: cluster}); err != nil {
+		t.Fatal(err)
+	}
+	if resp, raw = h.upload(t, cluster, talossim.FakeSnapshot("api")); resp.StatusCode != http.StatusConflict {
+		t.Errorf("an upload while a job holds the cluster: %d (%s)", resp.StatusCode, raw)
+	}
+	close(release)
+	var staged struct {
+		SHA256 string `json:"sha256"`
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		resp, raw = h.upload(t, cluster, talossim.FakeSnapshot("api"))
+		if resp.StatusCode != http.StatusConflict || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := json.Unmarshal(raw, &staged); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload: %d (%s)", resp.StatusCode, raw)
+	}
+	path := filepath.Join(h.restoreDir, string(cluster), "snapshot-"+staged.SHA256+".db")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+
+	if resp, raw = h.do(t, http.MethodDelete, "/api/v1/clusters/"+string(cluster), map[string]any{}); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("forget: %d (%s)", resp.StatusCode, raw)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the snapshot of a forgotten cluster is still there: %v", err)
+	}
+}
+
+func TestOnlyAnAdministratorCancelsARestore(t *testing.T) {
+	t.Parallel()
+	h := newUpgradeHarness(t)
+	resp, raw := h.do(t, http.MethodPost, "/api/v1/auth/sudo", map[string]string{"password": testPass})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("sudo: %d (%s)", resp.StatusCode, raw)
+	}
+	resp, raw = h.do(t, http.MethodPost, "/api/v1/users", map[string]string{
+		"username": "operator-account", "password": newAccountPass, "role": string(model.RoleOperator),
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create the operator: %d (%s)", resp.StatusCode, raw)
+	}
+
+	// A restore that sits in a part that can still be cancelled.
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	h.jobs.Register(upgrade.JobKindEtcdRestore, func(model.Job) ([]jobs.Step, error) {
+		return []jobs.Step{{Name: "check", Do: func(context.Context, *model.Job) error {
+			<-release
+			return nil
+		}}}, nil
+	})
+	j, err := h.jobs.Submit(t.Context(), model.Job{Kind: upgrade.JobKindEtcdRestore, Cluster: h.clusterID(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, raw = h.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username": "operator-account", "password": newAccountPass,
+	})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("login as the operator: %d (%s)", resp.StatusCode, raw)
+	}
+	path := "/api/v1/jobs/" + string(j.ID) + "/cancel"
+	if resp, raw = h.do(t, http.MethodPost, path, map[string]any{}); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("an operator's cancel: %d (%s)", resp.StatusCode, raw)
+	}
+}
+
+// A point the plan asks to have acknowledged has to be named in the
+// confirmation.
+func TestAConfirmationNamesTheAcknowledgedPoints(t *testing.T) {
+	t.Parallel()
+	h := newUpgradeHarness(t)
+	cluster := h.clusterID(t)
+	base := "/api/v1/clusters/" + string(cluster) + "/etcd/"
+	resp, raw := h.do(t, http.MethodPost, "/api/v1/auth/sudo", map[string]string{"password": testPass})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("sudo: %d (%s)", resp.StatusCode, raw)
+	}
+	h.unlockEverything(t)
+
+	resp, raw = h.upload(t, cluster, talossim.WithSnapshotHash(talossim.FakeDatabase(talossim.SnapshotContent{
+		Content: "old", Members: []string{"cp-1", "cp-9"},
+	})))
+	var staged struct {
+		SHA256 string `json:"sha256"`
+	}
+	if err := json.Unmarshal(raw, &staged); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload: %d (%s)", resp.StatusCode, raw)
+	}
+	body := map[string]any{"snapshot": staged.SHA256, "target": h.machine, "nodes": []string{string(h.machine)}}
+	resp, raw = h.do(t, http.MethodPost, base+"restore-plan", body)
+	var plan struct {
+		Acknowledge []string `json:"acknowledge"`
+	}
+	if err := json.Unmarshal(raw, &plan); err != nil || len(plan.Acknowledge) != 1 {
+		t.Fatalf("plan: %d (%s)", resp.StatusCode, raw)
+	}
+	resp, raw = h.do(t, http.MethodGet, "/api/v1/clusters", nil)
+	var clusters struct {
+		Clusters []struct {
+			Name string `json:"name"`
+		} `json:"clusters"`
+	}
+	if err := json.Unmarshal(raw, &clusters); err != nil || len(clusters.Clusters) != 1 {
+		t.Fatalf("clusters: %d (%s)", resp.StatusCode, raw)
+	}
+	body["typed"] = clusters.Clusters[0].Name
+	if resp, raw = h.do(t, http.MethodPost, base+"restore-confirm", body); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("confirm without the point: %d (%s)", resp.StatusCode, raw)
+	}
+	body["acknowledged"] = plan.Acknowledge
+	if resp, raw = h.do(t, http.MethodPost, base+"restore-confirm", body); resp.StatusCode != http.StatusOK {
+		t.Errorf("confirm with it: %d (%s)", resp.StatusCode, raw)
 	}
 }
