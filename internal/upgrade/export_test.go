@@ -65,3 +65,6 @@ func ApplyKubeletImage(ctx context.Context, d Deps, id model.MachineID, to Versi
 func ApplyComponentImage(ctx context.Context, d Deps, id model.MachineID, component string, to Version) error {
 	return applyImage(ctx, d, id, componentChange(component, to))
 }
+
+// NoticeInstalled is what the install step leaves for the restart step.
+const NoticeInstalled = noticeInstalled
