@@ -15,6 +15,10 @@ import "sync"
 type EtcdRing struct {
 	mu    sync.Mutex
 	hosts []string
+
+	// waiting are control-plane nodes with empty etcd data, which join the
+	// cluster once one of them has been recovered.
+	waiting map[string]func()
 }
 
 // NewEtcdRing returns an empty ring.
@@ -22,6 +26,36 @@ func NewEtcdRing() *EtcdRing { return &EtcdRing{} }
 
 // Members lists the hostnames in the ring.
 func (r *EtcdRing) Members() []string { return r.members() }
+
+func (r *EtcdRing) wait(host string, join func()) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.waiting == nil {
+		r.waiting = map[string]func(){}
+	}
+	r.waiting[host] = join
+}
+
+// restart is a recovery: the membership is the recovered node alone, and then
+// everybody waiting joins it.
+func (r *EtcdRing) restart(host string) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.hosts = []string{host}
+	waiting := r.waiting
+	r.waiting = nil
+	delete(waiting, host)
+	r.mu.Unlock()
+
+	for _, join := range waiting {
+		join()
+	}
+}
 
 // nil-safe: a node without a ring calls these on a nil pointer.
 

@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { EtcdMemberList, GateVerdict, UpgradePlan } from '@/api'
 import {
+  AutoRestorePanel,
   EtcdPanel,
   GatePanel,
   MemberTable,
@@ -208,7 +209,7 @@ describe('the etcd snapshot card', () => {
     })
     return render(
       <QueryClientProvider client={client}>
-        <EtcdPanel cluster="c-1" />
+        <EtcdPanel cluster="c-1" name="homelab" />
       </QueryClientProvider>,
     )
   }
@@ -259,6 +260,13 @@ describe('the etcd snapshot card', () => {
 
     await user.type(screen.getByLabelText(/Type the node's id to confirm/i), 'wrong-id')
     expect(button).toBeDisabled()
+  })
+
+  it('says that the automated restore destroys local workload data on control planes', () => {
+    wrapEtcd()
+    expect(
+      screen.getByText(/including the volumes of workloads that run on the control-plane nodes/i),
+    ).toBeInTheDocument()
   })
 
   it('warns that skipping the integrity check is for a data-directory copy only', () => {
@@ -469,5 +477,78 @@ describe('the Talos update banner and the snapshot step', () => {
     planView(false)
     expect(screen.queryByText(/snapshot is required/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Start the rolling upgrade/ })).toBeEnabled()
+  })
+})
+
+/**
+ * The automated restore: nothing is started before a snapshot was checked, the
+ * nodes were shown and the cluster's name was typed, and what is sent names
+ * exactly those nodes.
+ */
+describe('the automated etcd restore', () => {
+  it('starts only with the name typed, and names the nodes it showed', async () => {
+    const posted: { path: string; body: unknown }[] = []
+    const snapshot = { sha256: 'abc', bytes: 8224, hashed: true }
+    const node = {
+      machine: 'cp-1-uuid',
+      hostname: 'cp-1',
+      has_etcd_data: true,
+      volumes: ['EPHEMERAL'],
+    }
+    const answers: Record<string, unknown> = {
+      '/machines': { machines: [controlPlaneFixture()] },
+      'restore-snapshot': snapshot,
+      'restore-plan': { snapshot, target: 'cp-1-uuid', nodes: [node] },
+      'restore-confirm': { token: 'once' },
+      'restore-run': {},
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input)
+        if (typeof init?.body === 'string') {
+          posted.push({ path, body: JSON.parse(init.body) })
+        }
+        const key = Object.keys(answers).find((k) => path.includes(k))
+        return Promise.resolve(
+          new Response(JSON.stringify(key ? answers[key] : {}), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    render(
+      <QueryClientProvider client={client}>
+        <AutoRestorePanel cluster="c-1" name="homelab" />
+      </QueryClientProvider>,
+    )
+    const user = userEvent.setup()
+
+    expect(screen.queryByRole('button', { name: /^Wipe and restore$/ })).not.toBeInTheDocument()
+    await user.upload(screen.getByLabelText(/Snapshot file/i), new File(['x'], 'etcd.snapshot'))
+    await user.click(screen.getByRole('button', { name: /Upload and check/i }))
+    await user.click(await screen.findByRole('combobox', { name: /Recover on/i }))
+    await user.click(await screen.findByRole('option', { name: /cp-1/ }))
+    await user.click(screen.getByRole('button', { name: /Show what will happen/i }))
+
+    const start = await screen.findByRole('button', { name: /^Wipe and restore$/ })
+    expect(screen.getByText(/EPHEMERAL will be wiped/)).toBeInTheDocument()
+    expect(start).toBeDisabled()
+    await user.type(screen.getByLabelText(/Type the cluster's name to confirm/i), 'homela')
+    expect(start).toBeDisabled()
+    await user.type(screen.getByLabelText(/Type the cluster's name to confirm/i), 'b')
+    await user.click(start)
+
+    await screen.findByText(/Started\./)
+    expect(posted.find((p) => p.path.includes('restore-run'))?.body).toEqual({
+      snapshot: 'abc',
+      target: 'cp-1-uuid',
+      nodes: ['cp-1-uuid'],
+      confirmation: 'once',
+    })
   })
 })

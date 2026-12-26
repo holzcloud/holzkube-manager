@@ -97,7 +97,13 @@ export function UpgradesPage() {
           name={clusters.data?.find((c) => c.id === chosen)?.name ?? ''}
         />
       )}
-      {chosen && <EtcdPanel cluster={chosen} />}
+      {chosen && (
+        <EtcdPanel
+          key={`etcd-${chosen}`}
+          cluster={chosen}
+          name={clusters.data?.find((c) => c.id === chosen)?.name ?? ''}
+        />
+      )}
       {chosen && <BackupsPanel cluster={chosen} />}
       {chosen && <LockPanel cluster={chosen} />}
     </section>
@@ -620,7 +626,7 @@ function NodeTable({ nodes }: { nodes: NodePlan[] }) {
 /* etcd                                                                    */
 /* ---------------------------------------------------------------------- */
 
-export function EtcdPanel({ cluster }: { cluster: string }) {
+export function EtcdPanel({ cluster, name }: { cluster: string; name: string }) {
   const members = useQuery({
     queryKey: ['etcd', cluster],
     queryFn: () => api.etcd.members(cluster),
@@ -671,7 +677,14 @@ export function EtcdPanel({ cluster }: { cluster: string }) {
           node's EPHEMERAL partition has to be wiped by hand, and nothing here
           does that for anybody.
         */}
-        <RestorePanel cluster={cluster} />
+        <AutoRestorePanel cluster={cluster} name={name} />
+
+        <details className="space-y-3">
+          <summary className="cursor-pointer text-sm">
+            Restore by hand onto a node that is already empty
+          </summary>
+          <RestorePanel cluster={cluster} />
+        </details>
       </CardContent>
     </Card>
   )
@@ -803,6 +816,240 @@ function RestorePanel({ cluster }: { cluster: string }) {
           restore. {restore.data.notice}
         </p>
       )}
+    </section>
+  )
+}
+
+/**
+ * Wiping and restoring as one job.
+ *
+ * Three presses in order: upload and check the snapshot, look at what would be
+ * wiped, then type the cluster's name. Nothing reaches a node before the last.
+ */
+export function AutoRestorePanel({ cluster, name }: { cluster: string; name: string }) {
+  const machines = useQuery({ queryKey: ['machines'], queryFn: () => api.machines.list() })
+  const controlPlanes = (machines.data ?? []).filter(
+    (m) => m.cluster === cluster && m.role === 'controlplane',
+  )
+
+  const [file, setFile] = useState<File | null>(null)
+  const [skipHashCheck, setSkipHashCheck] = useState(false)
+  const [target, setTarget] = useState('')
+  const [typed, setTyped] = useState('')
+  const [settleTyped, setSettleTyped] = useState('')
+
+  const stage = useMutation({
+    mutationFn: () => {
+      if (file === null) {
+        throw new Error('no snapshot chosen')
+      }
+      return api.etcd.stageSnapshot(cluster, file, skipHashCheck)
+    },
+  })
+  const plan = useMutation({
+    mutationFn: () => api.etcd.restorePlan(cluster, stage.data?.sha256 ?? '', target),
+  })
+  const run = useMutation({
+    mutationFn: () => {
+      const p = plan.data
+      if (p === undefined) {
+        throw new Error('no plan')
+      }
+      return api.etcd.restoreRun(
+        cluster,
+        { snapshot: p.snapshot.sha256, target: p.target, nodes: p.nodes.map((n) => n.machine) },
+        typed,
+      )
+    },
+  })
+  const settle = useMutation({ mutationFn: () => api.etcd.restoreSettle(cluster, settleTyped) })
+
+  // What was looked at has to be what is started.
+  const forget = () => {
+    plan.reset()
+    run.reset()
+    setTyped('')
+  }
+
+  return (
+    <section className="space-y-3 rounded-md border border-destructive/40 p-4">
+      <h3 className="text-sm font-medium">Wipe and restore this cluster's etcd</h3>
+
+      <p className="max-w-prose text-xs text-muted-foreground">
+        For a cluster that cannot be repaired. It wipes the EPHEMERAL partition of every
+        control-plane node (and a separate ETCD volume, if there is one), restores the snapshot onto
+        one of them and waits for the others to join. Every control-plane node has to answer.
+      </p>
+      <p className="max-w-prose text-xs">
+        <strong>
+          All local data on EPHEMERAL is lost, including the volumes of workloads that run on the
+          control-plane nodes.
+        </strong>{' '}
+        STATE and user disks are not touched. Everything written to the cluster since the snapshot
+        was taken is gone.
+      </p>
+
+      <div className="max-w-md space-y-1.5">
+        <Label htmlFor="auto-restore-file">Snapshot file</Label>
+        <Input
+          id="auto-restore-file"
+          type="file"
+          className="h-8"
+          onChange={(event) => {
+            setFile(event.target.files?.[0] ?? null)
+            stage.reset()
+            forget()
+          }}
+        />
+      </div>
+
+      <label className="flex max-w-prose items-start gap-2 text-xs">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={skipHashCheck}
+          onChange={(event) => {
+            setSkipHashCheck(event.target.checked)
+            stage.reset()
+            forget()
+          }}
+          aria-label="The file is a copy of a data directory"
+        />
+        <span className="text-muted-foreground">
+          The file is a copy of a node's etcd data directory and carries no hash. Leave this off for
+          a snapshot downloaded from this screen.
+        </span>
+      </label>
+
+      <Button
+        type="button"
+        variant="outline"
+        disabled={file === null || stage.isPending}
+        onClick={() => stage.mutate()}
+      >
+        {stage.isPending ? 'Uploading…' : 'Upload and check the snapshot'}
+      </Button>
+      {stage.error ? <Problem error={stage.error} /> : null}
+
+      {stage.data && (
+        <>
+          <p role="status" className="text-xs">
+            Stored: {formatCount(stage.data.bytes)} bytes,{' '}
+            {stage.data.hashed ? 'hash verified' : 'no hash to verify'}.
+          </p>
+          <div className="max-w-md space-y-1.5">
+            <Label htmlFor="auto-restore-target">Recover on</Label>
+            <Select
+              value={target}
+              onValueChange={(value) => {
+                setTarget(value)
+                forget()
+              }}
+            >
+              <SelectTrigger id="auto-restore-target" className="h-8">
+                <SelectValue placeholder="Choose a control-plane node" />
+              </SelectTrigger>
+              <SelectContent>
+                {controlPlanes.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.hostname.value || m.id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={target === '' || plan.isPending}
+            onClick={() => plan.mutate()}
+          >
+            {plan.isPending ? 'Looking…' : 'Show what will happen'}
+          </Button>
+          {plan.error ? <Problem error={plan.error} /> : null}
+        </>
+      )}
+
+      {plan.data && (
+        <div className="space-y-3">
+          {plan.data.recovery_sent && (
+            <p className="max-w-prose text-xs">
+              A recovery was already sent to this cluster and not seen to succeed, so nothing is
+              wiped. The snapshot is only sent again.
+            </p>
+          )}
+          <ul aria-label="Control-plane nodes in this restore" className="text-xs">
+            {plan.data.nodes.map((n) => (
+              <li key={n.machine}>
+                <strong>{n.hostname || n.machine}</strong>:{' '}
+                {n.has_etcd_data
+                  ? `${n.volumes.join(' and ')} will be wiped and the node rebooted`
+                  : 'already has no etcd data and is not wiped'}
+                {n.machine === plan.data.target ? '; the snapshot is restored here' : ''}
+              </li>
+            ))}
+          </ul>
+          <div className="max-w-md space-y-1.5">
+            <Label htmlFor="auto-restore-confirm">
+              Type the cluster's name to confirm: <code className="text-[11px]">{name}</code>
+            </Label>
+            <Input
+              id="auto-restore-confirm"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={name === '' || typed !== name || run.isPending || run.isSuccess}
+            onClick={() => run.mutate()}
+          >
+            {run.isPending ? 'Starting…' : 'Wipe and restore'}
+          </Button>
+          {run.error ? <Problem error={run.error} /> : null}
+          {run.isSuccess && (
+            <p role="status" className="text-xs">
+              Started. Follow it under{' '}
+              <a className="underline" href="/jobs">
+                Jobs
+              </a>
+              . If it stops, its last step says what to do next.
+            </p>
+          )}
+        </div>
+      )}
+
+      <details>
+        <summary className="cursor-pointer text-xs">Settle an unfinished restore</summary>
+        <div className="max-w-md space-y-2 pt-2">
+          <p className="text-xs text-muted-foreground">
+            After a recovery has been sent, no restore wipes this cluster again until it was seen
+            healthy. Settle it only after you have checked the cluster yourself; the next restore
+            may then wipe again.
+          </p>
+          <Label htmlFor="auto-restore-settle">Cluster name, to settle</Label>
+          <Input
+            id="auto-restore-settle"
+            value={settleTyped}
+            onChange={(event) => setSettleTyped(event.target.value)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={name === '' || settleTyped !== name || settle.isPending}
+            onClick={() => settle.mutate()}
+          >
+            Settle
+          </Button>
+          {settle.error ? <Problem error={settle.error} /> : null}
+          {settle.isSuccess && (
+            <p role="status" className="text-xs">
+              Settled.
+            </p>
+          )}
+        </div>
+      </details>
     </section>
   )
 }

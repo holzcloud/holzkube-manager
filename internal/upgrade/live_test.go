@@ -669,8 +669,9 @@ func TestAnUploadThatIsNotFollowedByARecoveryIsNotARestore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	// Bytes that are not an etcd API snapshot, so the node's integrity check
-	// refuses the recovery after accepting the upload.
+	// The node takes the upload and then refuses the recovery.
+	sim.SetRecoveryNotReady(1)
+
 	_, err := upgrade.Restore(ctx, cc, upgrade.RestoreRequest{
 		Snapshot: bytes.NewReader([]byte("not a snapshot at all")),
 		Role:     model.RoleControlPlane,
@@ -704,7 +705,7 @@ func TestSkippingTheHashCheckIsHowADataDirectoryCopyIsRestored(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	copied := []byte("a copy of somebody's etcd data directory")
+	copied := talossim.FakeDataDirCopy("a copy of somebody's etcd data directory")
 	if _, err := upgrade.Restore(ctx, cc, upgrade.RestoreRequest{
 		Snapshot:      bytes.NewReader(copied),
 		Role:          model.RoleControlPlane,

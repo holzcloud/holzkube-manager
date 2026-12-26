@@ -68,7 +68,8 @@ var ErrStopRequested = errors.New("upgrade: stopped after the current node, as a
 
 // Deps is what the rolling upgrade needs.
 type Deps struct {
-	// DryRun fails a node removal, and an upgrade's restart, before the drain.
+	// DryRun fails a node removal and an upgrade's restart before the drain,
+	// and an automated etcd restore before anything.
 	DryRun bool
 
 	// Connect opens a client to one machine.
@@ -88,6 +89,15 @@ type Deps struct {
 	// would be asking a question whose answer this code would then have to
 	// pick from.
 	RoleOf func(ctx context.Context, id model.MachineID) (model.MachineRole, error)
+
+	// Restores keeps the snapshot an automated etcd restore was given and the
+	// record of what it has sent. Nil refuses such a restore.
+	Restores *RestoreStore
+
+	// RestoreBudget and RestorePoll pace that restore's waits. Zero is the
+	// constants; the fields are seams, like DrainBudget.
+	RestoreBudget time.Duration
+	RestorePoll   time.Duration
 
 	// Gate is the etcd health gate, re-evaluated before every node.
 	Gate *Gate
@@ -161,6 +171,10 @@ type Deps struct {
 
 // Register teaches a job engine both rolling upgrades.
 func Register(e *jobs.Engine, d Deps) {
+	e.Register(JobKindEtcdRestore, func(j model.Job) ([]jobs.Step, error) {
+		return restoreSteps(d, j)
+	})
+
 	e.Register(model.JobRemoveFromCluster, func(j model.Job) ([]jobs.Step, error) {
 		return removeNodeSteps(d, j)
 	})
