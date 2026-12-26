@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -230,4 +231,58 @@ func TestOneClosedPanelDoesNotStopAnother(t *testing.T) {
 	collect(t, ch, 15*time.Second, func(msg nodestream.Message) bool {
 		return msg.State == nodestream.StateLive || msg.Line != ""
 	})
+}
+
+// TestAKernelLogPanelStartsWithTheBootAndDoesNotRepeatIt: a panel opened on a
+// quiet node has to show what the ring buffer already holds. Reopening the
+// stream replays that buffer, and the panel must not show it a second time.
+func TestAKernelLogPanelStartsWithTheBootAndDoesNotRepeatIt(t *testing.T) {
+	t.Parallel()
+
+	m, hub, sim := newManager(t)
+	src := nodestream.Source{Machine: machineID, Kind: nodestream.KindDmesg}
+
+	ch, cancel, err := hub.Subscribe(src.Topic(), 0)
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer cancel()
+
+	release, err := m.Acquire(t.Context(), src)
+	if err != nil {
+		t.Fatalf("Acquire: %v", err)
+	}
+	defer release()
+
+	collect(t, ch, 8*time.Second, func(msg nodestream.Message) bool {
+		return strings.Contains(msg.Line, "message 4 of 4")
+	})
+
+	sim.Streams().DropFollowers()
+
+	// Live again, then long enough for the replay to have arrived.
+	collect(t, ch, 8*time.Second, func(msg nodestream.Message) bool {
+		return msg.State == nodestream.StateLive
+	})
+	quiet := time.After(500 * time.Millisecond)
+	for {
+		select {
+		case item := <-ch:
+			if item.Event == nil {
+				continue
+			}
+			var msg nodestream.Message
+			if err := json.Unmarshal(item.Event.Data, &msg); err != nil {
+				t.Fatalf("decode message: %v", err)
+			}
+			if msg.Line != "" {
+				t.Fatalf("the reopened stream showed a line again: %q", msg.Line)
+			}
+		case <-quiet:
+			if got := sim.Calls("Dmesg"); got < 2 {
+				t.Fatalf("the node saw %d Dmesg calls, want the stream reopened", got)
+			}
+			return
+		}
+	}
 }

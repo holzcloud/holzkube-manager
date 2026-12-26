@@ -122,7 +122,7 @@ func TestDmesgAndEventsStream(t *testing.T) {
 	cl := newMachineryClient(t, sim)
 	ctx := testContext(t)
 
-	dmesg, err := cl.Dmesg(ctx, false, true)
+	dmesg, err := cl.Dmesg(ctx, false, false)
 	if err != nil {
 		t.Fatalf("Dmesg: %v", err)
 	}
@@ -314,7 +314,7 @@ func TestStreamsRefuseOnAPoweredOffNode(t *testing.T) {
 		t.Fatalf("Shutdown: %v", err)
 	}
 
-	stream, err := cl.Dmesg(ctx, false, true)
+	stream, err := cl.Dmesg(ctx, false, false)
 	if err != nil {
 		if status.Code(err) != codes.Unavailable {
 			t.Fatalf("Dmesg on a powered-off node returned %v, want Unavailable", err)
