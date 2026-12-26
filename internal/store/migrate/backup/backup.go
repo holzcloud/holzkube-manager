@@ -33,6 +33,11 @@ const (
 	// a backup for the reason the backups directory is.
 	UpgradeSnapshotsDirName = "upgrade-snapshots"
 
+	// EtcdRestoreDirName holds the snapshots uploaded for an automated etcd
+	// restore and the record of what it sent. It is left out of backups for the
+	// same reason, and left alone by a restore of the data directory.
+	EtcdRestoreDirName = "etcd-restore"
+
 	dirPerm  = 0o700
 	filePerm = 0o600
 )
@@ -160,7 +165,7 @@ func writeTree(tw *tar.Writer, root string) error {
 }
 
 func skip(rel string, d os.DirEntry) bool {
-	if (rel == DirName || rel == UpgradeSnapshotsDirName) && d.IsDir() {
+	if (rel == DirName || rel == UpgradeSnapshotsDirName || rel == EtcdRestoreDirName) && d.IsDir() {
 		return true
 	}
 	if rel == store.LockFileName {

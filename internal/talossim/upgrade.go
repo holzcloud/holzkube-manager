@@ -4,10 +4,14 @@
 package talossim
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -430,13 +434,54 @@ func (m *machineService) EtcdSnapshot(_ *machine.EtcdSnapshotRequest, stream mac
 			"talossim: etcd cannot confirm a quorum, so it cannot take a consistent snapshot")
 	}
 
-	for i := range 3 {
-		chunk := []byte(fmt.Sprintf("%schunk-%d-of-%s\n", snapshotPrefix, i, n.Hostname))
+	db := FakeSnapshot(n.Hostname)
+	for chunk := range slices.Chunk(db, 1024) {
 		if err := stream.Send(&common.Data{Bytes: chunk}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// The two properties of an etcd database anything here depends on: the bbolt
+// magic of its first meta page, and, for a snapshot taken through the etcd
+// API, the SHA-256 of the whole database appended to it, which leaves its
+// length 32 bytes past a multiple of 512.
+const (
+	boltMagic  = 0xED0CDAED
+	fakeDBSize = 8192
+)
+
+// FakeDataDirCopy is a database file as copied off a node's data directory:
+// no hash behind it. It is not a bbolt database, and nothing reads it as one.
+func FakeDataDirCopy(content string) []byte {
+	db := make([]byte, fakeDBSize)
+	binary.LittleEndian.PutUint32(db[16:], boltMagic)
+	copy(db[64:], snapshotPrefix+content)
+	return db
+}
+
+// FakeSnapshot is a snapshot as the etcd API sends it.
+func FakeSnapshot(content string) []byte {
+	db := FakeDataDirCopy(content)
+	sum := sha256.Sum256(db)
+	return append(db, sum[:]...)
+}
+
+// restorable is what `etcdutl snapshot restore` would accept.
+func restorable(b []byte, skipHashCheck bool) bool {
+	if len(b) < 20 || binary.LittleEndian.Uint32(b[16:]) != boltMagic {
+		return false
+	}
+	if skipHashCheck {
+		return true
+	}
+	if len(b)%512 != sha256.Size {
+		return false
+	}
+	body := len(b) - sha256.Size
+	sum := sha256.Sum256(b[:body])
+	return bytes.Equal(sum[:], b[body:])
 }
 
 // The etcd controls.

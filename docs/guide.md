@@ -1094,7 +1094,8 @@ directory exactly as it was. Only then are the current contents swapped out for
 the staged ones, so **the restored directory is the backup and nothing else**:
 a record written after the backup was taken is gone afterwards (it is in the
 pre-restore backup). What a backup never contains stays where it is: `backups/`,
-`upgrade-snapshots/` and the lock file.
+`upgrade-snapshots/`, `etcd-restore/` (a snapshot uploaded for an automated
+restore, and what that restore has sent) and the lock file.
 
 A backup contains every secret in the data directory verbatim. It is `0600`
 inside the `0700` directory; copying it somewhere else copies those secrets.
@@ -1477,8 +1478,8 @@ no remote export. If the cluster matters, download the snapshots that matter fro
 time to time and keep the copies somewhere else -- and check the SHA-256 of the
 copy.
 
-Restoring is unchanged: *Restore etcd from a snapshot* below takes any snapshot
-file, including one downloaded from here.
+Restoring takes any snapshot file, including one downloaded from here: see
+*Restoring etcd* below.
 
 ### Upgrading Kubernetes
 
@@ -2629,33 +2630,62 @@ is the old one: adopt the cluster again with a fresh talosconfig. Renewing here
 refuses until you do, and the refusal says so: *"the certificate authority in
 this installation's store is no longer the one the cluster trusts."*
 
-### It restores etcd onto one empty node and wipes nothing
+### Restoring etcd: the automated restore, or by hand
 
 The upgrades screen takes a snapshot through the etcd API — a consistent
 point-in-time copy, which needs a quorum, so a cluster that has lost one cannot
 produce it. What is left on such a cluster is a copy of a member's own etcd data
 directory, taken off the node; that is a different thing and the screen says so.
 
-It restores one too, but **only onto a node with no etcd data**. Talos does not
-replace a running etcd, so a restore onto a node that still has data is refused
-before anything is uploaded. Recovering a cluster goes like this:
+Talos restores a snapshot **only onto empty etcd**, so every control-plane node
+has to lose its etcd data first. **That destroys everything on each control-plane
+node's `EPHEMERAL` partition: etcd, container images, logs, and the local data of
+workloads running there.** `STATE` (the node's configuration and identity) and
+user disks are not touched. A node with etcd on a volume of its own has that
+`ETCD` volume wiped as well.
+
+**The automated restore** is for administrators:
+
+1. Upload the snapshot. It is checked (that it is an etcd database, and that its
+   hash matches) and stored in the data directory before any node is touched.
+   Only for a copy of a data directory, which carries no hash, waive the check.
+2. Pick the node that restores it and read the list of nodes that will be wiped.
+3. Type the cluster's name and start. The confirmation is good once, for exactly
+   that snapshot, that node and those nodes.
+
+The job holds the cluster. It refuses to start wiping unless every control-plane
+node answers, none is locked, and no control-plane node or etcd member is known
+that is not in the list. It then resets the nodes, waits until each has rebooted
+and reports empty etcd, sends the snapshot to the one node, and waits until every
+control-plane node is a healthy member again. Workers are not touched. It is
+refused on a `--dry-run` instance.
+
+When it stops half way, the job says what state the cluster is in and what to do
+next. Before the snapshot was sent, starting again with the same snapshot is the
+answer; only nodes that still have etcd data are wiped. **Once a recovery has
+been sent, nothing is wiped again**, because the node may still be restoring in
+the background. Starting again only sends the snapshot to nodes that are still
+empty. If a node has data again and you have looked and decided that the cluster
+is to be wiped anyway, say so with *Settle* on the same screen.
+
+It has been tried against the simulator this repository carries, not yet against
+real hardware.
+
+**By hand**, onto a node that is already empty:
 
 1. Have the snapshot file off the cluster, and check it is the one you want.
-2. Wipe the `EPHEMERAL` partition of **every** control-plane node. This product
-   does not do it; its reset wipes whole disks, which also takes the node's
-   configuration. With `talosctl`, for each node:
+2. Wipe the `EPHEMERAL` partition of **every** control-plane node. With
+   `talosctl`, for each node:
 
        talosctl -n <node> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL
 
-   It destroys everything in that partition: etcd, container images, logs and
-   local volumes of workloads on the node. A node with etcd on a separate `ETCD`
-   volume needs `ETCD` named as well.
+   A node with etcd on a separate `ETCD` volume needs `ETCD` named as well.
 3. When the nodes are back, restore the snapshot onto one of them.
 4. The other control-plane nodes join it by themselves. Check the etcd members:
    the node restores in the background, so a successful answer only says the
    request was accepted.
 
-The restore itself is deliberately narrow:
+The restore by hand is deliberately narrow:
 
 - **It runs on one control-plane node**, named in the request, and the typed
   confirmation is that node's own id rather than a word. Every other

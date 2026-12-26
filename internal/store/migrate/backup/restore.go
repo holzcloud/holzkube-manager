@@ -222,7 +222,7 @@ func reserved(root, target string) bool {
 // upgrade, the lock, and anything mid-write (the restore's own staging among
 // them).
 func kept(name string) bool {
-	return name == DirName || name == UpgradeSnapshotsDirName || name == store.LockFileName ||
+	return name == DirName || name == UpgradeSnapshotsDirName || name == EtcdRestoreDirName || name == store.LockFileName ||
 		strings.HasPrefix(name, store.TempFilePrefix)
 }
 

@@ -1917,6 +1917,28 @@ export const etcdRestoredSchema = z.object({
 
 export type EtcdRestored = z.infer<typeof etcdRestoredSchema>
 
+export const stagedSnapshotSchema = z.object({
+  sha256: z.string(),
+  bytes: z.number(),
+  hashed: z.boolean(),
+})
+
+export const etcdRestorePlanSchema = z.object({
+  snapshot: stagedSnapshotSchema,
+  target: z.string(),
+  recovery_sent: z.boolean().default(false),
+  nodes: z.array(
+    z.object({
+      machine: z.string(),
+      hostname: z.string().default(''),
+      has_etcd_data: z.boolean(),
+      volumes: z.array(z.string()),
+    }),
+  ),
+})
+
+export type EtcdRestorePlan = z.infer<typeof etcdRestorePlanSchema>
+
 export const releasesSchema = z.object({
   releases: z.array(z.string()).nullish().transform(orEmpty),
   notice: z.string().default(''),
@@ -4334,6 +4356,58 @@ export const api = {
      * browser streams it to disk instead of holding a database in memory. */
     snapshotURL: (cluster: string) =>
       `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/snapshot`,
+
+    /**
+     * The automated restore: the snapshot is uploaded and checked first, the
+     * plan says which nodes are wiped, and one typed confirmation starts the
+     * job.
+     */
+    stageSnapshot: (cluster: string, snapshot: Blob, skipHashCheck: boolean) =>
+      sendBody(
+        'POST',
+        `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/restore-snapshot${
+          skipHashCheck ? '?skip_hash_check=true' : ''
+        }`,
+        stagedSnapshotSchema,
+        snapshot,
+      ),
+
+    restorePlan: (cluster: string, snapshot: string, target: string): Promise<EtcdRestorePlan> =>
+      sendJSON(
+        'POST',
+        `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/restore-plan`,
+        etcdRestorePlanSchema,
+        { snapshot, target },
+      ),
+
+    /** Confirms and submits in one go: the token is good for one start. */
+    restoreRun: async (
+      cluster: string,
+      request: { snapshot: string; target: string; nodes: string[] },
+      typed: string,
+    ): Promise<void> => {
+      const { token } = await sendJSON(
+        'POST',
+        `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/restore-confirm`,
+        z.object({ token: z.string() }),
+        { ...request, typed },
+      )
+      await sendJSON(
+        'POST',
+        `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/restore-run`,
+        z.unknown(),
+        { ...request, confirmation: token },
+      )
+    },
+
+    restoreSettle: async (cluster: string, typed: string): Promise<void> => {
+      const response = await send(
+        'POST',
+        `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/restore-settle`,
+        { typed },
+      )
+      await response.text()
+    },
 
     /**
      * Restore one control-plane node's etcd from a snapshot.
