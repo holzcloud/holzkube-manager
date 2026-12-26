@@ -179,6 +179,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	readers map[streamhub.Topic]*reader
+	replays map[streamhub.Topic]*replay
 	closed  bool
 	wg      sync.WaitGroup
 }
@@ -205,7 +206,7 @@ func New(d Deps) *Manager {
 	if d.RetryBackoff <= 0 {
 		d.RetryBackoff = DefaultRetryBackoff
 	}
-	return &Manager{deps: d, readers: map[streamhub.Topic]*reader{}}
+	return &Manager{deps: d, readers: map[streamhub.Topic]*reader{}, replays: map[streamhub.Topic]*replay{}}
 }
 
 // Acquire makes sure a topic has a running reader and returns the function
@@ -325,8 +326,13 @@ func (m *Manager) follow(ctx context.Context, src Source) error {
 	defer cc.Close() //nolint:errcheck // a close error does not change what the stream delivered
 
 	var stream *talos.LogStream
+	// Set for the kernel log alone, which every reopened stream replays.
+	var seen *replay
+	var pass int
 	switch src.Kind {
 	case KindDmesg:
+		seen = m.replayFor(topic)
+		pass = seen.begin()
 		stream, err = cc.Dmesg(ctx, true)
 	case KindLogs:
 		stream, err = cc.Logs(ctx, src.Service)
@@ -350,9 +356,27 @@ func (m *Manager) follow(ctx context.Context, src Source) error {
 		// ids line up with lines, which is what makes Last-Event-ID resumption
 		// land on a line boundary.
 		for line := range strings.SplitSeq(strings.TrimRight(string(chunk), "\n"), "\n") {
+			if seen != nil && !seen.fresh(pass, line) {
+				continue
+			}
 			m.publish(topic, Message{Line: line, At: time.Now().UTC()})
 		}
 	}
+}
+
+// replayFor is the memory of what a topic has carried. It outlives the topic's
+// reader, as the hub's own memory of the topic does: a panel reopened later is
+// shown what the hub kept and then only what is new.
+func (m *Manager) replayFor(topic streamhub.Topic) *replay {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	r, ok := m.replays[topic]
+	if !ok {
+		r = &replay{}
+		m.replays[topic] = r
+	}
+	return r
 }
 
 func (m *Manager) publishState(topic streamhub.Topic, state State, reason string) {

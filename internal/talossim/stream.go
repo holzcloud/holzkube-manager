@@ -62,6 +62,10 @@ type Streamer struct {
 	// release would read zero for exactly as long as the stall lasted.
 	blocked    int
 	blockedFor time.Duration
+
+	// dropped is closed by DropFollowers; opened counts dmesg streams.
+	dropped chan struct{}
+	opened  int
 }
 
 func newStreamer(count, chunk int) *Streamer {
@@ -261,13 +265,77 @@ func (m *machineService) Logs(req *machine.LogsRequest, stream grpc.ServerStream
 	return m.server.emitData(stream, prefix)
 }
 
-// Dmesg streams the kernel ring buffer.
-func (m *machineService) Dmesg(_ *machine.DmesgRequest, stream grpc.ServerStreamingServer[common.Data]) error {
+// Dmesg streams the kernel ring buffer, with the two request flags meaning
+// what they mean on a node: tail skips everything already in the buffer, so
+// only messages written from now on are sent, and follow keeps the stream open
+// once the buffer is exhausted rather than ending it. Nothing new is ever
+// written to the simulated buffer, so a tailing stream delivers nothing.
+//
+// Each line is shaped as a node shapes it, timestamp included. A node derives
+// that timestamp from an uptime counted in whole seconds, afresh for every
+// reader, so the same message reads slightly differently from one stream to
+// the next; so does this one.
+func (m *machineService) Dmesg(req *machine.DmesgRequest, stream grpc.ServerStreamingServer[common.Data]) error {
 	if err := m.server.node.up(); err != nil {
 		return err
 	}
 
-	return m.server.emitData(stream, "dmesg")
+	// Taken before anything is sent, so a drop asked for while the buffer is
+	// still being replayed is not lost.
+	dropped, jitter := m.server.streams.follower()
+
+	if !req.GetTail() {
+		metadata := m.server.node.metadata()
+		booted := m.server.node.bootTime().Add(jitter)
+
+		i := 0
+		for msg := range m.server.streams.Open(stream.Context(), "dmesg") {
+			i++
+			line := fmt.Sprintf("kern:    info: [%s]: %s",
+				booted.Add(time.Duration(i)*time.Millisecond).UTC().Format(time.RFC3339Nano), msg)
+
+			if err := stream.Send(&common.Data{Metadata: metadata, Bytes: []byte(line)}); err != nil {
+				return err
+			}
+		}
+	}
+
+	if !req.GetFollow() {
+		return nil
+	}
+
+	select {
+	case <-stream.Context().Done():
+	case <-dropped:
+	}
+
+	return nil
+}
+
+// DropFollowers ends every dmesg stream that is being followed, which is what
+// a client sees when the connection to a node is lost and has to be reopened.
+func (e *Streamer) DropFollowers() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.dropped != nil {
+		close(e.dropped)
+		e.dropped = nil
+	}
+}
+
+// follower hands a new dmesg stream the channel that drops it and the error its
+// timestamps carry.
+func (e *Streamer) follower() (<-chan struct{}, time.Duration) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.dropped == nil {
+		e.dropped = make(chan struct{})
+	}
+	e.opened++
+
+	return e.dropped, time.Duration(e.opened%2) * 700 * time.Millisecond
 }
 
 // Events streams the node's event history.
