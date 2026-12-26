@@ -115,6 +115,24 @@ func TestTheKubernetesClientIsAssembledFromWhatTheClusterSays(t *testing.T) {
 		t.Fatalf("KubeClient: %v", err)
 	}
 
+	if err := client.Writable(); err != nil {
+		t.Errorf("a live instance built a client that may not write: %v", err)
+	}
+	dry := inventory.New(inventory.Deps{
+		Store:  st,
+		Dialer: talos.NewDirectDialer(sim.Port()),
+		Mode:   talos.Mode{DryRun: true},
+		Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})),
+	})
+	t.Cleanup(func() { _ = dry.Close() })
+	refused, err := dry.KubeClient(ctx, cluster.ID)
+	if err != nil {
+		t.Fatalf("KubeClient in a dry run: %v", err)
+	}
+	if err := refused.Writable(); !errors.Is(err, kube.ErrDryRun) {
+		t.Errorf("a dry-run instance built a client with Writable() = %v", err)
+	}
+
 	version, err := client.ServerVersion(ctx)
 	if err != nil {
 		t.Fatalf("ServerVersion: %v. The product reached no Kubernetes API server with the "+

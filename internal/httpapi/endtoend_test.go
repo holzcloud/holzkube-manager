@@ -113,6 +113,13 @@ type harnessConfig struct {
 	wrapStore            func(store.Store) store.Store
 	alerting             func(*harness) *alerting.Service
 	logTo                io.Writer
+	dryRun               bool
+}
+
+// withDryRun is the instance started with --dry-run, as far as the handlers
+// read it.
+func withDryRun() harnessOpt {
+	return func(c *harnessConfig) { c.dryRun = true }
 }
 
 // withAlerting adds the alerting service, built over the harness's own store
@@ -350,6 +357,7 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 		}
 		deps.Factory = fc
 	}
+	deps.TalosMode.DryRun = cfg.dryRun
 	h2 := &harness{}
 
 	var inv *inventory.Service

@@ -278,6 +278,7 @@ func hostIntent(d httpapi.Deps, r *http.Request, action string) (in jobs.Intent,
 
 // The details of the refusals, the sentences the page shows verbatim.
 const (
+	hostDryRunDetail        = "This instance runs with --dry-run, so no order was placed."
 	hostInContainerDetail   = "Host actions are only available with the systemd installation."
 	hostHelperMissingDetail = "The holzkube-manager-host helper is not installed, so no order was placed. The Host page says what to install."
 	// hostHelperOutdatedDetail is the check's own refusal: the four older
@@ -296,6 +297,15 @@ const (
 	// refusal does.
 	hostUpdateUnitMissingDetail = "The unit holzkube-manager-update.service is not installed, so no order was placed. The Host page says how to install it."
 )
+
+// hostDryRun refuses, before anything is typed or a token spent, the orders a
+// dry-run instance will not place. hostaction.Box.Place is what enforces it.
+func hostDryRun(d httpapi.Deps, action string) *httpapi.Problem {
+	if !d.TalosMode.DryRun || action == hostActionName(hostaction.CheckUpdate) {
+		return nil
+	}
+	return httpapi.Forbidden(httpapi.CodeDryRun, hostDryRunDetail)
+}
 
 // confirmHostAction hands out a token for one host action, to somebody who
 // typed this machine's hostname.
@@ -359,6 +369,10 @@ func confirmHostAction(d httpapi.Deps) http.HandlerFunc {
 			httpapi.WriteProblem(w, r, httpapi.Conflict(httpapi.CodeHostHelperBusy, hostHelperBusyDetail))
 			return
 		}
+		if p := hostDryRun(d, body.Action); p != nil {
+			httpapi.WriteProblem(w, r, p)
+			return
+		}
 
 		if needsPhrase {
 			// Read now, not from the page's last answer: the name the operator
@@ -399,6 +413,10 @@ func confirmHostAction(d httpapi.Deps) http.HandlerFunc {
 func hostAction(d httpapi.Deps, a hostaction.Action) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if p := hostActionsConfigured(d); p != nil {
+			httpapi.WriteProblem(w, r, p)
+			return
+		}
+		if p := hostDryRun(d, hostActionName(a)); p != nil {
 			httpapi.WriteProblem(w, r, p)
 			return
 		}

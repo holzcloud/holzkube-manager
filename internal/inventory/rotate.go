@@ -263,6 +263,8 @@ func (s *Service) KubeClient(ctx context.Context, id model.ClusterID) (*kube.Cli
 	if err != nil {
 		return nil, err
 	}
+	// The same switch the node connections carry.
+	creds.DryRun = s.deps.Mode.DryRun
 	client, err := kube.New(creds)
 	if err != nil {
 		return nil, err

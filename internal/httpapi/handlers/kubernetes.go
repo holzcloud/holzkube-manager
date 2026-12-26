@@ -1778,6 +1778,15 @@ func kubernetesOverview(d httpapi.Deps) http.HandlerFunc {
 // finding in a log line rather than in its answer.
 func writeKubernetesError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, kube.ErrDryRun):
+		httpapi.WriteProblem(w, r, &httpapi.Problem{
+			Type:   httpapi.TypeForbidden,
+			Title:  "This instance changes nothing",
+			Status: http.StatusForbidden,
+			Detail: kube.ErrDryRun.Error(),
+			Code:   httpapi.CodeDryRun,
+		})
+
 	case errors.Is(err, kube.ErrNoKubernetesAuthority):
 		httpapi.WriteProblem(w, r, &httpapi.Problem{
 			Type:   httpapi.TypeConflict,

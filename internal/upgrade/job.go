@@ -60,6 +60,9 @@ var ErrStopRequested = errors.New("upgrade: stopped after the current node, as a
 
 // Deps is what the rolling upgrade needs.
 type Deps struct {
+	// DryRun fails a node removal before its drain.
+	DryRun bool
+
 	// Connect opens a client to one machine.
 	Connect func(ctx context.Context, id model.MachineID) (*talos.ClusterClient, error)
 
