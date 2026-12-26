@@ -75,6 +75,26 @@ func TestATalos112NodeIsUpgradedByTheLegacyCall(t *testing.T) {
 	}
 }
 
+// talosStepNames are one node's steps of a Talos upgrade to gateTarget.
+func talosStepNames(id model.MachineID) []string {
+	return []string{
+		gateStepPrefix + string(id),
+		upgradeStepPrefix + string(id) + " to " + gateTarget,
+		"note whether " + string(id) + " is schedulable",
+		"drain " + string(id),
+		restartStepPrefix + string(id) + " into " + gateTarget,
+		"uncordon " + string(id),
+	}
+}
+
+func allVerifiable(names []string) map[string]bool {
+	out := map[string]bool{}
+	for _, n := range names {
+		out[n] = true
+	}
+	return out
+}
+
 // stageRestart installs the target on w-1 as the install step does, and writes
 // the record of a daemon that stopped inside the restart step.
 func (r *removalRig) stageRestart(t *testing.T) (model.JobID, string) {
@@ -105,11 +125,9 @@ func (r *removalRig) stageRestart(t *testing.T) (model.JobID, string) {
 		To: gateTarget, Machines: []model.MachineID{m.ID},
 		Installers: map[model.MachineID]string{m.ID: installer},
 	}
-	gate := gateStepPrefix + string(m.ID)
-	install := upgradeStepPrefix + string(m.ID) + " to " + gateTarget
-	restart := restartStepPrefix + string(m.ID) + " into " + gateTarget
-	id := r.stageUpgradeAt(t, upgrade.JobKindTalosUpgrade, req, []string{gate, install, restart},
-		map[string]bool{gate: true, install: true, restart: true}, 2)
+	names := talosStepNames(m.ID)
+	restart := names[4]
+	id := r.stageUpgradeAt(t, upgrade.JobKindTalosUpgrade, req, names, allVerifiable(names), 4)
 
 	j, err := r.st.Jobs().Get(t.Context(), id)
 	if err != nil {

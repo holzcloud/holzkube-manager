@@ -91,7 +91,7 @@ func TestDecideWorker(t *testing.T) {
 			in: WorkerInput{
 				Node: "w-1", PodsChecked: 1, Refusals: []kube.EvictionRefusal{budget},
 			},
-			wantReason: []string{"db-pdb", "default/db-0", "Raise the replica count", "loosen the budget", "move the load", "does not wait for a budget"},
+			wantReason: []string{"db-pdb", "default/db-0", "Raise the replica count", "loosen the budget", "move the load", "drain before the restart"},
 		},
 		{
 			name: "a pod the cluster could not be asked about is a refusal that says so",
