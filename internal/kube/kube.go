@@ -49,6 +49,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"net/http"
 	"strings"
 	"time"
 
@@ -125,6 +126,10 @@ type Creds struct {
 	// authority. They are not stored anywhere.
 	ClientCrt []byte
 	ClientKey []byte
+
+	// DryRun makes the client refuse every request that would change the
+	// cluster (dryrun.go).
+	DryRun bool
 }
 
 // MintCreds issues this product a client certificate for one cluster.
@@ -304,6 +309,9 @@ type Client struct {
 	cfg      *rest.Config
 	identity Identity
 
+	// dryRun says the transport refuses every change (dryrun.go).
+	dryRun bool
+
 	// drainDeadline derives the context a drain's Timeout ends. Nil is
 	// context.WithTimeout, which is all the product ever uses; a test sets it
 	// (export_test.go) to end the drain's own time at a moment it chooses
@@ -395,6 +403,11 @@ func New(creds Creds) (*Client, error) {
 		QPS:   50,
 		Burst: 100,
 	}
+	// On the config, so that every client built from it has it: this one, the
+	// dynamic one, the exec executor and the impersonating copies.
+	if creds.DryRun {
+		cfg.Wrap(func(next http.RoundTripper) http.RoundTripper { return dryRunTransport{next: next} })
+	}
 
 	cs, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
@@ -406,7 +419,7 @@ func New(creds Creds) (*Client, error) {
 		return nil, err
 	}
 
-	return &Client{cs: cs, dyn: dyn, mapper: mapper, cfg: cfg}, nil
+	return &Client{cs: cs, dyn: dyn, mapper: mapper, cfg: cfg, dryRun: creds.DryRun}, nil
 }
 
 // ServerVersion is the cheapest question that proves the whole path: DNS, TLS,
