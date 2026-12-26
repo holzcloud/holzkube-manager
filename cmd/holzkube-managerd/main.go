@@ -483,6 +483,8 @@ func run(args []string) error {
 		return inv.KubeClient(ctx, cluster)
 	}
 
+	upgradeDeps.DryRun = cfg.DryRun
+
 	upgrade.Register(engine, upgradeDeps)
 	// Draining a node. The client is a function
 	// rather than a value because a job outlives the request that submitted it
@@ -528,6 +530,7 @@ func run(args []string) error {
 		Machines: inv.MachinesOf,
 		Gate:     upgradeDeps.Gate,
 		Waker:    waker,
+		DryRun:   cfg.DryRun,
 	})
 	// Before Resume, like every registration: a stored power job whose kind
 	// this engine did not know at resume would be parked instead of continued.
@@ -682,6 +685,7 @@ func run(args []string) error {
 		Place:   fsstore.PlaceNew,
 		Claim:   fsstore.Claim,
 		Now:     time.Now,
+		DryRun:  cfg.DryRun,
 		// A check record from before the last boot holds nothing back.
 		SinceBoot: host.OS().BootTime,
 		Logger:    logger,

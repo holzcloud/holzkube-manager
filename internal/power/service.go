@@ -52,6 +52,10 @@ type Deps struct {
 	// submitted it and a minted certificate lasts an hour.
 	Kube func(ctx context.Context, id model.ClusterID) (*kube.Client, error)
 
+	// DryRun fails a job that would change Kubernetes before its first step
+	// has written anything, a mark in the store included.
+	DryRun bool
+
 	// Machines lists a cluster's machines as the inventory shows them --
 	// departed ones left out -- so that this and every screen agree on what
 	// "the cluster" is.

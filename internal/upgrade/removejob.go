@@ -199,7 +199,13 @@ func removeNodeSteps(d Deps, j model.Job) ([]jobs.Step, error) {
 			"worker's do not", model.RoleControlPlane, model.RoleWorker, role)
 	}
 
-	steps := []jobs.Step{jobs.ReachableStep(d.Connect, j.Machine), d.cordonStep(j), d.drainStep(j)}
+	reachable := jobs.ReachableStep(d.Connect, j.Machine)
+	if d.DryRun {
+		// Before the drain: the wipe would be refused only after every pod
+		// had been asked to move.
+		reachable.Do = func(context.Context, *model.Job) error { return kube.ErrDryRun }
+	}
+	steps := []jobs.Step{reachable, d.cordonStep(j), d.drainStep(j)}
 	if role == model.RoleControlPlane {
 		steps = append(steps, d.leaveEtcdStep(j), d.settleStep())
 	}

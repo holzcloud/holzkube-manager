@@ -111,6 +111,11 @@ func (c *Client) Exec(
 	if err := checkCommand(command); err != nil {
 		return ExecResult{}, err
 	}
+	// Asked here as well as by the transport: a failed stream below is
+	// answered as the command's own output.
+	if err := c.Writable(); err != nil {
+		return ExecResult{}, err
+	}
 
 	target, err := c.cs.CoreV1().Pods(namespace).Get(ctx, pod, metav1.GetOptions{})
 	if err != nil {
