@@ -674,7 +674,7 @@ accounts are created from **Settings → Accounts**, which only an admin sees.
 | Role | May |
 |---|---|
 | `reader` | look. The fleet, the jobs, the plans, the log streams; sign out; change their own password. |
-| `operator` | run the fleet: configure, upgrade, provision, reboot, reset, remove a node. |
+| `operator` | run the fleet: configure, upgrade, reboot, reset, remove a node; find, inspect and plan a machine to provision. |
 | `admin` | everything, plus the two things whose blast radius is this instance rather than a node — managing accounts, and downloading the credentials that make this instance unnecessary. |
 
 Admin-only reads are the ones that hand over a credential or the contents of a
@@ -687,6 +687,12 @@ kubeconfig is: a manifest can be any object, including a binding to
 `cluster-admin`, so whoever may apply arbitrary manifests can make themselves
 the cluster's administrator. An operator may still plan one; the form to apply
 it is shown only to admins.
+
+**Provisioning a machine is admin-only.** The run sends a machine configuration
+holding the cluster's CA private keys to the address the request names, and a
+machine in maintenance mode has no certificate authority that would tell it apart
+from a server set up to receive them. An operator may scan, inspect and plan; the
+confirmation and the button are shown only to admins.
 
 **What an operator can still reach.** An operator may change a node's machine
 configuration, and some of that is as powerful as the admin-only routes above:

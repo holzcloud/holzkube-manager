@@ -123,15 +123,21 @@ func ProvisionRoutes(d httpapi.Deps) []httpapi.Route {
 			Method:          http.MethodPost,
 			Pattern:         "/api/v1/provision/confirm",
 			RequiresSession: true,
-			MinRole:         model.RoleOperator,
+			MinRole:         model.RoleAdmin,
 			Action:          "provision.confirm",
 			Handler:         handler(provisionConfirm(d)),
 		},
 		{
+			// An admin's, like the other routes that hand out a credential.
+			// The run sends a machine configuration holding the cluster's CA
+			// private keys to the address in the body, and maintenance mode
+			// has no PKI that would tell a blank machine from a server
+			// somebody set up to receive them. The body also names stored
+			// patches, which go into that configuration unchecked.
 			Method:          http.MethodPost,
 			Pattern:         "/api/v1/provision/apply",
 			RequiresSession: true,
-			MinRole:         model.RoleOperator,
+			MinRole:         model.RoleAdmin,
 			Destructive:     true,
 			Action:          "provision.apply",
 			ClusterScope:    clusterFromBody,
