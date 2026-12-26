@@ -10,9 +10,10 @@ package upgrade
 // backup that cannot be replayed is a file, not a recovery.
 //
 // A restore is two calls and they are deliberately not one. EtcdRecover uploads
-// the snapshot and changes nothing -- the node goes on running whatever etcd it
-// was running. BootstrapFromSnapshot then replaces that etcd with the uploaded
-// file. Keeping them apart is what lets an upload fail without having touched
+// the snapshot and changes nothing. BootstrapFromSnapshot then starts etcd from
+// the uploaded file, which a node does only while its etcd data directory is
+// empty: it replaces nothing. Emptying it -- wiping the EPHEMERAL partition of
+// every control-plane node -- is not done here. Keeping the two calls apart is what lets an upload fail without having touched
 // the cluster, and it is also what makes the half-done state nameable: a
 // snapshot uploaded and never recovered from is a cluster running its old data
 // while somebody believes it was restored.
@@ -30,6 +31,15 @@ import (
 
 // ErrNotControlPlane reports a restore aimed at a node that has no etcd.
 var ErrNotControlPlane = errors.New("upgrade: only a control-plane node has an etcd to restore")
+
+// ErrEtcdDataPresent reports a restore aimed at a node that still has etcd data,
+// which a real node refuses to recover over.
+var ErrEtcdDataPresent = errors.New("upgrade: this node still has etcd data, and Talos restores a " +
+	"snapshot only onto an empty one, so nothing was uploaded and nothing changed. To restore, first " +
+	"wipe the EPHEMERAL partition of every control-plane node, for each of them: " +
+	"talosctl -n <node> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL " +
+	"(it destroys everything in that partition, including etcd and the local data of workloads); " +
+	"then restore onto one of them")
 
 // ErrEmptySnapshot reports a snapshot with no bytes in it.
 //
@@ -61,7 +71,8 @@ type RestoreRequest struct {
 	SkipHashCheck bool
 }
 
-// Restore uploads a snapshot to a control-plane node and starts etcd from it.
+// Restore uploads a snapshot to a control-plane node with no etcd data and
+// starts etcd from it.
 //
 // It returns the number of bytes uploaded, for the same reason Snapshot does:
 // a transfer that moved nothing and reported success is the failure worth
@@ -94,6 +105,17 @@ func Restore(ctx context.Context, cc *talos.ClusterClient, req RestoreRequest) (
 		return 0, fmt.Errorf("reading the snapshot: %w", err)
 	}
 
+	// Asked before the upload: a node with etcd data refuses the bootstrap, and
+	// by then the whole database would have been sent for nothing.
+	present, err := cc.HasEtcdData(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("checking that the node's etcd data directory is empty, "+
+			"so nothing was uploaded: %w", err)
+	}
+	if present {
+		return 0, ErrEtcdDataPresent
+	}
+
 	// Counted on the way past. The byte already read goes back in front, so
 	// what the node receives is the whole file and the count is the whole
 	// file's length.
@@ -107,9 +129,8 @@ func Restore(ctx context.Context, cc *talos.ClusterClient, req RestoreRequest) (
 	}
 	if counted.n == 0 {
 		// Unreachable through the check above, and kept because it is the
-		// condition the bootstrap below must never run under: replacing a
-		// working etcd with nothing is the one outcome worse than not
-		// restoring at all.
+		// condition the bootstrap below must never run under: starting etcd
+		// from nothing is the one outcome worse than not restoring at all.
 		return 0, ErrEmptySnapshot
 	}
 
@@ -120,12 +141,11 @@ func Restore(ctx context.Context, cc *talos.ClusterClient, req RestoreRequest) (
 	defer cancel()
 
 	if err := cc.BootstrapFromSnapshot(bootCtx, req.SkipHashCheck); err != nil {
-		// Named, because this is the half-done state. The snapshot is on the
-		// node and the cluster is still running its old etcd, which is the
-		// better of the two places to stop -- and an operator who is told only
-		// "restore failed" cannot tell it from the worse one.
-		return counted.n, fmt.Errorf("the snapshot was uploaded and etcd was not restarted from "+
-			"it, so the cluster is still running the data it had: %w", err)
+		// Named, because this is the half-done state: the snapshot is on the
+		// node and nothing was started from it. An operator who is told only
+		// "restore failed" cannot tell that from a half-restored cluster.
+		return counted.n, fmt.Errorf("the snapshot was uploaded and etcd was not started from "+
+			"it: %w", err)
 	}
 	return counted.n, nil
 }
