@@ -17,15 +17,35 @@ func TestAdminOnlyPaths(t *testing.T) {
 		".cluster.apiServer.extraArgs.x",
 		".machine.kubelet.extraMounts[0].source",
 		".machine.kubelet.nodeIP",
-		".machine.filesystem", // starts like .machine.files but is another key
+		".machine.networkx", // starts like .machine.network but is another key
 		".machine.install.image",
+		".machine.features.kubernetesTalosAPIAccess",
+		".machine.kubelet.image",
+		".machine.kubelet",
+		".cluster.proxy.image",
+		".cluster.network.cni",
+		".cluster.externalCloudProvider",
+		".cluster",
+		".",
+		".machine.time.servers",
+		".machine.certSANs",
+		".machine.nodeLabels.zone",
 	})
 	want := []string{
+		".",
+		".cluster",
 		".cluster.apiServer.extraArgs.x",
+		".cluster.externalCloudProvider",
 		".cluster.inlineManifests[0].contents",
+		".cluster.network.cni",
+		".cluster.proxy.image",
+		".machine.features.kubernetesTalosAPIAccess",
 		".machine.files[0].path",
 		".machine.install.image",
+		".machine.kubelet",
 		".machine.kubelet.extraMounts[0].source",
+		".machine.kubelet.image",
+		".machine.networkx",
 		".machine.pods",
 	}
 	if !slices.Equal(got, want) {

@@ -218,7 +218,8 @@ func applyConfig(d httpapi.Deps) http.HandlerFunc {
 		// and pods that run as root, manifests applied to the cluster, new
 		// trust roots, image sources. Checked on the diff these patches
 		// produce, which is what will be written, rather than on the patch
-		// text, which can say the same thing in many ways.
+		// text, which can say the same thing in many ways; and on the
+		// unredacted diff, or a replaced secret would look like no change.
 		if p := adminOnlyChangeProblem(ctx, d, r, id, patches); p != nil {
 			httpapi.WriteProblem(w, r, p)
 			return
@@ -512,10 +513,10 @@ func adminOnlyChangeProblem(ctx context.Context, d httpapi.Deps, r *http.Request
 		return httpapi.Forbidden("config.admin_only_unverifiable",
 			"These patches could not be checked against the paths only an Admin may change, so they are not applied: "+err.Error())
 	}
-	if hit := machineconfig.AdminOnlyPaths(preview.Diff.Paths); len(hit) > 0 {
+	if hit := preview.AdminOnly; len(hit) > 0 {
 		return httpapi.Forbidden("config.admin_only_paths",
-			"Changing "+strings.Join(hit, ", ")+" needs an Admin: it runs code or places files on the node, "+
-				"applies manifests to the cluster, changes who is trusted or where images come from.")
+			"Changing "+strings.Join(hit, ", ")+" needs an Admin. An Operator may change a node's network, "+
+				"time servers, certificate names, labels, annotations and taints.")
 	}
 	return nil
 }

@@ -4,9 +4,14 @@
 package machineconfig_test
 
 import (
+	"bytes"
 	"encoding/base64"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/holzcloud/holzkube-manager/internal/machineconfig"
 	"github.com/holzcloud/holzkube-manager/internal/talossim"
@@ -219,6 +224,71 @@ func TestAConfigThatDoesNotParseLeavesNothing(t *testing.T) {
 		for _, form := range []string{secret, base64.StdEncoding.EncodeToString([]byte(secret))} {
 			if form != "" && strings.Contains(string(out), form) {
 				t.Errorf("%s is in what an unparsable configuration came back as", name)
+			}
+		}
+	}
+}
+
+// TestTheKeySweepLeaksNoKeyWhereverItIsWritten puts a key into places the
+// schema does not know to be secret.
+func TestTheKeySweepLeaksNoKeyWhereverItIsWritten(t *testing.T) {
+	cl, raw := fixture(t)
+	key := strings.TrimSpace(string(cl.Secrets.Certs.OS.Key))
+	lines := strings.Split(key, "\n")
+	body := lines[1]
+	encoded := base64.StdEncoding.EncodeToString([]byte(key))
+
+	indent := func(s string) string { return strings.ReplaceAll(s, "\n", "\n        ") }
+	file := func(content string) string {
+		return "machine:\n  files:\n    - path: /var/x\n      op: create\n      permissions: 0o600\n" +
+			"      content: |\n        " + indent(content) + "\n"
+	}
+	var listed strings.Builder
+	listed.WriteString("machine:\n  udev:\n    rules:\n")
+	for _, l := range lines {
+		listed.WriteString("      - \"" + l + "\"\n")
+	}
+
+	var wrapped []string
+	for e := encoded; e != ""; e = e[min(len(e), 40):] {
+		wrapped = append(wrapped, e[:min(len(e), 40)])
+	}
+
+	for name, patch := range map[string]string{
+		"a block scalar":           file("before\n" + key + "\nafter"),
+		"a key with no end":        file(strings.Join(lines[:len(lines)-1], "\n")),
+		"base64":                   file("tls.key: " + encoded),
+		"wrapped base64":           file("data:\n" + strings.Join(wrapped, "\n")),
+		"base64 of a whole bundle": file(base64.StdEncoding.EncodeToString([]byte("some text before it\n" + key))),
+		"one list entry per line":  listed.String(),
+		"a double-quoted value": "machine:\n  nodeLabels:\n    k: \"" +
+			strings.ReplaceAll(key, "\n", "\\n") + "\"\n",
+	} {
+		patched, err := machineconfig.ApplyPatches(raw, []string{patch})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		out, err := machineconfig.Redact(patched)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for what, leak := range map[string]string{
+			"the key's body": body, "the key in base64": encoded[:40], "the wrapped key": wrapped[1],
+			"the bundle": base64.StdEncoding.EncodeToString([]byte("some text before it\n" + key))[40:80],
+		} {
+			if strings.Contains(string(out), leak) {
+				t.Errorf("%s: the output carries %s", name, what)
+			}
+		}
+		// Compare reads the redacted text, so it has to stay YAML.
+		dec := yaml.NewDecoder(bytes.NewReader(out))
+		for {
+			var v any
+			if err := dec.Decode(&v); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				t.Errorf("%s: the redacted configuration is no longer YAML: %v", name, err)
+				break
 			}
 		}
 	}
