@@ -680,7 +680,7 @@ export function EtcdPanel({ cluster, name }: { cluster: string; name: string }) 
         <AutoRestorePanel cluster={cluster} name={name} />
 
         <details className="space-y-3">
-          <summary className="cursor-pointer text-sm">
+          <summary className="cursor-pointer text-sm max-md:flex max-md:min-h-11 max-md:items-center">
             Restore by hand onto a node that is already empty
           </summary>
           <RestorePanel cluster={cluster} />
@@ -1071,7 +1071,9 @@ export function AutoRestorePanel({ cluster, name }: { cluster: string; name: str
       )}
 
       <details>
-        <summary className="cursor-pointer text-xs">Settle an unfinished restore</summary>
+        <summary className="cursor-pointer text-xs max-md:flex max-md:min-h-11 max-md:items-center">
+          Settle an unfinished restore
+        </summary>
         <div className="max-w-md space-y-2 pt-2">
           <p className="text-xs text-muted-foreground">
             After a recovery has been sent, no restore wipes this cluster again until it was seen
