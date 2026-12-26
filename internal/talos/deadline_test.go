@@ -84,7 +84,7 @@ func TestClassTable(t *testing.T) {
 		},
 		talos.ClassMutation: {
 			m + "ApplyConfiguration", m + "Bootstrap", m + "Reset", m + "Reboot", m + "Shutdown",
-			m + "Upgrade", m + "Rollback", m + "MetaWrite", m + "MetaDelete",
+			m + "Rollback", m + "MetaWrite", m + "MetaDelete",
 			m + "ServiceStart", m + "ServiceStop", m + "ServiceRestart",
 			m + "EtcdLeaveCluster", m + "EtcdRemoveMemberByID", m + "EtcdForfeitLeadership",
 			m + "EtcdDefragment",
@@ -93,8 +93,10 @@ func TestClassTable(t *testing.T) {
 		// The image pull, on the service it moved to and on the unary call a
 		// Talos 1.12 node still needs: minutes of downloading, not the thirty
 		// seconds a mutation has to be accepted.
+		// And the legacy upgrade, which pulls and checks the installer before
+		// it answers.
 		talos.ClassPull: {
-			m + "ImagePull", "/machine.ImageService/Pull",
+			m + "ImagePull", "/machine.ImageService/Pull", m + "Upgrade",
 		},
 		talos.ClassStream: {
 			m + "Logs", m + "Dmesg", m + "Events", m + "Read", m + "Copy", m + "List",

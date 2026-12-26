@@ -1378,7 +1378,7 @@ what a rollback is and is not. The snapshot is the way back from the one failure
 a rollback cannot help with.
 
 **Workers have a gate of their own.** Before a worker is rebooted, a step of its
-own (*check Kubernetes can spare ...*, one before every node's upgrade step)
+own (*check Kubernetes can spare ...*, one before every node's upgrade and restart steps)
 checks that every other node is Ready (a node you switched off on purpose,
 *Disabled* here, does not count and is named) and asks the cluster, in a dry-run
 eviction, whether each pod a drain would move may go. It never changes a
@@ -1388,13 +1388,18 @@ one's pods are still coming back; then the step ends with a sentence, and nothin
 was pulled or started on the node. A budget that allows no disruption at all (a
 single replica with `minAvailable: 1`) stops it **with no way past it**: raise
 the replica count, loosen the budget or move the load, then start the upgrade
-again. Talos drains a worker itself when it upgrades, but its drain gives up
-after five minutes and goes on, so the budget would not protect that pod through
-the whole upgrade; the gate is the reason to say so before the reboot instead of
-after.
+again. The restart of an upgrade does not wait for a budget, so the budget would
+not protect that pod; the gate is the reason to say so before the reboot instead
+of after.
 
-What it does not do: it is a snapshot (Talos drains on its own afterwards, and
-the cluster can change in between); it asks one pod at a time (two pods of a
+**Installing and restarting are two steps.** From Talos 1.13 the upgrade call
+only writes the new system to disk, so the job then restarts the node, asking the
+gate again first. Talos 1.12 restarts by itself. Nothing is evicted before the
+restart from 1.13 on: drain the node first if its pods must move rather than
+stop.
+
+What it does not do: it is a snapshot (the gate evicts nothing, and the cluster
+can change in between); it asks one pod at a time (two pods of a
 budget that allows one disruption both pass, and the budget that is dangerous is
 the one that allows none, which it finds); and the preview in the plan does not
 show it, because it runs only in the job. Control-plane nodes keep their etcd

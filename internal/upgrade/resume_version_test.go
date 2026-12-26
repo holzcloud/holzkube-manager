@@ -66,8 +66,9 @@ func (r *removalRig) stageTalosUpgradeOf(t *testing.T, host string) (model.JobID
 	}
 	gate := gateStepPrefix + string(m.ID)
 	up := upgradeStepPrefix + string(m.ID) + " to " + gateTarget
-	return r.stageUpgrade(t, upgrade.JobKindTalosUpgrade, req, []string{gate, up},
-		map[string]bool{gate: true, up: true}), up
+	restart := restartStepPrefix + string(m.ID) + " into " + gateTarget
+	return r.stageUpgradeAt(t, upgrade.JobKindTalosUpgrade, req, []string{gate, up, restart},
+		map[string]bool{gate: true, up: true, restart: true}, 1), up
 }
 
 func (r *removalRig) resume(t *testing.T) {
@@ -128,6 +129,9 @@ func TestAResumedUpgradeDoesNotReinstallANodeAlreadyOnTheTarget(t *testing.T) {
 	if n := sim.Calls("Upgrade"); n != 0 {
 		t.Errorf("Upgrade was called %d times on a node already on the target: a second "+
 			"install and reboot for a kubelet that was still starting", n)
+	}
+	if n := sim.Calls("Reboot"); n != 0 {
+		t.Errorf("Reboot was called %d times on a node already on the target", n)
 	}
 	if d := stepNamed(j, up).Detail; !strings.Contains(d, "nothing was installed") {
 		t.Errorf("the step's detail %q does not say nothing was installed", d)

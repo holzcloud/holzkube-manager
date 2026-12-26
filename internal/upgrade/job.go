@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/holzcloud/holzkube-manager/internal/jobs"
 	"github.com/holzcloud/holzkube-manager/internal/kube"
@@ -35,9 +37,14 @@ import (
 // evaluating it against a cluster that the previous node has since changed,
 // which is exactly the cluster the requirement is about.
 //
-// A Talos upgrade has two steps for every node: the Kubernetes gate
-// ("check Kubernetes can spare <id>") and then the upgrade itself. They are
-// separate on purpose. A gate that is closed waits, up to its budget, and a
+// A Talos upgrade has three steps for every node: the Kubernetes gate
+// ("check Kubernetes can spare <id>"), the install ("upgrade <id>") and the
+// restart into what was installed ("restart <id>"). The install and the
+// restart are separate so that the job's record says which of them a restart
+// of the daemon interrupted: a node with a new system on disk reports the old
+// version, exactly like one nothing was done to.
+//
+// The gate is separate on purpose. A gate that is closed waits, up to its budget, and a
 // step shows its detail only when it ends: as a step of its own the wait at
 // least shows its name. And a restart treats them differently as it should --
 // the gate only reads, so it is asked again; the upgrade is verified by asking
@@ -200,8 +207,8 @@ type Request struct {
 	Installers map[model.MachineID]string `json:"installers,omitempty"`
 }
 
-// talosSteps builds the steps of a Talos upgrade: for every node a gate step and
-// then its upgrade step.
+// talosSteps builds the steps of a Talos upgrade: for every node a gate step,
+// its install step and its restart step.
 func talosSteps(d Deps, req Request, cluster model.ClusterID) ([]jobs.Step, error) {
 	to, err := ParseVersion(req.To)
 	if err != nil {
@@ -211,7 +218,7 @@ func talosSteps(d Deps, req Request, cluster model.ClusterID) ([]jobs.Step, erro
 		return nil, errors.New("upgrade: this run names no nodes")
 	}
 
-	steps := make([]jobs.Step, 0, 2*len(req.Machines))
+	steps := make([]jobs.Step, 0, 3*len(req.Machines))
 	for _, id := range req.Machines {
 		installer := req.Installers[id]
 		if installer == "" {
@@ -222,12 +229,21 @@ func talosSteps(d Deps, req Request, cluster model.ClusterID) ([]jobs.Step, erro
 		}
 		steps = append(steps,
 			workerGateStep(d, cluster, id),
-			talosNodeStep(d, cluster, id, to, req.Schematics[id], installer))
+			talosInstallStep(d, cluster, id, to, req.Schematics[id], installer),
+			talosRestartStep(d, cluster, id, to, req.Schematics[id]))
 	}
 	return steps, nil
 }
 
-func talosNodeStep(
+// What the install step leaves in its detail for the restart step, which reads
+// it from the job's record. A node is restarted only when its install step says
+// it installed and left the restart to us.
+const (
+	noticeInstalled  = "installed; the node has not restarted yet"
+	noticeSelfReboot = "this Talos has no LifecycleService; the node installs and restarts on its own"
+)
+
+func talosInstallStep(
 	d Deps,
 	cluster model.ClusterID,
 	id model.MachineID,
@@ -275,22 +291,11 @@ func talosNodeStep(
 					"runs now", nameOf(me), current, to)
 			}
 			if sameRelease(current, to) {
-				// Installed already: nothing is pulled, nothing is rebooted,
-				// and the gate is not asked because no node is taken down.
-				// What is left of this step is the verification.
+				// Installed and booted already: nothing is pulled, and the
+				// gate is not asked because no node is taken down. The restart
+				// step verifies it.
 				job.Steps[job.Current].Detail = fmt.Sprintf(
-					"%s already runs Talos %s; not installed again, waiting for its services",
-					nameOf(me), current)
-				obs, err := waitForUpgrade(ctx, d, id, to, schematic)
-				if err != nil {
-					return err
-				}
-				job.Steps[job.Current].Detail = fmt.Sprintf(
-					"%s already ran Talos %s and its services are up; nothing was installed",
-					nameOf(me), obs.TalosVersion)
-				if d.Record != nil {
-					return d.Record(ctx, id)
-				}
+					"%s already runs Talos %s; nothing was installed", nameOf(me), current)
 				return nil
 			}
 
@@ -330,28 +335,17 @@ func talosNodeStep(
 				return fmt.Errorf("upgrade: pulling %s onto %s: %w", installer, nameOf(me), err)
 			}
 
-			// A control-plane node that holds etcd leadership hands it over
-			// first. Skipping this is not a failure so much as an avoidable
-			// stall: etcd elects a new leader on its own after a timeout, and
-			// everything that writes to the cluster waits for it.
-			if me.Role == model.RoleControlPlane {
-				forfeitCtx, cancel, err := talos.WithClassDeadline(ctx, talos.MethodEtcdForfeitLeadership)
-				if err == nil {
-					if to, ferr := cc.EtcdForfeitLeadership(forfeitCtx); ferr == nil && to != "" {
-						job.Steps[job.Current].Detail = "etcd leadership handed to " + to
-					}
-					cancel()
-				}
-			}
+			defer cc.Close() //nolint:errcheck // the verdict is the upgrade's
 
 			stream, err := cc.Upgrade(ctx, installer)
 			if err != nil {
-				_ = cc.Close()
 				return err
 			}
 
 			var lines []string
+			exited := false
 			drainErr := stream.Drain(func(p talos.UpgradeProgress) {
+				exited = exited || p.Exited
 				if p.Message == "" {
 					return
 				}
@@ -359,25 +353,134 @@ func talosNodeStep(
 				job.Steps[job.Current].Detail = p.Message
 			})
 			_ = stream.Close()
-			_ = cc.Close()
 
-			if drainErr != nil && !isNodeLeaving(drainErr) {
+			if status.Code(drainErr) == codes.Unimplemented {
+				// Talos 1.12. This one takes the node down, so the leadership
+				// goes first.
+				forfeitLeadership(ctx, cc, me, job)
+				callCtx, cancel, err := talos.WithClassDeadline(ctx, talos.MethodLegacyUpgrade)
+				if err != nil {
+					return err
+				}
+				defer cancel()
+				if err := cc.UpgradeLegacy(callCtx, installer); err != nil {
+					return err
+				}
+				job.Steps[job.Current].Detail = noticeSelfReboot
+				return nil
+			}
+			if drainErr != nil {
 				return drainErr
 			}
+			if !exited {
+				return fmt.Errorf("upgrade: the installer on %s ended without saying how it went, so "+
+					"the node was not restarted", nameOf(me))
+			}
+			job.Steps[job.Current].Detail = noticeInstalled
 			if len(lines) > 0 {
-				job.Steps[job.Current].Detail = lines[len(lines)-1] + "; waiting for the node to come back"
+				job.Steps[job.Current].Detail = lines[len(lines)-1] + "; " + noticeInstalled
+			}
+			return nil
+		},
+
+		Happened: talosHappened(d, id, to, schematic),
+	}
+}
+
+// talosHappened is what both of a node's steps are verified by: a node that
+// runs the target with its services up has had them happen to it, whatever
+// interrupted the job.
+func talosHappened(d Deps, id model.MachineID, to Version, schematic string) func(context.Context, *model.Job) (bool, error) {
+	return func(ctx context.Context, _ *model.Job) (bool, error) {
+		cc, err := d.Connect(ctx, id)
+		if err != nil {
+			// A node that cannot be reached has not been shown to be
+			// upgraded. Not an error: the step simply runs.
+			return false, nil //nolint:nilerr // see above
+		}
+		defer cc.Close() //nolint:errcheck // the verdict is the read's
+
+		if _, err := VerifyUpgraded(ctx, cc, to, schematic); err != nil {
+			return false, nil //nolint:nilerr // not upgraded, which is the answer, not a failure
+		}
+		return true, nil
+	}
+}
+
+// forfeitLeadership hands etcd leadership over before a control-plane node goes
+// down. Skipping this is not a failure so much as an avoidable stall: etcd
+// elects a new leader on its own after a timeout, and everything that writes to
+// the cluster waits for it.
+func forfeitLeadership(ctx context.Context, cc *talos.ClusterClient, me model.Machine, job *model.Job) {
+	if me.Role != model.RoleControlPlane {
+		return
+	}
+	forfeitCtx, cancel, err := talos.WithClassDeadline(ctx, talos.MethodEtcdForfeitLeadership)
+	if err != nil {
+		return
+	}
+	defer cancel()
+	if to, err := cc.EtcdForfeitLeadership(forfeitCtx); err == nil && to != "" {
+		job.Steps[job.Current].Detail = "etcd leadership handed to " + to
+	}
+}
+
+// talosRestartStep restarts a node into what its install step installed, and
+// verifies it. It follows that step in the job, which is how it reads what was
+// done.
+func talosRestartStep(
+	d Deps,
+	cluster model.ClusterID,
+	id model.MachineID,
+	to Version,
+	schematic string,
+) jobs.Step {
+	return jobs.Step{
+		Name: "restart " + string(id) + " into " + to.String(),
+
+		Do: func(ctx context.Context, job *model.Job) error {
+			machines, err := d.Machines(ctx, cluster)
+			if err != nil {
+				return err
+			}
+			me, ok := machineByID(machines, id)
+			if !ok {
+				return fmt.Errorf("upgrade: %s is no longer in the inventory", id)
+			}
+			installed := job.Steps[job.Current-1]
+			detail := &job.Steps[job.Current].Detail
+
+			// A node that does not answer here is very probably restarting
+			// already: this step also runs after a restart of the daemon.
+			current, err := waitForTalosVersion(ctx, d, id)
+			if err != nil {
+				return fmt.Errorf("upgrade: could not read which Talos %s runs, so it was not "+
+					"restarted: %w", nameOf(me), err)
 			}
 
-			// "The API said OK" is not proof: the stream ending is the
-			// node leaving, and a node that fell over looks the same from
-			// here. What settles it is the node, afterwards, reporting the
-			// version that was installed -- and its own services running.
+			switch {
+			case sameRelease(current, to), strings.HasSuffix(installed.Detail, noticeSelfReboot):
+				// Nothing to restart, only to wait for.
+			case me.Locked:
+				*detail = SkipReason(me)
+				return nil
+			case !strings.HasSuffix(installed.Detail, noticeInstalled):
+				*detail = "nothing was installed on " + nameOf(me) + " by this run, so it was not restarted"
+				return nil
+			default:
+				if err := restartInstalled(ctx, d, cluster, me, job, installed.FinishedAt); err != nil {
+					return err
+				}
+			}
+
+			// "The API said OK" is not proof. What settles it is the node,
+			// afterwards, reporting the version that was installed -- and its
+			// own services running.
 			obs, err := waitForUpgrade(ctx, d, id, to, schematic)
 			if err != nil {
 				return err
 			}
-			job.Steps[job.Current].Detail = fmt.Sprintf(
-				"%s is running Talos %s and its services are up", nameOf(me), obs.TalosVersion)
+			*detail = fmt.Sprintf("%s is running Talos %s and its services are up", nameOf(me), obs.TalosVersion)
 
 			if d.Record != nil {
 				return d.Record(ctx, id)
@@ -385,25 +488,88 @@ func talosNodeStep(
 			return nil
 		},
 
-		// Verifiable, and this is the one place in this product where a step's
-		// verification and its acceptance criterion are literally the same
-		// read. A node that is already on the target version has had this step
-		// happen to it, whatever interrupted the job.
-		Happened: func(ctx context.Context, _ *model.Job) (bool, error) {
-			cc, err := d.Connect(ctx, id)
-			if err != nil {
-				// A node that cannot be reached has not been shown to be
-				// upgraded. Not an error: the step simply runs, and its first
-				// act is the same connection failing more usefully.
-				return false, nil //nolint:nilerr // see above
-			}
-			defer cc.Close() //nolint:errcheck // the verdict is the read's
+		Happened: talosHappened(d, id, to, schematic),
+	}
+}
 
-			if _, err := VerifyUpgraded(ctx, cc, to, schematic); err != nil {
-				return false, nil //nolint:nilerr // not upgraded, which is the answer, not a failure
-			}
-			return true, nil
-		},
+// restartInstalled reboots a node that has a new system on disk and still runs
+// the old one, behind the same gates as the install.
+func restartInstalled(
+	ctx context.Context,
+	d Deps,
+	cluster model.ClusterID,
+	me model.Machine,
+	job *model.Job,
+	installedAt time.Time,
+) error {
+	// A node that has booted since the install and still runs the old version
+	// came back without the new system. Another reboot changes nothing.
+	booted, err := jobs.RebootedSince(ctx, d.Connect, me.ID, installedAt)
+	if err != nil {
+		return fmt.Errorf("upgrade: could not tell whether %s has restarted since the install: %w",
+			nameOf(me), err)
+	}
+	if booted {
+		return fmt.Errorf("%w: %s has restarted since the install and does not run it. %s",
+			ErrNotUpgraded, nameOf(me), RollbackNotice)
+	}
+
+	const stillOld = "The new version is installed and the node was not restarted: its next boot runs it"
+
+	detail := &job.Steps[job.Current].Detail
+	if me.Role == model.RoleControlPlane {
+		verdict, err := d.Gate.Evaluate(ctx, cluster, me.ID)
+		if err != nil {
+			return err
+		}
+		if !verdict.OK {
+			return fmt.Errorf("upgrade: the health gate refused before restarting %s: %s. %s",
+				nameOf(me), verdict.Reason, stillOld)
+		}
+	} else {
+		machines, err := d.Machines(ctx, cluster)
+		if err != nil {
+			return err
+		}
+		if err := d.holdWorkerGate(ctx, cluster, me, machines, detail); err != nil {
+			return fmt.Errorf("%w. %s", err, stillOld)
+		}
+	}
+
+	cc, err := d.Connect(ctx, me.ID)
+	if err != nil {
+		return err
+	}
+	defer cc.Close() //nolint:errcheck // the verdict is the reboot's
+
+	forfeitLeadership(ctx, cc, me, job)
+
+	rebootCtx, cancel, err := talos.WithClassDeadline(ctx, talos.MethodReboot)
+	if err != nil {
+		return err
+	}
+	defer cancel()
+	if err := cc.Reboot(rebootCtx); err != nil && !isNodeLeaving(err) {
+		return fmt.Errorf("upgrade: restarting %s: %w. %s", nameOf(me), err, stillOld)
+	}
+	*detail = "restarting; waiting for the node to come back"
+	return nil
+}
+
+// waitForTalosVersion reads the Talos version a node runs, waiting up to
+// ReappearBudget for a node that does not answer.
+func waitForTalosVersion(ctx context.Context, d Deps, id model.MachineID) (Version, error) {
+	started := time.Now()
+	for {
+		v, err := talosVersionOf(ctx, d, id)
+		if err == nil || time.Since(started) > ReappearBudget {
+			return v, err
+		}
+		select {
+		case <-ctx.Done():
+			return Version{}, ctx.Err()
+		case <-time.After(pollInterval):
+		}
 	}
 }
 
@@ -1131,14 +1297,10 @@ func waitForKubernetes(ctx context.Context, d Deps, id model.MachineID, to Versi
 	}
 }
 
-// isNodeLeaving reports an error that is the node rebooting into what it just
-// installed rather than an upgrade failing.
+// isNodeLeaving reports an error that is the node already going down when its
+// answer to Reboot was due, rather than a refusal.
 //
-// The distinction cannot be made perfectly and it is made conservatively: a
-// connection that goes away after the installer has been writing is what a
-// successful upgrade looks like, and treating it as a failure would fail every
-// successful upgrade. What settles it either way is the verification
-// afterwards, which is why being wrong here costs a sentence and not a verdict.
+// What settles it either way is the verification afterwards.
 func isNodeLeaving(err error) bool {
 	kind, ok := talos.ErrorKindOf(err)
 	if !ok {
