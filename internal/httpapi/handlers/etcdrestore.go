@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/holzcloud/holzkube-manager/internal/audit"
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
+	"github.com/holzcloud/holzkube-manager/internal/httpapi/middleware"
 	"github.com/holzcloud/holzkube-manager/internal/jobs"
 	"github.com/holzcloud/holzkube-manager/internal/model"
 	"github.com/holzcloud/holzkube-manager/internal/upgrade"
@@ -83,14 +85,57 @@ func stageRestoreSnapshot(d httpapi.Deps) http.HandlerFunc {
 			httpapi.WriteInternal(w, r, d.Logger, fmt.Errorf("clearing the read deadline: %w", err))
 			return
 		}
-		staged, err := d.Upgrade.StageRestoreSnapshot(r.Context(), model.ClusterID(r.PathValue("id")),
-			r.Body, r.URL.Query().Get("skip_hash_check") == "true")
+		cluster := model.ClusterID(r.PathValue("id"))
+		// Held, so that two uploads do not write one file and none prunes
+		// under a restore that is running.
+		release, err := holdCluster(r.Context(), d, cluster, "etcd.restore-snapshot", "")
+		if err != nil {
+			writeJobError(w, r, d, err)
+			return
+		}
+		defer release()
+		unhashed := r.URL.Query().Get("skip_hash_check") == "true"
+		other := r.URL.Query().Get("other_cluster") == "true"
+		staged, err := d.Upgrade.StageRestoreSnapshot(r.Context(), cluster, r.Body, unhashed, other)
 		if err != nil {
 			writeRestoreError(w, r, d, err)
 			return
 		}
+		if err := recordStoredSnapshot(d, r, cluster, staged, unhashed, other); err != nil {
+			httpapi.WriteInternal(w, r, d.Logger, fmt.Errorf("recording the upload: %w", err))
+			return
+		}
 		writeJSON(w, http.StatusOK, staged)
 	}
+}
+
+// recordStoredSnapshot writes down which file was taken in and which checks
+// were waived for it. The route's own record cannot: it is written before the
+// body, which is the database, has been read.
+func recordStoredSnapshot(
+	d httpapi.Deps, r *http.Request, cluster model.ClusterID,
+	staged upgrade.StagedSnapshot, unhashed, other bool,
+) error {
+	if d.Audit == nil {
+		return errors.New("the audit log is not configured")
+	}
+	const action = "etcd.restore-snapshot-stored"
+	params := audit.Params(action, map[string]any{
+		"cluster": string(cluster), "sha256": staged.SHA256, "hashed": staged.Hashed,
+		"skip_hash_check": unhashed, "other_cluster": other, "belongs": staged.Cluster,
+	})
+	params[middleware.RequestIDParam] = middleware.RequestIDFromContext(r.Context())
+	actor := ""
+	if u, ok := d.Auth.CurrentUser(r.Context()); ok {
+		actor = u.Username
+	}
+	seq, err := d.Audit.Attempt(r.Context(), audit.Record{
+		Actor: actor, SrcIP: middleware.ClientIP(r), Action: action, Params: params,
+	})
+	if err != nil {
+		return err
+	}
+	return d.Audit.Outcome(r.Context(), seq, audit.OutcomeSuccess, nil)
 }
 
 type etcdRestoreBody struct {
@@ -98,6 +143,7 @@ type etcdRestoreBody struct {
 	Target       string   `json:"target"`
 	Nodes        []string `json:"nodes"`
 	Typed        string   `json:"typed"`
+	Acknowledged []string `json:"acknowledged"`
 	Confirmation string   `json:"confirmation"`
 }
 
@@ -142,6 +188,20 @@ func sameNodes(w http.ResponseWriter, r *http.Request, listed []string, plan upg
 	return false
 }
 
+// acknowledged refuses a confirmation that does not name what the plan asks
+// the administrator to name.
+func acknowledged(w http.ResponseWriter, r *http.Request, listed []string, plan upgrade.RestorePlan) bool {
+	got := slices.Clone(listed)
+	slices.Sort(got)
+	if slices.Equal(got, plan.Acknowledge) {
+		return true
+	}
+	httpapi.WriteProblem(w, r, httpapi.Validation(
+		"Acknowledge each point of the plan: "+strings.Join(plan.Acknowledge, "; "),
+		httpapi.FieldError{Field: "acknowledged", Reason: "must be exactly what the plan lists"}))
+	return false
+}
+
 func restoreIntent(plan upgrade.RestorePlan) jobs.Intent {
 	return jobs.Intent{
 		Action:  string(upgrade.JobKindEtcdRestore),
@@ -177,7 +237,8 @@ func planEtcdRestore(d httpapi.Deps) http.HandlerFunc {
 func confirmEtcdRestore(d httpapi.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, plan, ok := restorePlanFor(r.Context(), w, r, d)
-		if !ok || !typedCluster(w, r, d, body.Typed) || !sameNodes(w, r, body.Nodes, plan) {
+		if !ok || !typedCluster(w, r, d, body.Typed) || !sameNodes(w, r, body.Nodes, plan) ||
+			!acknowledged(w, r, body.Acknowledged, plan) {
 			return
 		}
 		// Single use: one typed confirmation starts one wipe.

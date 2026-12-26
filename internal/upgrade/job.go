@@ -94,6 +94,16 @@ type Deps struct {
 	// record of what it has sent. Nil refuses such a restore.
 	Restores *RestoreStore
 
+	// Snapshots keeps the copy of a cluster's etcd taken before a restore
+	// wipes it, and ClusterCA answers the cluster's Kubernetes authority in
+	// PEM, to tell whose snapshot an uploaded one is. Without either, an
+	// automated restore refuses.
+	Snapshots *SnapshotStore
+	ClusterCA func(ctx context.Context, cluster model.ClusterID) ([]byte, error)
+
+	// ClusterLocked refuses a cluster that is locked read-only.
+	ClusterLocked func(ctx context.Context, cluster model.ClusterID) error
+
 	// RestoreBudget and RestorePoll pace that restore's waits. Zero is the
 	// constants; the fields are seams, like DrainBudget.
 	RestoreBudget time.Duration

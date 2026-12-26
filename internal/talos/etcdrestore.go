@@ -17,7 +17,10 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
+	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"google.golang.org/protobuf/types/known/emptypb"
+
+	"github.com/holzcloud/holzkube-manager/internal/model"
 )
 
 // ErrNoEphemeralVolume reports a node whose EPHEMERAL volume has no block
@@ -100,4 +103,14 @@ func (c *ClusterClient) BootTime(ctx context.Context) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("talos: %s reports no boot time", c.conn.target.Machine)
 	}
 	return time.Unix(int64(resp.GetMessages()[0].GetBootTime()), 0), nil //nolint:gosec // a boot time cannot overflow int64
+}
+
+// MachineUUID is the SMBIOS identifier the node itself reports, which is what
+// the inventory files it under.
+func (c *ClusterClient) MachineUUID(ctx context.Context) (model.MachineID, error) {
+	info, err := safe.StateGetByID[*hardware.SystemInformation](ctx, c.COSI(), hardware.SystemInformationID)
+	if err != nil {
+		return "", fmt.Errorf("talos: reading the node's identity: %w", err)
+	}
+	return model.MachineID(info.TypedSpec().UUID), nil
 }

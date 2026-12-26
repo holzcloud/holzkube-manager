@@ -6,6 +6,7 @@ package upgrade_test
 import (
 	"bytes"
 	"context"
+	"encoding/pem"
 	"errors"
 	"log/slog"
 	"os"
@@ -29,12 +30,23 @@ import (
 
 const restoreCluster = model.ClusterID("homelab")
 
-const (
-	cp1 = model.MachineID("00000000-0000-4000-8000-000000000001")
-	cp2 = model.MachineID("00000000-0000-4000-8000-000000000002")
-	cp3 = model.MachineID("00000000-0000-4000-8000-000000000003")
-	wk1 = model.MachineID("00000000-0000-4000-8000-000000000010")
+var (
+	cp1 = model.MachineID(talossim.NodeUUID("cp-1"))
+	cp2 = model.MachineID(talossim.NodeUUID("cp-2"))
+	cp3 = model.MachineID(talossim.NodeUUID("cp-3"))
+	wk1 = model.MachineID(talossim.NodeUUID("w-1"))
 )
+
+func testCA(name string) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte(name)})
+}
+
+// ourSnapshot is one taken from this cluster with its three members.
+func ourSnapshot(content string) []byte {
+	return talossim.WithSnapshotHash(talossim.FakeDatabase(talossim.SnapshotContent{
+		Content: content, KubernetesCA: testCA("ours"), Members: []string{"cp-1", "cp-2", "cp-3"},
+	}))
+}
 
 type restoreRig struct {
 	t     *testing.T
@@ -63,9 +75,10 @@ func restoreFileOps() upgrade.FileOps {
 			}
 			return out, err
 		},
-		Remove:   fsstore.RemoveFile,
-		ReadFile: fsstore.ReadFile,
-		Open:     fsstore.OpenFile,
+		Remove:     fsstore.RemoveFile,
+		TempPrefix: fsstore.TempPrefix,
+		ReadFile:   fsstore.ReadFile,
+		Open:       fsstore.OpenFile,
 	}
 }
 
@@ -135,13 +148,15 @@ func newRestoreRig(t *testing.T, etcdVolume string) *restoreRig {
 			return slices.Clone(r.mach), nil
 		},
 		Restores:      upgrade.NewRestoreStore(r.dir, restoreFileOps()),
+		Snapshots:     upgrade.NewSnapshotStore(filepath.Join(dir, "upgrade-snapshots"), restoreFileOps(), nil),
+		ClusterCA:     func(context.Context, model.ClusterID) ([]byte, error) { return testCA("ours"), nil },
 		RestoreBudget: 600 * time.Millisecond,
 		RestorePoll:   10 * time.Millisecond,
 	}
 	r.svc = upgrade.NewService(r.deps, nil)
 
-	r.snap = talossim.FakeSnapshot("yesterday")
-	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), false)
+	r.snap = ourSnapshot("yesterday")
+	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), false, false)
 	if err != nil {
 		t.Fatalf("StageRestoreSnapshot: %v", err)
 	}
@@ -425,7 +440,7 @@ func TestADryRunRestoresNothing(t *testing.T) {
 
 	r.deps.DryRun = true
 	svc := upgrade.NewService(r.deps, nil)
-	if _, err := svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), false); !errors.Is(err, upgrade.ErrRestoreDryRun) {
+	if _, err := svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), false, false); !errors.Is(err, upgrade.ErrRestoreDryRun) {
 		t.Errorf("StageRestoreSnapshot: %v", err)
 	}
 	if _, err := svc.PlanRestore(t.Context(), restoreCluster, r.sha, cp1); !errors.Is(err, upgrade.ErrRestoreDryRun) {
@@ -460,7 +475,7 @@ func TestOnlyAWholeSnapshotIsStored(t *testing.T) {
 		"no hash, not waived":            copyOfDataDir,
 	} {
 		_, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(body),
-			name == "not a database, without a hash")
+			name == "not a database, without a hash", false)
 		if !errors.Is(err, upgrade.ErrSnapshotCorrupt) && !errors.Is(err, upgrade.ErrEmptySnapshot) {
 			t.Errorf("%s: %v, want a refusal", name, err)
 		}
@@ -475,11 +490,11 @@ func TestOnlyAWholeSnapshotIsStored(t *testing.T) {
 
 	// Waiving the hash does not waive the length: half a copy is still refused.
 	if _, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster,
-		bytes.NewReader(append(bytes.Clone(copyOfDataDir), make([]byte, 4000)...)), true); !errors.Is(err, upgrade.ErrSnapshotCorrupt) {
+		bytes.NewReader(append(bytes.Clone(copyOfDataDir), make([]byte, 4000)...)), true, false); !errors.Is(err, upgrade.ErrSnapshotCorrupt) {
 		t.Errorf("a truncated copy with the check waived: %v, want a refusal", err)
 	}
 
-	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(copyOfDataDir), true)
+	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(copyOfDataDir), true, false)
 	if err != nil || staged.Hashed {
 		t.Errorf("a data-directory copy with the check waived: %+v, %v", staged, err)
 	}
@@ -489,7 +504,7 @@ func TestADataDirectoryCopyIsRestoredWithoutTheNodesCheck(t *testing.T) {
 	t.Parallel()
 	r := newRestoreRig(t, "")
 	r.snap = talossim.FakeDataDirCopy("copied")
-	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), true)
+	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), true, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -706,5 +721,356 @@ func TestAClusterThatDoesNotComeBackWholeIsNotARestore(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.dir, string(restoreCluster), "record.json")); err != nil {
 		t.Errorf("the record of an unfinished restore is gone: %v", err)
+	}
+}
+
+// A second restore goes to the node the first one went to.
+func TestAfterARecoveryOnlyTheSameNodeIsRestoredOnto(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	r.sims[cp1].SetRecoveryFails(true)
+	other := r.job()
+	other.Params["target"] = string(cp2)
+	if j := r.run(); j.State != model.JobFailed {
+		t.Fatalf("the job ended %s", j.State)
+	}
+
+	_, err := r.svc.PlanRestore(t.Context(), restoreCluster, r.sha, cp2)
+	if !errors.Is(err, upgrade.ErrRestoreRefused) || !strings.Contains(err.Error(), "two clusters") {
+		t.Errorf("PlanRestore onto a second node: %v", err)
+	}
+	if err := r.do(&other, stepRecover); err == nil || !strings.Contains(err.Error(), "another node") {
+		t.Errorf("the recover step onto a second node: %v", err)
+	}
+	if n := r.node(cp2); n.RecoverCalls != 0 {
+		t.Error("the snapshot was sent to a second node")
+	}
+}
+
+func TestASnapshotIsNotUploadedOverARecoveryThatMayStillRun(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	r.deps.RestoreBudget = time.Hour
+	r.sims[cp1].SetRecoveryFails(true)
+	first := r.job()
+	r.must(&first, stepCheck, stepWipe, stepWaitEmpty, stepRecover)
+
+	second := r.job()
+	// The node booted after the wipe and before the recovery was sent.
+	r.must(&second, stepCheck, stepWipe, stepWaitEmpty)
+	if err := r.do(&second, stepRecover); err == nil || !strings.Contains(err.Error(), "may still be running") {
+		t.Errorf("recover: %v", err)
+	}
+	if n := r.node(cp1); n.RecoverCalls != 1 {
+		t.Errorf("%d uploads, want 1", n.RecoverCalls)
+	}
+}
+
+// restoreCopies are the copies of etcd a restore has kept.
+func (r *restoreRig) restoreCopies() int {
+	r.t.Helper()
+	all, err := r.deps.Snapshots.List(restoreCluster)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	n := 0
+	for _, s := range all {
+		if s.Kind == upgrade.SnapshotKindRestore {
+			n++
+		}
+	}
+	return n
+}
+
+func TestTheEtcdOfNowIsKeptBeforeItIsWiped(t *testing.T) {
+	t.Parallel()
+
+	t.Run("kept", func(t *testing.T) {
+		t.Parallel()
+		r := newRestoreRig(t, "")
+		plan, err := r.svc.PlanRestore(t.Context(), restoreCluster, r.sha, cp1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !plan.EtcdAnswers || !strings.Contains(strings.Join(plan.Warnings, " "), "still answers") {
+			t.Errorf("the plan of a healthy cluster: %+v", plan)
+		}
+		if j := r.run(); j.State != model.JobSucceeded {
+			t.Fatalf("%s: %s", j.State, failure(j))
+		}
+		if n := r.restoreCopies(); n != 1 {
+			t.Errorf("%d copies kept, want 1", n)
+		}
+		// It is the state that was rolled back, not a fresh snapshot.
+		if latest, err := r.deps.Snapshots.Latest(restoreCluster); err != nil || latest.Present {
+			t.Errorf("the copy counts for an upgrade: %+v %v", latest, err)
+		}
+	})
+	for name, world := range map[string]func(r *restoreRig){
+		"etcd answers and gives no snapshot": func(r *restoreRig) {
+			for _, id := range []model.MachineID{cp1, cp2, cp3} {
+				r.sims[id].SetEtcdQuorum(false)
+			}
+		},
+		"nowhere to keep it": func(r *restoreRig) { r.deps.Snapshots = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRestoreRig(t, "")
+			world(r)
+			j := r.job()
+			r.must(&j, stepCheck)
+			if err := r.do(&j, stepWipe); err == nil {
+				t.Error("wiped without a copy")
+			}
+			r.untouched()
+		})
+	}
+	t.Run("etcd stops answering after the confirmation", func(t *testing.T) {
+		t.Parallel()
+		r := newRestoreRig(t, "")
+		j := r.job()
+		r.must(&j, stepCheck)
+		for _, id := range []model.MachineID{cp1, cp2, cp3} {
+			r.sims[id].SetEtcdSilent(true)
+		}
+		if err := r.do(&j, stepWipe); err == nil || !strings.Contains(err.Error(), "does not now") {
+			t.Errorf("wipe: %v", err)
+		}
+		r.untouched()
+	})
+}
+
+func TestASnapshotOfAnotherClusterIsNotTakenIn(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	foreign := talossim.WithSnapshotHash(talossim.FakeDatabase(talossim.SnapshotContent{
+		Content: "theirs", KubernetesCA: testCA("theirs"),
+	}))
+
+	_, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(foreign), false, false)
+	if !errors.Is(err, upgrade.ErrRestoreRefused) || !strings.Contains(err.Error(), "another cluster") {
+		t.Fatalf("StageRestoreSnapshot: %v", err)
+	}
+	staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(foreign), false, true)
+	if err != nil || staged.Cluster != "other" {
+		t.Fatalf("with the override: %+v %v", staged, err)
+	}
+	plan, err := r.svc.PlanRestore(t.Context(), restoreCluster, staged.SHA256, cp1)
+	if err != nil || len(plan.Acknowledge) != 1 || !strings.Contains(plan.Acknowledge[0], "certificate authority") {
+		t.Errorf("the plan has to make it be acknowledged: %+v %v", plan.Acknowledge, err)
+	}
+
+	unknown, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster,
+		bytes.NewReader(talossim.FakeSnapshot("nothing says")), false, false)
+	if err != nil || unknown.Cluster != "unknown" {
+		t.Fatalf("one that says nothing: %+v %v", unknown, err)
+	}
+	plan, err = r.svc.PlanRestore(t.Context(), restoreCluster, unknown.SHA256, cp1)
+	if err != nil || !strings.Contains(strings.Join(plan.Warnings, " "), "which cluster") {
+		t.Errorf("warnings: %+v %v", plan.Warnings, err)
+	}
+}
+
+// A copy of a data directory carries no hash, so the database itself is read.
+func TestADamagedCopyIsRefusedWithoutAHash(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	whole := talossim.FakeDataDirCopy("x")
+
+	zeroed := bytes.Clone(whole)
+	clear(zeroed[2*4096 : 3*4096])
+	noMeta := bytes.Clone(whole)
+	clear(noMeta[:2*4096])
+	notEtcd := bytes.Replace(whole, []byte("key\x00\x00\x00\x00"), []byte("kex\x00\x00\x00\x00"), 1)
+
+	// A meta page changed after its checksum was written, in both copies.
+	badMeta := bytes.Clone(whole)
+	badMeta[64]++
+	badMeta[4096+64]++
+	// The root page saying it is another one.
+	misplaced := bytes.Clone(whole)
+	misplaced[2*4096] = 3
+
+	for name, body := range map[string][]byte{
+		"meta checksums wrong": badMeta,
+		"a misplaced page":     misplaced,
+		// Whole pages gone, so that no length gives it away.
+		"truncated at a page":  whole[:len(whole)-2*4096],
+		"a page zeroed":        zeroed,
+		"both meta pages gone": noMeta,
+		"not an etcd database": notEtcd,
+	} {
+		_, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(body), true, false)
+		if !errors.Is(err, upgrade.ErrSnapshotCorrupt) {
+			t.Errorf("%s: %v, want a refusal", name, err)
+		}
+	}
+}
+
+func TestANodeNobodyCanSeeStopsOrHasToBeNamed(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a machine of unknown role", func(t *testing.T) {
+		t.Parallel()
+		r := newRestoreRig(t, "")
+		r.mach = append(r.mach, model.Machine{ID: "x", Cluster: restoreCluster, Hostname: "cp-4"})
+		if _, err := r.svc.PlanRestore(t.Context(), restoreCluster, r.sha, cp1); !errors.Is(err, upgrade.ErrRestoreRefused) ||
+			!strings.Contains(err.Error(), "cp-4") {
+			t.Errorf("PlanRestore: %v", err)
+		}
+	})
+	t.Run("a member only the snapshot knows", func(t *testing.T) {
+		t.Parallel()
+		r := newRestoreRig(t, "")
+		old := talossim.WithSnapshotHash(talossim.FakeDatabase(talossim.SnapshotContent{
+			Content: "old", KubernetesCA: testCA("ours"), Members: []string{"cp-1", "cp-9"},
+		}))
+		staged, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(old), false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := r.svc.PlanRestore(t.Context(), restoreCluster, staged.SHA256, cp1)
+		if err != nil || len(plan.Acknowledge) != 1 || !strings.Contains(plan.Acknowledge[0], "cp-9") {
+			t.Fatalf("acknowledge: %+v %v", plan.Acknowledge, err)
+		}
+		// A job confirmed without it stops before the wipe.
+		r.sha = staged.SHA256
+		j := r.job()
+		j.Params["acknowledged"] = ""
+		if err := r.do(&j, stepCheck); !errors.Is(err, upgrade.ErrRestoreRefused) {
+			t.Errorf("check: %v", err)
+		}
+	})
+}
+
+func TestAJobResumedAfterARestartWipesNothing(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	j := r.job()
+	r.must(&j, stepCheck)
+
+	r.deps.Restores = upgrade.NewRestoreStore(r.dir, restoreFileOps()) // the next process
+	if err := r.do(&j, stepWipe); err == nil || !strings.Contains(err.Error(), "restarted") {
+		t.Errorf("wipe: %v", err)
+	}
+	r.untouched()
+}
+
+func TestAClusterLockedInTheMeantimeStopsTheJob(t *testing.T) {
+	t.Parallel()
+	locked := func(context.Context, model.ClusterID) error { return errors.New("the cluster is locked") }
+
+	t.Run("before the wipe", func(t *testing.T) {
+		t.Parallel()
+		r := newRestoreRig(t, "")
+		j := r.job()
+		r.must(&j, stepCheck)
+		r.deps.ClusterLocked = locked
+		if err := r.do(&j, stepWipe); err == nil {
+			t.Error("wiped a locked cluster")
+		}
+		r.untouched()
+	})
+	t.Run("before the recovery", func(t *testing.T) {
+		t.Parallel()
+		r := newRestoreRig(t, "")
+		j := r.job()
+		r.must(&j, stepCheck, stepWipe, stepWaitEmpty)
+		r.deps.ClusterLocked = locked
+		if err := r.do(&j, stepRecover); err == nil {
+			t.Error("recovered a locked cluster")
+		}
+		if n := r.node(cp1); n.RecoverCalls != 0 {
+			t.Error("the snapshot was sent")
+		}
+	})
+}
+
+func TestAnAddressThatIsAnotherMachineNowIsNotWiped(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	j := r.job()
+	r.must(&j, stepCheck)
+
+	r.mu.Lock()
+	r.sims[cp3] = r.sims[wk1] // the worker has cp-3's address now
+	r.mu.Unlock()
+	if err := r.do(&j, stepWipe); err == nil || !strings.Contains(err.Error(), "another machine") {
+		t.Errorf("wipe: %v", err)
+	}
+	for id, sim := range r.sims {
+		if n := sim.Node(); n.Resets != 0 {
+			t.Errorf("%s was reset", id)
+		}
+	}
+}
+
+func TestAFailureAfterTheRecoverySaysWhichNodesToReboot(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	r.sims[cp1].SetRecoveryFails(true)
+	j := r.run()
+	if !strings.Contains(failure(j), "reboot each of them (talosctl -n <node> reboot): cp-2, cp-3.") {
+		t.Errorf("the failure says: %s", failure(j))
+	}
+}
+
+func (r *restoreRig) stored() []string {
+	r.t.Helper()
+	entries, err := os.ReadDir(filepath.Join(r.dir, string(restoreCluster)))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestStoredSnapshotsGoWhenTheyAreNotNeeded(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	dir := filepath.Join(r.dir, string(restoreCluster))
+	for _, stale := range []string{"incoming", fsstore.TempPrefix + "left-over"} {
+		if err := os.WriteFile(filepath.Join(dir, stale), []byte("half"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.stored(); len(got) != 1 {
+		t.Errorf("after an upload: %v", got)
+	}
+
+	if j := r.run(); j.State != model.JobSucceeded {
+		t.Fatalf("%s: %s", j.State, failure(j))
+	}
+	if got := r.stored(); len(got) != 0 {
+		t.Errorf("after a restore that succeeded: %v", got)
+	}
+
+	if _, err := r.svc.StageRestoreSnapshot(t.Context(), restoreCluster, bytes.NewReader(r.snap), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.ForgetRestoreData(restoreCluster); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.stored(); len(got) != 0 || r.restoreCopies() != 0 {
+		t.Errorf("after forgetting the cluster: %v and %d copies", got, r.restoreCopies())
+	}
+}
+
+func TestTheWipeToTheRecoveryCannotBeCancelled(t *testing.T) {
+	t.Parallel()
+	r := newRestoreRig(t, "")
+	var got []bool
+	for _, s := range r.steps(r.job()) {
+		got = append(got, s.NoCancel)
+	}
+	if want := []bool{false, true, true, true, false}; !slices.Equal(got, want) {
+		t.Errorf("steps that cannot be cancelled: %v, want %v", got, want)
 	}
 }

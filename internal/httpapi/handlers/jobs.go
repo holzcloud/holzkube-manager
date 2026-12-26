@@ -12,6 +12,7 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
 	"github.com/holzcloud/holzkube-manager/internal/jobs"
 	"github.com/holzcloud/holzkube-manager/internal/model"
+	"github.com/holzcloud/holzkube-manager/internal/upgrade"
 )
 
 // Node actions and the jobs they become.
@@ -153,6 +154,17 @@ func cancelJob(d httpapi.Deps) http.HandlerFunc {
 		// stops something from happening. Gating it behind the sudo window
 		// would mean an operator watching something go wrong has to find their
 		// password before they can stop it.
+		// Except for a restore, which only an administrator can start: stopping
+		// one half way is a decision about a wiped control plane.
+		if j, err := d.Jobs.Get(r.Context(), model.JobID(r.PathValue("id"))); err == nil &&
+			j.Kind == upgrade.JobKindEtcdRestore {
+			if u, ok := d.Auth.CurrentUser(r.Context()); !ok || u.Role != model.RoleAdmin {
+				httpapi.WriteProblem(w, r, httpapi.Forbidden(httpapi.CodeForbiddenRole,
+					"Only an administrator can cancel an etcd restore."))
+				return
+			}
+		}
+
 		j, err := d.Jobs.Cancel(r.Context(), model.JobID(r.PathValue("id")))
 		if err != nil {
 			writeJobError(w, r, d, err)
@@ -454,6 +466,10 @@ func writeJobError(w http.ResponseWriter, r *http.Request, d httpapi.Deps, err e
 		httpapi.WriteProblem(w, r, httpapi.NotFound("notfound.job", "No such job."))
 	case errors.Is(err, jobs.ErrClusterBusy):
 		httpapi.WriteProblem(w, r, httpapi.Conflict(httpapi.CodeClusterBusy, err.Error()))
+	case errors.Is(err, jobs.ErrCommitted):
+		httpapi.WriteProblem(w, r, httpapi.Conflict(httpapi.CodeRestoreRefused,
+			"The control plane is being wiped or restored, and stopping now would leave it without etcd. "+
+				"The restore cannot be cancelled until the snapshot has been sent."))
 	case errors.Is(err, jobs.ErrNotCancellable):
 		httpapi.WriteProblem(w, r, httpapi.Conflict(httpapi.CodeJobFinished,
 			"This job has already finished; there is nothing to cancel."))

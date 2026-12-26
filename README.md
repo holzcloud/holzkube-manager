@@ -57,8 +57,9 @@ just said, nothing cached or guessed.
   `talosctl upgrade-k8s`.
 - **etcd backup and restore:** snapshots on a schedule (every 6 hours, daily or
   weekly), with download, checksum and an "overdue" warning. An automated
-  restore checks the uploaded snapshot, wipes etcd on every control-plane node
-  (their `EPHEMERAL` data is lost) and recovers the cluster from it.
+  restore reads the uploaded snapshot through, keeps a copy of the current etcd
+  where it still answers, wipes etcd on every control-plane node (their
+  `EPHEMERAL` data is lost) and recovers the cluster from it.
 - **Certificates and security:** certificate expiry read from the cluster and
   warned about, SecureBoot and disk encryption, local account plus OIDC single
   sign-on, roles, re-authentication before destructive actions, a hash-chained

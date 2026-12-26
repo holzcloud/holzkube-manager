@@ -10,6 +10,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"google.golang.org/protobuf/encoding/protowire"
+	"hash/fnv"
 	"io"
 	"slices"
 	"strings"
@@ -443,30 +445,120 @@ func (m *machineService) EtcdSnapshot(_ *machine.EtcdSnapshotRequest, stream mac
 	return nil
 }
 
-// The two properties of an etcd database anything here depends on: the bbolt
-// magic of its first meta page, and, for a snapshot taken through the etcd
-// API, the SHA-256 of the whole database appended to it, which leaves its
-// length 32 bytes past a multiple of 512.
+// The bbolt format as far as a fake database needs it: two meta pages, and one
+// leaf page holding the two buckets of etcd inline.
 const (
-	boltMagic  = 0xED0CDAED
-	fakeDBSize = 8192
+	boltMagic    = 0xED0CDAED
+	fakePageSize = 4096
 )
 
-// FakeDataDirCopy is a database file as copied off a node's data directory:
-// no hash behind it. It is not a bbolt database, and nothing reads it as one.
-func FakeDataDirCopy(content string) []byte {
-	db := make([]byte, fakeDBSize)
-	binary.LittleEndian.PutUint32(db[16:], boltMagic)
-	copy(db[64:], snapshotPrefix+content)
+// SnapshotContent is what a fake etcd database says about its cluster.
+type SnapshotContent struct {
+	// Content tells one database from another.
+	Content string
+
+	// KubernetesCA is the authority in kube-root-ca.crt, in PEM.
+	KubernetesCA []byte
+
+	// Members are the etcd members, by name.
+	Members []string
+}
+
+type boltEntry struct {
+	flags      uint32
+	key, value []byte
+}
+
+func boltLeaf(id uint64, entries []boltEntry) []byte {
+	page := make([]byte, 16+16*len(entries))
+	le := binary.LittleEndian
+	le.PutUint64(page, id)
+	le.PutUint16(page[8:], 0x02)
+	le.PutUint16(page[10:], uint16(len(entries))) //nolint:gosec // a handful
+	for i, e := range entries {
+		at := 16 + 16*i
+		le.PutUint32(page[at:], e.flags)
+		le.PutUint32(page[at+4:], uint32(len(page)-at))  //nolint:gosec // small
+		le.PutUint32(page[at+8:], uint32(len(e.key)))    //nolint:gosec // small
+		le.PutUint32(page[at+12:], uint32(len(e.value))) //nolint:gosec // small
+		page = append(append(page, e.key...), e.value...)
+	}
+	return page
+}
+
+func boltInline(entries []boltEntry) []byte {
+	return append(make([]byte, 16), boltLeaf(0, entries)...)
+}
+
+func etcdKeyValue(key string, value []byte) []byte {
+	b := protowire.AppendString(protowire.AppendTag(nil, 1, protowire.BytesType), key)
+	return protowire.AppendBytes(protowire.AppendTag(b, 5, protowire.BytesType), value)
+}
+
+// FakeDatabase is a database file as copied off a node's data directory: no
+// hash behind it.
+func FakeDatabase(c SnapshotContent) []byte {
+	keys := []boltEntry{{
+		key:   []byte("00000001"),
+		value: etcdKeyValue("/talossim", []byte(snapshotPrefix+c.Content)),
+	}}
+	if len(c.KubernetesCA) > 0 {
+		keys = append(keys, boltEntry{
+			key: []byte("00000002"),
+			value: etcdKeyValue("/registry/configmaps/kube-system/kube-root-ca.crt",
+				append([]byte("k8s\x00"), c.KubernetesCA...)),
+		})
+	}
+	var members []boltEntry
+	for i, name := range c.Members {
+		members = append(members, boltEntry{
+			key:   fmt.Appendf(nil, "%08d", i),
+			value: fmt.Appendf(nil, `{"name":%q}`, name),
+		})
+	}
+	root := boltLeaf(2, []boltEntry{
+		{flags: 1, key: []byte("key"), value: boltInline(keys)},
+		{flags: 1, key: []byte("members"), value: boltInline(members)},
+	})
+	overflow := (len(root) - 1) / fakePageSize
+	binary.LittleEndian.PutUint32(root[12:], uint32(overflow)) //nolint:gosec // small
+	pages := max(4, 3+overflow)
+
+	db := make([]byte, pages*fakePageSize)
+	copy(db[2*fakePageSize:], root)
+	le := binary.LittleEndian
+	for txid := range uint64(2) {
+		page := db[txid*fakePageSize:]
+		le.PutUint64(page, txid)
+		le.PutUint16(page[8:], 0x04)
+		m := page[16:]
+		le.PutUint32(m, boltMagic)
+		le.PutUint32(m[4:], 2)
+		le.PutUint32(m[8:], fakePageSize)
+		le.PutUint64(m[16:], 2)             // root page
+		le.PutUint64(m[32:], ^uint64(0))    // no free list, as etcd writes it
+		le.PutUint64(m[40:], uint64(pages)) //nolint:gosec // small
+		le.PutUint64(m[48:], txid)
+		sum := fnv.New64a()
+		_, _ = sum.Write(m[:56])
+		le.PutUint64(m[56:], sum.Sum64())
+	}
 	return db
 }
 
-// FakeSnapshot is a snapshot as the etcd API sends it.
-func FakeSnapshot(content string) []byte {
-	db := FakeDataDirCopy(content)
+// WithSnapshotHash appends what the etcd API appends to a database.
+func WithSnapshotHash(db []byte) []byte {
 	sum := sha256.Sum256(db)
-	return append(db, sum[:]...)
+	return append(slices.Clone(db), sum[:]...)
 }
+
+// FakeDataDirCopy is a database with nothing but its content.
+func FakeDataDirCopy(content string) []byte {
+	return FakeDatabase(SnapshotContent{Content: content})
+}
+
+// FakeSnapshot is a snapshot as the etcd API sends it.
+func FakeSnapshot(content string) []byte { return WithSnapshotHash(FakeDataDirCopy(content)) }
 
 // restorable is what `etcdutl snapshot restore` would accept.
 func restorable(b []byte, skipHashCheck bool) bool {
@@ -526,6 +618,20 @@ func (s *Server) SetEtcdQuorum(has bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.etcdNoQuorum = !has
+}
+
+// SetEtcdSilent makes etcd answer no status while its data stays where it is,
+// which is an etcd that has stopped.
+func (s *Server) SetEtcdSilent(silent bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.etcdSilent = silent
+}
+
+func (s *Server) etcdIsSilent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.etcdSilent
 }
 
 func (s *Server) etcdHasQuorum() bool {
