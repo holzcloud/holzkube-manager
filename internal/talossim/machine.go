@@ -8,8 +8,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"hash/fnv"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -111,6 +114,9 @@ type nodeState struct {
 	bootTakes time.Duration
 
 	appliedConfigs int
+
+	// wiped is every user disk a reset has wiped, by device path.
+	wiped []string
 }
 
 // NodeState is a snapshot of the simulated machine's mutable state.
@@ -142,6 +148,9 @@ type NodeState struct {
 	// been shut down, or reset without a reboot; a powered-off node answers
 	// Unavailable rather than answering normally.
 	Resets int
+
+	// WipedUserDisks are the user disks resets have wiped, by device path.
+	WipedUserDisks []string
 
 	// EtcdLeaves counts completed EtcdLeaveCluster RPCs, so a test can see a
 	// leave that was not repeated.
@@ -271,6 +280,7 @@ func (n *nodeState) snapshot() NodeState {
 		Reboots:         n.reboots,
 		LastBoot:        n.lastBoot,
 		Resets:          n.resets,
+		WipedUserDisks:  slices.Clone(n.wiped),
 		EtcdLeaves:      n.leaves,
 		PoweredOff:      n.poweredOff,
 		AppliedConfigs:  n.appliedConfigs,
@@ -467,6 +477,22 @@ func (n *nodeState) reset(reboot bool) {
 	} else {
 		n.poweredOff = true
 	}
+}
+
+// wipe records the user disks a reset wiped.
+func (n *nodeState) wipe(devices []string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.wiped = append(n.wiped, devices...)
+}
+
+// bootTime is when the node last booted.
+func (n *nodeState) bootTime() time.Time {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	return n.lastBoot
 }
 
 // applyConfig records an applied machine configuration. A dry run is not an
@@ -960,8 +986,16 @@ func (m *machineService) Shutdown(_ context.Context, req *machine.ShutdownReques
 // Reset wipes the node. The etcd data directory goes with it, so the node
 // needs bootstrapping again; whether it comes back at all is the request's
 // reboot flag.
+//
+// Named user disks are checked as a node checks them: by device path, and a
+// name that is not one, or that is the system disk, refuses the whole request.
 func (m *machineService) Reset(_ context.Context, req *machine.ResetRequest) (*machine.ResetResponse, error) {
 	if err := m.server.node.up(); err != nil {
+		return nil, err
+	}
+
+	wipe, err := m.server.userDisksToWipe(req)
+	if err != nil {
 		return nil, err
 	}
 
@@ -973,8 +1007,37 @@ func (m *machineService) Reset(_ context.Context, req *machine.ResetRequest) (*m
 	}
 
 	m.server.node.reset(req.GetReboot())
+	m.server.node.wipe(wipe)
 
 	return resp, nil
+}
+
+// userDisksToWipe validates a reset's disk list and returns the disks the
+// request would actually wipe. The system disk is the first fixture disk.
+func (s *Server) userDisksToWipe(req *machine.ResetRequest) ([]string, error) {
+	names := req.GetUserDisksToWipe()
+	if len(names) == 0 {
+		return nil, nil
+	}
+	if req.GetMode() == machine.ResetRequest_SYSTEM_DISK {
+		return nil, errors.New("reset failed: invalid input, wipe mode SYSTEM_DISK doesn't support UserDisksToWipe parameter")
+	}
+
+	system := map[string]bool{}
+	for i, d := range s.opts.Disks {
+		system["/dev/"+d.Device] = i == 0
+	}
+	for _, name := range names {
+		isSystem, ok := system[name]
+		if !ok {
+			return nil, fmt.Errorf("reset user disk failed: device %s wasn't found", name)
+		}
+		if isSystem {
+			return nil, fmt.Errorf("reset user disk failed: device %s is the system disk", name)
+		}
+	}
+
+	return names, nil
 }
 
 // Disks reports the node's block devices.
