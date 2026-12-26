@@ -46,6 +46,11 @@ const JobKindProvision = model.JobKind("node.provision")
 type Deps struct {
 	Dialer talos.Dialer
 
+	// Mode is the process's transport mode. Every client a provisioning run
+	// writes through is built with it, so that --dry-run refuses the apply and
+	// the bootstrap like every other mutation.
+	Mode talos.Mode
+
 	// MaintenanceCreds builds the credentials for an unconfigured machine.
 	// They are a function of the pinned fingerprint, which is why this is a
 	// function rather than a value.
@@ -144,14 +149,16 @@ func steps(d Deps, req Request) []jobs.Step {
 				// what it had. Not earlier -- a check that failed has found
 				// nothing and forgets nothing -- and not at the end of the
 				// job, where the machine would answer as a cluster node for a
-				// while with its new configuration against the old baseline.
-				if d.ForgetConfig != nil {
+				// while with its new configuration against the old baseline. Not
+				// in dry-run, where the write below is refused and the machine
+				// keeps what it had.
+				if d.ForgetConfig != nil && !d.Mode.DryRun {
 					d.ForgetConfig(ctx, req.UUID)
 				}
 
 				target := talos.Target{Machine: req.UUID, Addr: req.Addr}
 				mc, err := talos.NewMaintenanceClient(ctx, d.Dialer, target,
-					d.MaintenanceCreds(req.Fingerprint), talos.Mode{})
+					d.MaintenanceCreds(req.Fingerprint), d.Mode)
 				if err != nil {
 					return err
 				}
@@ -220,7 +227,7 @@ func steps(d Deps, req Request) []jobs.Step {
 				}
 				target := talos.Target{Cluster: req.Cluster, Machine: req.UUID, Addr: req.Addr}
 
-				cc, err := talos.NewClusterClient(ctx, d.Dialer, target, creds, talos.Mode{})
+				cc, err := talos.NewClusterClient(ctx, d.Dialer, target, creds, d.Mode)
 				if err != nil {
 					return err
 				}
@@ -335,7 +342,7 @@ func inMaintenance(ctx context.Context, d Deps, req Request) bool {
 
 	target := talos.Target{Machine: req.UUID, Addr: req.Addr}
 	mc, err := talos.NewMaintenanceClient(probeCtx, d.Dialer, target,
-		d.MaintenanceCreds(req.Fingerprint), talos.Mode{})
+		d.MaintenanceCreds(req.Fingerprint), d.Mode)
 	if err != nil {
 		return false
 	}
