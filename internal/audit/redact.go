@@ -617,6 +617,16 @@ var allowlist = map[string][]string{
 	// etcd database.
 	"etcd.restore": {"skip_hash_check:bool"},
 
+	// The automated restore. What is worth keeping in clear is which snapshot
+	// (a hash), onto which node and which nodes were wiped. The upload's body
+	// is the database and never reaches the archive; the typed cluster name and
+	// the confirmation token are not listed.
+	"etcd.restore-snapshot": {"skip_hash_check:bool"},
+	"etcd.restore-plan":     {"snapshot", "target"},
+	"etcd.restore-confirm":  {"snapshot", "target", "nodes[]"},
+	"etcd.restore-run":      {"snapshot", "target", "nodes[]"},
+	"etcd.restore-settle":   {},
+
 	// Whether a node was locked, and why. The reason is the content: a lock
 	// record that says a lock happened and not why is a record of nothing, and
 	// the reason is an operator's own sentence about their own fleet.

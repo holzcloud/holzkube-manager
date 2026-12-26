@@ -423,6 +423,9 @@ const (
 	// CodeEtcdDataPresent: a restore was asked onto a node whose etcd data
 	// directory is not empty. Nothing was sent to the node.
 	CodeEtcdDataPresent = "conflict.etcd-data-present"
+	// CodeRestoreRefused: an automated etcd restore may not start, and the
+	// detail says why. No node was changed.
+	CodeRestoreRefused = "conflict.restore-refused"
 	// CodeNodeRefused: the node answered and the answer was no. It exists
 	// because talos.KindRejected deliberately has no upstream code -- "the
 	// node refused" is not an availability problem -- and without a code of

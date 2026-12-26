@@ -56,7 +56,9 @@ just said, nothing cached or guessed.
   again. Never without a fresh etcd snapshot. Kubernetes upgrades follow the order of
   `talosctl upgrade-k8s`.
 - **etcd backup and restore:** snapshots on a schedule (every 6 hours, daily or
-  weekly), with download, checksum and an "overdue" warning.
+  weekly), with download, checksum and an "overdue" warning. An automated
+  restore checks the uploaded snapshot, wipes etcd on every control-plane node
+  (their `EPHEMERAL` data is lost) and recovers the cluster from it.
 - **Certificates and security:** certificate expiry read from the cluster and
   warned about, SecureBoot and disk encryption, local account plus OIDC single
   sign-on, roles, re-authentication before destructive actions, a hash-chained

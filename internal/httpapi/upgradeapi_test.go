@@ -66,6 +66,10 @@ type upgradeHarnessOptions struct {
 	// Config adds the configuration service and its routes, so an apply can
 	// meet the jobs engine and the etcd gate this harness has.
 	Config bool
+
+	// BootTakes is the simulated node's, and Extra are more harness options.
+	BootTakes time.Duration
+	Extra     []harnessOpt
 }
 
 // withConfigIf is withConfig when on, and nothing otherwise.
@@ -86,14 +90,14 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 	}
 	sim, err := talossim.New(talossim.Options{
 		Hostname: "cp-1", Cluster: cl, ControlPlane: true, SecureBoot: secureBoot,
-		KubeletImage: opts.KubeletImage,
+		KubeletImage: opts.KubeletImage, BootTakes: opts.BootTakes,
 	})
 	if err != nil {
 		t.Fatalf("talossim.New: %v", err)
 	}
 	t.Cleanup(func() { _ = sim.Close() })
 
-	h := newHarness(t,
+	h := newHarness(t, append([]harnessOpt{
 		withInventory(func(st *fsstore.Store) *inventory.Service {
 			return inventory.New(inventory.Deps{
 				Store:  st,
@@ -130,6 +134,9 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 					return "factory.example/" + repo + "/" + schematicID + ":" + version, nil
 				},
 			}
+			deps.Restores = upgrade.NewRestoreStore(t.TempDir(), snapshotOps())
+			deps.RestorePoll = 10 * time.Millisecond
+			upgrade.Register(h.jobs, deps)
 			deps.Gate = upgrade.NewGate(deps.Connect, h.inv.ControlPlanesOf)
 
 			svc := upgrade.NewService(deps, func(context.Context) ([]string, error) {
@@ -142,7 +149,7 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 			h.inv.SetBackupHealth(svc.BackupHealthFor)
 			return svc
 		}),
-	)
+	}, opts.Extra...)...)
 
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/setup", map[string]string{
 		"username": testUser, "password": testPass,

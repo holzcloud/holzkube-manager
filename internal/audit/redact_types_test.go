@@ -83,6 +83,10 @@ var permittedShapes = map[string]map[string]string{
 	"config.drift-confirm":              {"digest": wantString},
 	"alerting.configure":                {"enabled": wantBool, "disabled_kinds": wantStrings},
 	"etcd.restore":                      {"skip_hash_check": wantBool},
+	"etcd.restore-snapshot":             {"skip_hash_check": wantBool},
+	"etcd.restore-plan":                 {"snapshot": wantString, "target": wantString},
+	"etcd.restore-confirm":              {"snapshot": wantString, "target": wantString, "nodes": wantStrings},
+	"etcd.restore-run":                  {"snapshot": wantString, "target": wantString, "nodes": wantStrings},
 	"machine.lock":                      {"locked": wantBool, "reason": wantString},
 	"node.remove-from-cluster":          {"cluster": wantString},
 }

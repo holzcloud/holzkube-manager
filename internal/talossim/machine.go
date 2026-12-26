@@ -10,6 +10,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
 	"hash/fnv"
 	"runtime"
 	"slices"
@@ -125,8 +127,24 @@ type nodeState struct {
 
 	appliedConfigs int
 
-	// wiped is every user disk a reset has wiped, by device path.
-	wiped []string
+	// wiped is every user disk a reset has wiped, by device path, and
+	// wipedPartitions every system volume a reset has wiped, by label.
+	wiped           []string
+	wipedPartitions []string
+
+	// resetIgnored accepts a Reset and does nothing, which a real node does
+	// when the reset sequence fails after the call was answered.
+	resetIgnored bool
+
+	// rebootHeld wipes and does not reboot yet, which is a node between
+	// emptying a volume and going down.
+	rebootHeld bool
+
+	// recoveryFails accepts a recovery bootstrap and restores nothing, and
+	// recoveryNotReady refuses that many of them first, as a node does while
+	// it is still starting.
+	recoveryFails    bool
+	recoveryNotReady int
 }
 
 // NodeState is a snapshot of the simulated machine's mutable state.
@@ -192,6 +210,11 @@ type NodeState struct {
 	RecoverCalls     int
 	UploadedSnapshot []byte
 	RecoveredFrom    []byte
+
+	// WipedPartitions are the system volumes resets have wiped, by label. A
+	// reset naming none wipes the whole system disk and records STATE and
+	// EPHEMERAL.
+	WipedPartitions []string
 }
 
 func newNodeState(opts Options) *nodeState {
@@ -305,6 +328,7 @@ func (n *nodeState) snapshot() NodeState {
 		// the server, and a shared backing array is exactly that race.
 		UploadedSnapshot: bytes.Clone(n.uploadedSnapshot),
 		RecoveredFrom:    bytes.Clone(n.recoveredFrom),
+		WipedPartitions:  slices.Clone(n.wipedPartitions),
 	}
 }
 
@@ -383,38 +407,90 @@ func (n *nodeState) acceptSnapshot(b []byte) {
 // data (v1.13 and v1.14 read the directory, v1.15 goes by etcd membership). It
 // also refuses a node with no uploaded snapshot: there is nothing to recover
 // from.
+//
+// Success of the call is not success of the restore. A real node answers once
+// it has started etcd, and reads the snapshot afterwards: a snapshot that
+// fails its check is accepted here and leaves the node with no etcd data.
 func (n *nodeState) recoverBootstrap(skipHashCheck bool) error {
 	n.mu.Lock()
-	defer n.mu.Unlock()
 
 	n.bootstrapCalls++
 
-	if n.bootstrapped {
+	switch {
+	case n.recoveryNotReady > 0:
+		n.recoveryNotReady--
+		n.mu.Unlock()
+		return status.Error(codes.FailedPrecondition, "talossim: bootstrap is not available yet")
+	case n.bootstrapped:
+		defer n.mu.Unlock()
 		return status.Errorf(codes.AlreadyExists,
 			"talossim: %s cannot recover: etcd data directory is not empty", n.hostname)
-	}
-
-	if n.uploadedSnapshot == nil {
+	case n.uploadedSnapshot == nil:
+		defer n.mu.Unlock()
 		return status.Errorf(codes.FailedPrecondition,
 			"talossim: %s has no uploaded snapshot to recover from; send one with EtcdRecover first",
 			n.hostname)
-	}
-
-	// The integrity check a real node makes, and the reason skipHashCheck
-	// exists. A snapshot taken through the etcd API carries a hash; one copied
-	// off a data directory does not, and Talos asks the caller to say which it
-	// is rather than guessing. The simulator's stand-in for "has a hash" is the
-	// prefix EtcdSnapshot writes, which is the only thing about these bytes
-	// that is ever true.
-	if !skipHashCheck && !bytes.HasPrefix(n.uploadedSnapshot, []byte(snapshotPrefix)) {
-		return status.Errorf(codes.InvalidArgument,
-			"talossim: the uploaded snapshot fails its integrity check on %s", n.hostname)
+	case n.recoveryFails || !restorable(n.uploadedSnapshot, skipHashCheck):
+		n.mu.Unlock()
+		return nil
 	}
 
 	n.recoveredFrom = n.uploadedSnapshot
 	n.bootstrapped = true
-	n.ring.join(n.hostname)
+	host, ring := n.hostname, n.ring
+	n.mu.Unlock()
+
+	// The restored cluster has one member; the others, waiting with empty data,
+	// join it by themselves.
+	ring.restart(host)
 	return nil
+}
+
+// rejoin is a waiting control-plane node joining a restored cluster.
+func (n *nodeState) rejoin() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if n.poweredOff || n.bootstrapped {
+		return
+	}
+	n.bootstrapped = true
+	n.ring.join(n.hostname)
+}
+
+// resetVolumes is a reset that names system volumes. etcd's data goes only
+// with the volume it is on, and nothing else about the node changes: STATE and
+// its configuration stay.
+func (n *nodeState) resetVolumes(labels []string, etcdVolume string, reboot bool) {
+	n.mu.Lock()
+
+	n.resets++
+	if n.resetIgnored {
+		n.mu.Unlock()
+		return
+	}
+	n.wipedPartitions = append(n.wipedPartitions, labels...)
+	if slices.Contains(labels, etcdVolume) {
+		n.bootstrapped = false
+		n.recoveredFrom = nil
+		n.ring.leave(n.hostname)
+		if !n.worker {
+			n.ring.wait(n.hostname, n.rejoin)
+		}
+	}
+	if reboot && !n.rebootHeld {
+		n.reboots++
+		// Every boot later than the last by a boot's length: two resets a
+		// moment apart would otherwise report all but the same boot time.
+		next := n.now()
+		if n.lastBoot.After(next) {
+			next = n.lastBoot
+		}
+		n.lastBoot = next.Add(n.bootTakes)
+	} else if !reboot {
+		n.poweredOff = true
+	}
+	n.mu.Unlock()
 }
 
 // reboot restarts the node. etcd data survives a reboot, so bootstrapped does.
@@ -497,6 +573,10 @@ func (n *nodeState) reset(reboot bool) {
 	defer n.mu.Unlock()
 
 	n.resets++
+	if n.resetIgnored {
+		return
+	}
+	n.wipedPartitions = append(n.wipedPartitions, "STATE", "EPHEMERAL")
 	n.installed = ""
 	n.bootstrapped = false
 	n.ring.leave(n.hostname)
@@ -1076,7 +1156,7 @@ func (m *machineService) Shutdown(_ context.Context, req *machine.ShutdownReques
 //
 // Named user disks are checked as a node checks them: by device path, and a
 // name that is not one, or that is the system disk, refuses the whole request.
-func (m *machineService) Reset(_ context.Context, req *machine.ResetRequest) (*machine.ResetResponse, error) {
+func (m *machineService) Reset(ctx context.Context, req *machine.ResetRequest) (*machine.ResetResponse, error) {
 	if err := m.server.node.up(); err != nil {
 		return nil, err
 	}
@@ -1093,10 +1173,93 @@ func (m *machineService) Reset(_ context.Context, req *machine.ResetRequest) (*m
 		}},
 	}
 
-	m.server.node.reset(req.GetReboot())
+	if len(req.GetSystemPartitionsToWipe()) > 0 {
+		labels, err := m.server.volumesToWipe(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		m.server.node.resetVolumes(labels, m.server.etcdVolume(), req.GetReboot())
+	} else {
+		m.server.node.reset(req.GetReboot())
+	}
 	m.server.node.wipe(wipe)
 
 	return resp, nil
+}
+
+// etcdVolume is the volume whose wipe empties etcd's data directory.
+func (s *Server) etcdVolume() string {
+	if s.opts.EtcdVolume == EtcdVolumePartition {
+		return "ETCD"
+	}
+	return "EPHEMERAL"
+}
+
+// volumesToWipe validates a reset's system partitions as Talos 1.14 does, and
+// for a node on an older release as Talos 1.13 does.
+func (s *Server) volumesToWipe(ctx context.Context, req *machine.ResetRequest) ([]string, error) {
+	if req.GetMode() == machine.ResetRequest_USER_DISKS {
+		return nil, errors.New("reset failed: invalid input, wipe mode USER_DISKS doesn't support SystemPartitionsToWipe parameter")
+	}
+
+	wanted := map[string]bool{}
+	for _, p := range req.GetSystemPartitionsToWipe() {
+		if p.GetWipe() {
+			wanted[p.GetLabel()] = true
+		}
+	}
+
+	var labels []string
+	for _, p := range req.GetSystemPartitionsToWipe() {
+		v, err := safe.StateGetByID[*block.VolumeStatus](ctx, s.COSI(), p.GetLabel())
+		if err != nil {
+			return nil, fmt.Errorf("failed to get volume status with label %q: %w", p.GetLabel(), err)
+		}
+		if v.TypedSpec().Location == "" {
+			version := strings.TrimPrefix(s.node.snapshot().Version, "v")
+			if strings.HasPrefix(version, "1.12.") || strings.HasPrefix(version, "1.13.") {
+				return nil, fmt.Errorf("failed to reset: volume %q is not located", p.GetLabel())
+			}
+			if !wanted["EPHEMERAL"] {
+				return nil, fmt.Errorf("failed to reset: volume %q resides on volume %q, and therefore %q "+
+					"cannot be wiped without wiping %q", p.GetLabel(), "EPHEMERAL", p.GetLabel(), "EPHEMERAL")
+			}
+			continue
+		}
+		if p.GetWipe() {
+			labels = append(labels, p.GetLabel())
+		}
+	}
+	return labels, nil
+}
+
+// SetResetIgnored makes the node accept a Reset and do nothing.
+func (s *Server) SetResetIgnored(v bool) {
+	s.node.mu.Lock()
+	defer s.node.mu.Unlock()
+	s.node.resetIgnored = v
+}
+
+// SetRebootHeld makes a reset wipe its volumes and not reboot.
+func (s *Server) SetRebootHeld(v bool) {
+	s.node.mu.Lock()
+	defer s.node.mu.Unlock()
+	s.node.rebootHeld = v
+}
+
+// SetRecoveryFails makes the node accept a recovery and restore nothing.
+func (s *Server) SetRecoveryFails(v bool) {
+	s.node.mu.Lock()
+	defer s.node.mu.Unlock()
+	s.node.recoveryFails = v
+}
+
+// SetRecoveryNotReady refuses the next n recoveries as a node that is still
+// starting does.
+func (s *Server) SetRecoveryNotReady(n int) {
+	s.node.mu.Lock()
+	defer s.node.mu.Unlock()
+	s.node.recoveryNotReady = n
 }
 
 // userDisksToWipe validates a reset's disk list and returns the disks the

@@ -292,7 +292,40 @@ func (s *Server) seedTheRest(ctx context.Context) error {
 		return err
 	}
 
+	if err := s.seedVolumes(ctx); err != nil {
+		return err
+	}
+
 	return s.seedKubernetes(ctx)
+}
+
+// seedVolumes is the system volumes a reset can name.
+func (s *Server) seedVolumes(ctx context.Context) error {
+	type volume struct {
+		id, location string
+		kind         block.VolumeType
+	}
+	volumes := []volume{
+		{"STATE", "/dev/sda5", block.VolumeTypePartition},
+		{"EPHEMERAL", "/dev/sda6", block.VolumeTypePartition},
+	}
+	switch s.opts.EtcdVolume {
+	case EtcdVolumeDirectory:
+		volumes = append(volumes, volume{"ETCD", "", block.VolumeTypeDirectory})
+	case EtcdVolumePartition:
+		volumes = append(volumes, volume{"ETCD", "/dev/sda7", block.VolumeTypePartition})
+	}
+
+	for _, v := range volumes {
+		status := block.NewVolumeStatus(block.NamespaceName, v.id)
+		status.TypedSpec().Phase = block.VolumePhaseReady
+		status.TypedSpec().Type = v.kind
+		status.TypedSpec().Location = v.location
+		if err := s.COSI().Create(ctx, status); err != nil {
+			return fmt.Errorf("talossim: seed %s: %w", block.VolumeStatusType, err)
+		}
+	}
+	return nil
 }
 
 // seedHardware puts the inventory facts the node detail screen shows into the

@@ -231,10 +231,10 @@ must satisfy **all three** conditions simultaneously. Failing any one gives
 `403` with code `csrf.precondition-unmet`.
 
 1. `Content-Type: application/json`, optionally with parameters
-   (`; charset=utf-8` is accepted). The snapshot upload
-   (`/machines/{id}/etcd/restore`) sends a file and also accepts
-   `application/octet-stream`, which is not an encoding an HTML form can send
-   either.
+   (`; charset=utf-8` is accepted). The two snapshot uploads
+   (`/machines/{id}/etcd/restore` and `/clusters/{id}/etcd/restore-snapshot`)
+   send a file and also accept `application/octet-stream`, which is not an
+   encoding an HTML form can send either.
 2. `X-Holzkube-Manager-CSRF: 1` — the value is checked, not just the header's presence.
    Any other value is a refusal, so a client cannot drift to `true` and only
    discover it later.
@@ -5389,7 +5389,33 @@ etcd members afterwards.
 **What it does not do:** it wipes nothing. Before a restore, the `EPHEMERAL`
 partition of every control-plane node has to be wiped (`talosctl reset
 --system-labels-to-wipe=EPHEMERAL`); the other control-plane nodes then join the
-recovered member by themselves. Nothing in this API does that wipe.
+recovered member by themselves. This route does not do that wipe; the automated
+restore below does.
+
+### The automated etcd restore
+
+Administrators only. All routes are `POST` under
+`/api/v1/clusters/{id}/etcd/`, and on a `--dry-run` instance every one of them
+answers `403 forbidden.dry-run` before looking at anything.
+
+| route | body | answer |
+|---|---|---|
+| `restore-snapshot?skip_hash_check=` | the snapshot file | `{"sha256","bytes","hashed"}`. Checked and stored in the data directory; no node is asked. `400 validation.failed` for a file that is not an etcd database, is truncated, fails its hash, or has no hash while the check is not skipped |
+| `restore-plan` | `{"snapshot","target"}` | `{"cluster","snapshot","target","recovery_sent","nodes":[{"machine","hostname","has_etcd_data","volumes"}]}` |
+| `restore-confirm` | `{"snapshot","target","nodes","typed"}` | `{"token","expires"}`. `typed` is the cluster's name, `nodes` exactly the control-plane nodes |
+| `restore-run` | `{"snapshot","target","nodes","confirmation"}` | `202` with the job (`cluster.restore-etcd`). Destructive; the token is single use and bound to the snapshot, the target, the nodes and the volumes each wipe names |
+| `restore-settle` | `{"typed"}` | `204`. Destructive. Forgets that a recovery was sent, which allows a later restore to wipe again |
+
+The plan is refused with `409 conflict.restore-refused` unless every
+control-plane node is in the inventory, answers and is not locked.
+
+The job wipes `EPHEMERAL` (and a dedicated `ETCD` volume) on every
+control-plane node that has etcd data, all at once, never `STATE` and never a
+user disk; waits until each has rebooted with no etcd data; uploads the snapshot
+to the target and asks for the recovery; and waits until every control-plane
+node is a voting member. Once a recovery has been sent, no node is wiped by this
+job or a later one until the cluster was seen healthy or an administrator
+settled it. A later run then only sends the snapshot, to empty nodes.
 
 ### Removing a node from a cluster
 
@@ -5563,6 +5589,7 @@ wants to set one.
 | `conflict.unknown-schematic` | 409 | the node's Image Factory schematic could not be read |
 | `conflict.not-upgraded` | 409 | the node came back running something other than what was installed |
 | `conflict.node-refused` | 409 | the node answered and the answer was no |
+| `conflict.restore-refused` | 409 | an automated etcd restore may not start; the detail says why and no node was changed |
 | `conflict.etcd-data-present` | 409 | a restore onto a node that still has etcd data; nothing was uploaded to it |
 | `conflict.drift-changed` | 409 | the digest sent is not the one of the reading last taken: the configuration changed again since the difference was shown; nothing was confirmed |
 | `conflict.drift-not-read` | 409 | there is no current good reading of the node to confirm: it was not read since the daemon started, or the last attempt failed |
