@@ -12,6 +12,7 @@ import {
   type Found,
   type ProvisionPreview,
   type ProvisionRequest,
+  roleAtLeast,
 } from '@/api'
 import { DiskEncryption } from '@/components/DiskEncryption'
 import { Problem } from '@/components/Problem'
@@ -35,6 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { SESSION_QUERY_KEY } from '@/hooks/useSession'
 import { authenticatedRoute } from '@/routes/__root'
 
 /**
@@ -299,6 +301,11 @@ export function PlanStep({ candidate, onBack }: { candidate: Candidate; onBack: 
 
   const encrypting = encryptState || encryptEphemeral
 
+  // Applying is the admin's: it sends the cluster's CA keys to the address
+  // above. Presentation only -- the server refuses everyone else.
+  const me = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: api.me, retry: false })
+  const mayApply = me.data !== undefined && roleAtLeast(me.data.role, 'admin')
+
   const chosenSchematic = schematics.data?.find((s) => s.id === schematic)
 
   const request: ProvisionRequest = {
@@ -521,39 +528,49 @@ export function PlanStep({ candidate, onBack }: { candidate: Candidate; onBack: 
             <Notice text={preview.maintenance_warning} />
             <Notice text={preview.cni_notice} />
 
-            <div className="space-y-1.5">
-              <Label htmlFor="provision-typed">
-                Type <span className="font-mono">{disk}</span> to confirm
-              </Label>
-              <Input
-                id="provision-typed"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder={disk}
-              />
-              <p className="text-xs text-muted-foreground">
-                That disk is what gets written. Typing it is how this screen knows you mean that
-                one.
+            {me.data !== undefined && !mayApply && (
+              <p className="text-sm text-muted-foreground">
+                Provisioning this machine takes an admin: it sends the cluster's keys to it.
               </p>
-            </div>
+            )}
 
-            <Button
-              variant="destructive"
-              disabled={apply.isPending || typed.trim() !== disk}
-              onClick={() => apply.mutate()}
-            >
-              {apply.isPending ? 'Submitting…' : 'Provision this machine'}
-            </Button>
-            {apply.error && <Problem error={apply.error} />}
+            {mayApply && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="provision-typed">
+                    Type <span className="font-mono">{disk}</span> to confirm
+                  </Label>
+                  <Input
+                    id="provision-typed"
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    placeholder={disk}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    That disk is what gets written. Typing it is how this screen knows you mean that
+                    one.
+                  </p>
+                </div>
 
-            {apply.isSuccess && (
-              <p className="text-sm">
-                Accepted as a job. Closing this tab does not stop it —{' '}
-                <Link className="underline" to="/jobs">
-                  watch it on the jobs page
-                </Link>
-                .
-              </p>
+                <Button
+                  variant="destructive"
+                  disabled={apply.isPending || typed.trim() !== disk}
+                  onClick={() => apply.mutate()}
+                >
+                  {apply.isPending ? 'Submitting…' : 'Provision this machine'}
+                </Button>
+                {apply.error && <Problem error={apply.error} />}
+
+                {apply.isSuccess && (
+                  <p className="text-sm">
+                    Accepted as a job. Closing this tab does not stop it —{' '}
+                    <Link className="underline" to="/jobs">
+                      watch it on the jobs page
+                    </Link>
+                    .
+                  </p>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
