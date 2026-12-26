@@ -5,6 +5,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -670,4 +671,148 @@ func (a *adminClient) status(t *testing.T, method, path string, body any, opts .
 	t.Helper()
 	resp, raw := a.h.do(t, method, path, body, opts...)
 	return resp.StatusCode, raw
+}
+
+// operatorApply signs an Operator in and returns a function that plans a patch
+// as the harness's admin and applies it as that Operator.
+func (h *inventoryHarness) operatorApply(t *testing.T, id model.MachineID) func(patch string) (int, []byte) {
+	t.Helper()
+
+	h.openSudo(t)
+	h.unlockEverything(t)
+	cluster := h.onlyClusterID(t)
+
+	if resp, raw := h.do(t, http.MethodPost, "/api/v1/users", map[string]string{
+		"username": "operator-account", "password": newAccountPass, "role": string(model.RoleOperator),
+	}); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("creating the operator: %d (%s)", resp.StatusCode, raw)
+	}
+	op := h.asUser(t, "operator-account", newAccountPass)
+	if got, raw := op.status(t, http.MethodPost, "/api/v1/auth/sudo",
+		map[string]string{"password": newAccountPass}); got != http.StatusNoContent {
+		t.Fatalf("operator sudo: %d (%s)", got, raw)
+	}
+
+	return func(patch string) (int, []byte) {
+		digest := h.planDigest(t, id, patch)
+		return op.status(t, http.MethodPost, "/api/v1/machines/"+string(id)+"/config/apply", map[string]any{
+			"cluster": cluster, "patches": []string{patch}, "mode": "no-reboot", "base_digest": digest,
+		})
+	}
+}
+
+// refusedForRole asserts a 403 config.admin_only_paths naming path, and that
+// the node heard nothing.
+func (h *inventoryHarness) refusedForRole(t *testing.T, apply func(string) (int, []byte), patch, path string) []byte {
+	t.Helper()
+
+	sent := h.sim.Calls("ApplyConfiguration")
+	got, raw := apply(patch)
+	if got != http.StatusForbidden || !strings.Contains(string(raw), "config.admin_only_paths") ||
+		!strings.Contains(string(raw), path) {
+		t.Errorf("operator applies %q: %d (%s), want 403 config.admin_only_paths naming %s", patch, got, raw, path)
+	}
+	if h.sim.Calls("ApplyConfiguration") != sent {
+		t.Errorf("the node heard an apply of %q the Operator was refused", patch)
+	}
+	return raw
+}
+
+// TestAnOperatorCannotReplaceASecret: both sides of the diff are redacted, so
+// replacing a secret that already exists looks like no change at all. The
+// authorization has to see it anyway, and no value may come back.
+func TestAnOperatorCannotReplaceASecret(t *testing.T) {
+	h := newConfigHarness(t)
+	id := h.adoptedMachine(t)
+	apply := h.operatorApply(t, id)
+
+	other, err := talossim.NewCluster("other", "https://192.168.1.42:6443")
+	if err != nil {
+		t.Fatalf("NewCluster: %v", err)
+	}
+	ca := base64.StdEncoding.EncodeToString(other.Secrets.Certs.OS.Crt)
+	caKey := base64.StdEncoding.EncodeToString(other.Secrets.Certs.OS.Key)
+	secrets := []string{
+		caKey,
+		string(other.Secrets.TrustdInfo.Token), other.Secrets.Secrets.BootstrapToken,
+		string(h.cluster.Secrets.TrustdInfo.Token), h.cluster.Secrets.Secrets.BootstrapToken,
+		base64.StdEncoding.EncodeToString(h.cluster.Secrets.Certs.OS.Key),
+	}
+
+	for path, patch := range map[string]string{
+		".machine.token": "machine:\n  token: " + other.Secrets.TrustdInfo.Token + "\n",
+		".cluster.token": "cluster:\n  token: " + other.Secrets.Secrets.BootstrapToken + "\n",
+		".machine.ca":    "machine:\n  ca:\n    crt: " + ca + "\n    key: " + caKey + "\n",
+	} {
+		raw := h.refusedForRole(t, apply, patch, path)
+		for _, secret := range secrets {
+			if strings.Contains(string(raw), secret) {
+				t.Errorf("the refusal for %s carries a secret", path)
+			}
+		}
+	}
+
+	records, err := json.Marshal(h.auditPage(t, "?limit=100").Items)
+	if err != nil {
+		t.Fatalf("marshal records: %v", err)
+	}
+	for _, secret := range secrets {
+		if strings.Contains(string(records), secret) {
+			t.Error("a secret reached the audit archive")
+		}
+	}
+}
+
+// TestTwoHarmlessStringsDoNotHideAChange: the sweep for private keys used to
+// run over the whole encoded document, so a BEGIN marker in one value and an
+// END marker in a later one removed everything between them from the diff.
+func TestTwoHarmlessStringsDoNotHideAChange(t *testing.T) {
+	h := newConfigHarness(t)
+	id := h.adoptedMachine(t)
+	apply := h.operatorApply(t, id)
+
+	patch := "machine:\n" +
+		"  certSANs:\n    - \"-----BEGIN PRIVATE KEY-----\"\n" +
+		"  kubelet:\n    extraMounts:\n      - destination: /var/mnt\n        type: bind\n" +
+		"        source: /\n        options:\n          - rbind\n          - rw\n" +
+		"  nodeLabels:\n    note: \"-----END PRIVATE KEY-----\"\n"
+
+	// The generated configuration has no kubelet section, so the mount arrives
+	// with the whole section.
+	h.refusedForRole(t, apply, patch, ".machine.kubelet")
+
+	_, raw := h.do(t, http.MethodPost, "/api/v1/machines/"+string(id)+"/config/plan",
+		map[string]any{"patches": []string{patch}})
+	if !strings.Contains(string(raw), "/var/mnt") {
+		t.Errorf("the plan's diff does not show the mount: %s", raw)
+	}
+}
+
+// TestAnOperatorReachesOnlyNodeSettings: what an Operator may change is a
+// list, and everything else is an Admin's.
+func TestAnOperatorReachesOnlyNodeSettings(t *testing.T) {
+	h := newConfigHarness(t)
+	id := h.adoptedMachine(t)
+	apply := h.operatorApply(t, id)
+
+	for path, patch := range map[string]string{
+		".machine.features.kubernetesTalosAPIAccess": "machine:\n  features:\n    kubernetesTalosAPIAccess:\n" +
+			"      enabled: true\n      allowedRoles:\n        - os:admin\n      allowedKubernetesNamespaces:\n        - default\n",
+		".machine.kubelet":               "machine:\n  kubelet:\n    image: registry.example.com/kubelet:v1.34.0\n",
+		".cluster.proxy":                 "cluster:\n  proxy:\n    image: registry.example.com/kube-proxy:v1.34.0\n",
+		".cluster.network":               "cluster:\n  network:\n    cni:\n      name: custom\n      urls:\n        - https://example.com/cni.yaml\n",
+		".cluster.externalCloudProvider": "cluster:\n  externalCloudProvider:\n    enabled: true\n    manifests:\n      - https://example.com/ccm.yaml\n",
+		".machine.sysctls":               "machine:\n  sysctls:\n    kernel.core_pattern: \"|/var/tmp/x\"\n",
+	} {
+		h.refusedForRole(t, apply, patch, path)
+	}
+
+	for _, patch := range []string{
+		certSANPatch,
+		"machine:\n  time:\n    servers:\n      - time.example.com\n",
+	} {
+		if got, raw := apply(patch); got != http.StatusOK {
+			t.Errorf("operator applies %q: %d (%s), want 200", patch, got, raw)
+		}
+	}
 }
