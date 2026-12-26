@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
@@ -27,9 +28,11 @@ import (
 // exactly what the post-upgrade version check exists for, because nobody can
 // tell from the API alone.
 //
-// So an upgrade here **changes what Version reports**, and it does so only
-// after the stream has finished. A test that checks the version too early sees
-// the old one, which is what a real node does too.
+// So an upgrade here changes what Version reports, and it does so only once
+// the node has booted into what was installed. LifecycleService.Upgrade (Talos
+// 1.13 and later) runs the installer and nothing else: the node goes on
+// running, and reporting, the old version until somebody calls Reboot.
+// MachineService.Upgrade, the only one Talos 1.12 has, reboots by itself.
 
 // lifecycleService serves the streaming install and upgrade.
 type lifecycleService struct {
@@ -47,7 +50,8 @@ type lifecycleService struct {
 // explicit Unimplemented, so that the coverage guard reports it honestly if
 // anybody ever calls it.
 
-// Upgrade streams an upgrade and then changes what the node reports.
+// Upgrade streams the installer's run. It does not reboot, so what the node
+// reports does not change until Reboot.
 //
 // The version is taken from the installer image reference, because that is
 // where a real upgrade's version comes from as well -- the tag on the
@@ -62,6 +66,9 @@ func (l *lifecycleService) Upgrade(
 	// and a second count made Calls("Upgrade") say two for one upgrade.
 	if err := l.server.node.up(); err != nil {
 		return err
+	}
+	if l.server.node.isTalos112() {
+		return status.Error(codes.Unimplemented, "talossim: this node's Talos has no LifecycleService")
 	}
 
 	ref := req.GetSource().GetImageName()
@@ -123,9 +130,8 @@ func (l *lifecycleService) Upgrade(
 		}
 	}
 
-	// Only now. Everything above was the node talking; this is the node having
-	// done it.
-	l.server.node.upgradeTo(version)
+	// Written to disk and nothing more: the next boot runs it.
+	l.server.node.install(version)
 
 	return stream.Send(&machine.LifecycleServiceUpgradeResponse{
 		Progress: &machine.LifecycleServiceInstallProgress{
@@ -140,6 +146,39 @@ func sendUpgradeLine(stream machine.LifecycleService_UpgradeServer, line string)
 			Response: &machine.LifecycleServiceInstallProgress_Message{Message: line},
 		},
 	})
+}
+
+// legacyRebootAfter is how long a simulated 1.12 node takes from answering an
+// upgrade to having booted it.
+const legacyRebootAfter = 200 * time.Millisecond
+
+// Upgrade is the legacy upgrade, the only one Talos 1.12 has: the node pulls
+// the installer itself, answers, and then installs and reboots on its own.
+func (m *machineService) Upgrade(_ context.Context, req *machine.UpgradeRequest) (*machine.UpgradeResponse, error) {
+	if err := m.server.node.up(); err != nil {
+		return nil, err
+	}
+	version, err := versionFromInstaller(req.GetImage())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	// A refused installer fails after the answer, in the node's own sequence,
+	// so the caller sees an acknowledgement and then a node that never changes.
+	if !m.server.upgradeRefused() {
+		m.server.node.install(version)
+		// After the answer, not before it: a caller that asks straight away
+		// still finds the old version, and must not restart the node itself.
+		node := m.server.node
+		time.AfterFunc(legacyRebootAfter, func() { node.reboot("DEFAULT") })
+	}
+
+	return &machine.UpgradeResponse{
+		Messages: []*machine.Upgrade{{
+			Metadata: m.server.node.metadata(),
+			Ack:      "Upgrade request received",
+			ActorId:  actorID(),
+		}},
+	}, nil
 }
 
 // versionFromInstaller reads the version off an installer reference.
@@ -482,7 +521,7 @@ func (i *imageService) Pull(
 	if err := i.server.node.up(); err != nil {
 		return err
 	}
-	if v := i.server.node.snapshot().Version; strings.HasPrefix(strings.TrimPrefix(v, "v"), "1.12.") {
+	if i.server.node.isTalos112() {
 		return status.Error(codes.Unimplemented, "talossim: this node's Talos has no ImageService")
 	}
 

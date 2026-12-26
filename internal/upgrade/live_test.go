@@ -134,6 +134,20 @@ func TestAnUpgradeChangesWhatTheNodeReports(t *testing.T) {
 			"an upgrade whose failure arrives as a timeout")
 	}
 
+	// The installer has run and the node has not restarted: it is still on the
+	// old version, as a node is.
+	if _, err := upgrade.VerifyUpgraded(ctx, cc, v(t, "v1.14.0"), ""); !errors.Is(err, upgrade.ErrNotUpgraded) {
+		t.Fatalf("before the reboot the node verified as %v, want ErrNotUpgraded", err)
+	}
+	rebootCtx, cancelReboot, err := talos.WithClassDeadline(ctx, talos.MethodReboot)
+	if err != nil {
+		t.Fatalf("WithClassDeadline: %v", err)
+	}
+	defer cancelReboot()
+	if err := cc.Reboot(rebootCtx); err != nil {
+		t.Fatalf("Reboot: %v", err)
+	}
+
 	// And the node is on the new version, with its services up.
 	obs, err := upgrade.VerifyUpgraded(ctx, cc, v(t, "v1.14.0"), "")
 	if err != nil {

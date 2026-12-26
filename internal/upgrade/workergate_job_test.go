@@ -161,8 +161,8 @@ func TestTheGateWaitsForABudgetToOpen(t *testing.T) {
 	}
 }
 
-// TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode: gate, upgrade, gate,
-// upgrade. Each gate reads the cluster as the node before it left it.
+// TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode: gate, install, restart,
+// gate, install, restart. Each gate reads the cluster as the node before it left it.
 func TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode(t *testing.T) {
 	r := newRemovalRig(t, 1, 2)
 	e := r.newEngine()
@@ -171,14 +171,11 @@ func TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode(t *testing.T) {
 	j := r.await(e, upgradeWorkers(t, r, e, "w-1", "w-2").ID, model.JobSucceeded)
 
 	names := stepNames(j)
-	if len(names) != 4 {
-		t.Fatalf("steps = %v, want four", names)
+	if len(names) != 6 {
+		t.Fatalf("steps = %v, want six", names)
 	}
 	for i, n := range names {
-		want := gateStepPrefix
-		if i%2 == 1 {
-			want = upgradeStepPrefix
-		}
+		want := []string{gateStepPrefix, upgradeStepPrefix, restartStepPrefix}[i%3]
 		if !strings.HasPrefix(n, want) {
 			t.Errorf("step %d is %q, want one starting with %q (steps %v)", i, n, want, names)
 		}
