@@ -111,6 +111,9 @@ type nodeState struct {
 	powerOns int
 	stayDown bool
 
+	// onReboot runs when a reboot begins.
+	onReboot func()
+
 	// stayUp makes a Reboot accepted and not performed: the node goes on
 	// answering with the boot time it had. It is the few seconds on real
 	// hardware between a node accepting a reboot and going down, stretched
@@ -420,6 +423,15 @@ func (n *nodeState) recoverBootstrap(skipHashCheck bool) error {
 // switches it on: it is the node whose reboot did not bring it back.
 func (n *nodeState) reboot(mode string) {
 	n.mu.Lock()
+	hook := n.onReboot
+	n.mu.Unlock()
+	if hook != nil {
+		// Outside the lock, so that the hook may ask the node about itself,
+		// and before anything changes: it sees the node as it goes down.
+		hook()
+	}
+
+	n.mu.Lock()
 	defer n.mu.Unlock()
 
 	n.reboots++
@@ -610,6 +622,15 @@ func (s *Server) PowerOn() { s.node.powerOn() }
 // restart has to stop at: one whose reboot was accepted and which never came
 // back.
 func (s *Server) StayDownOnReboot(v bool) { s.node.setStayDown(v) }
+
+// OnReboot runs hook when a reboot begins, before the node goes down. It is
+// how a test sees what the cluster looked like at that moment: a drain that
+// comes after the reboot looks the same as one that came before it, afterwards.
+func (s *Server) OnReboot(hook func()) {
+	s.node.mu.Lock()
+	defer s.node.mu.Unlock()
+	s.node.onReboot = hook
+}
 
 // StayUpOnReboot makes every later Reboot accepted and not performed: the node
 // keeps answering, with the boot time it had. On hardware that is the seconds

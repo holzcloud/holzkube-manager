@@ -111,11 +111,10 @@ func TestTheGateChangesNothingWhenItLetsTheUpgradeThrough(t *testing.T) {
 
 	j := r.await(e, upgradeWorkers(t, r, e, "w-1").ID, model.JobSucceeded)
 
-	if got := r.ksim.Evicted(); len(got) != 0 {
-		t.Errorf("evicted %v: the gate's question is a dry run", got)
-	}
-	if got := r.ksim.PodsOn("w-1"); !slices.Equal(got, []string{"default/web-1", "default/web-2"}) {
-		t.Errorf("the pods on w-1 are %v after the gate, want both still there", got)
+	// The evictions that happened are the drain's, after the install.
+	drain := stepNamed(j, "drain "+string(r.machine("w-1").ID)).Detail
+	if !strings.Contains(drain, "2 evicted") {
+		t.Errorf("the drain's detail %q does not say it moved both pods", drain)
 	}
 	got := r.ksim.DryRunEvictions()
 	for _, want := range []string{"default/web-1", "default/web-2"} {
@@ -161,8 +160,8 @@ func TestTheGateWaitsForABudgetToOpen(t *testing.T) {
 	}
 }
 
-// TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode: gate, install, restart,
-// gate, install, restart. Each gate reads the cluster as the node before it left it.
+// TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode: gate, install, note,
+// drain, restart, uncordon, and again for the next node. Each gate reads the cluster as the node before it left it.
 func TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode(t *testing.T) {
 	r := newRemovalRig(t, 1, 2)
 	e := r.newEngine()
@@ -171,11 +170,11 @@ func TestTheGateStepComesBeforeTheUpgradeStepOfEveryNode(t *testing.T) {
 	j := r.await(e, upgradeWorkers(t, r, e, "w-1", "w-2").ID, model.JobSucceeded)
 
 	names := stepNames(j)
-	if len(names) != 6 {
-		t.Fatalf("steps = %v, want six", names)
+	if len(names) != 12 {
+		t.Fatalf("steps = %v, want twelve", names)
 	}
 	for i, n := range names {
-		want := []string{gateStepPrefix, upgradeStepPrefix, restartStepPrefix}[i%3]
+		want := []string{gateStepPrefix, upgradeStepPrefix, "note whether ", "drain ", restartStepPrefix, "uncordon "}[i%6]
 		if !strings.HasPrefix(n, want) {
 			t.Errorf("step %d is %q, want one starting with %q (steps %v)", i, n, want, names)
 		}
@@ -402,16 +401,38 @@ func TestAnUnknownKubernetesNodeIsASkipThatSaysSo(t *testing.T) {
 	}
 }
 
-// TestTheGateNamesPodsNothingOwnsWithoutRefusing: no budget can protect a pod no
-// controller owns, and Talos stops it at the reboot. The gate asks readiness and
-// budgets of the cluster; it says what it saw and does not refuse for this.
-func TestTheGateNamesPodsNothingOwnsWithoutRefusing(t *testing.T) {
+// TestTheGateRefusesAPodNothingOwnsBeforeAnythingIsInstalled: the drain before
+// the restart does not move a pod no controller owns, so the run stops before
+// the install rather than with a new system on disk.
+func TestTheGateRefusesAPodNothingOwnsBeforeAnythingIsInstalled(t *testing.T) {
+	r := newRemovalRigWith(t, 1, 2, removalRigOptions{Pods: []kubesim.Pod{
+		{Namespace: "default", Name: "scratch", Node: "w-1"},
+	}})
+	r.deps.WorkerGateBudget = 300 * time.Millisecond
+	e := r.newEngine()
+	upgrade.FastPolling(t)
+
+	j := r.await(e, upgradeWorkers(t, r, e, "w-1").ID, model.JobFailed)
+
+	d := gateStepOf(r, j, "w-1").Detail
+	if !strings.Contains(d, "default/scratch") || !strings.Contains(d, "no controller owns") {
+		t.Errorf("the failure %q does not name the pod nothing owns", d)
+	}
+	if n := r.sim("w-1").Calls("Pull"); n != 0 {
+		t.Errorf("Pull was called %d times on a node the gate had refused", n)
+	}
+}
+
+// TestTheGateNamesPodsNothingOwnsOnTalos112: a 1.12 node drains and restarts by
+// itself and stops such a pod. The gate says what it saw and does not refuse.
+func TestTheGateNamesPodsNothingOwnsOnTalos112(t *testing.T) {
 	r := newRemovalRigWith(t, 1, 2, removalRigOptions{Pods: []kubesim.Pod{
 		{Namespace: "default", Name: "scratch", Node: "w-1"},
 		replicaPod("web-1", "w-1"),
 	}})
 	e := r.newEngine()
 	upgrade.FastPolling(t)
+	r.sim("w-1").SetVersion("v1.12.6")
 
 	j := r.await(e, upgradeWorkers(t, r, e, "w-1").ID, model.JobSucceeded)
 
@@ -420,6 +441,6 @@ func TestTheGateNamesPodsNothingOwnsWithoutRefusing(t *testing.T) {
 		t.Errorf("the gate's detail %q does not name the pod nothing owns and say that Talos stops it", d)
 	}
 	if got := r.ksim.Evicted(); len(got) != 0 {
-		t.Errorf("evicted %v: the gate never changes a workload", got)
+		t.Errorf("evicted %v: Talos 1.12 drains by itself", got)
 	}
 }
