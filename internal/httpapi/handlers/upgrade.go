@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -749,6 +750,11 @@ func etcdRestore(d httpapi.Deps) http.HandlerFunc {
 		n, err := d.Upgrade.Restore(r.Context(), id,
 			r.Body, r.URL.Query().Get("skip_hash_check") == "true")
 		if err != nil {
+			if errors.Is(err, upgrade.ErrEtcdDataPresent) {
+				// Refused with the body unread. Drain it, or a browser still
+				// sending a large snapshot sees a reset instead of the reason.
+				_, _ = io.Copy(io.Discard, r.Body)
+			}
 			writeUpgradeError(w, r, d, err)
 			return
 		}
@@ -929,6 +935,14 @@ func writeUpgradeError(w http.ResponseWriter, r *http.Request, d httpapi.Deps, e
 			Status: http.StatusConflict,
 			Detail: err.Error(),
 			Code:   httpapi.CodeWouldStrand,
+		})
+	case errors.Is(err, upgrade.ErrEtcdDataPresent):
+		httpapi.WriteProblem(w, r, &httpapi.Problem{
+			Type:   httpapi.TypeConflict,
+			Title:  "This node still has etcd data",
+			Status: http.StatusConflict,
+			Detail: err.Error(),
+			Code:   httpapi.CodeEtcdDataPresent,
 		})
 	case errors.Is(err, upgrade.ErrSnapshotInProgress):
 		httpapi.WriteProblem(w, r, &httpapi.Problem{

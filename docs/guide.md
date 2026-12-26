@@ -2564,28 +2564,46 @@ is the old one: adopt the cluster again with a fresh talosconfig. Renewing here
 refuses until you do, and the refusal says so: *"the certificate authority in
 this installation's store is no longer the one the cluster trusts."*
 
-### It restores etcd onto one node and does not rebuild the rest
+### It restores etcd onto one empty node and wipes nothing
 
 The upgrades screen takes a snapshot through the etcd API — a consistent
 point-in-time copy, which needs a quorum, so a cluster that has lost one cannot
 produce it. What is left on such a cluster is a copy of a member's own etcd data
 directory, taken off the node; that is a different thing and the screen says so.
 
-It restores one too. The restore is deliberately narrow, and the shape is the
-argument for why it is a button at all:
+It restores one too, but **only onto a node with no etcd data**. Talos does not
+replace a running etcd, so a restore onto a node that still has data is refused
+before anything is uploaded. Recovering a cluster goes like this:
+
+1. Have the snapshot file off the cluster, and check it is the one you want.
+2. Wipe the `EPHEMERAL` partition of **every** control-plane node. This product
+   does not do it; its reset wipes whole disks, which also takes the node's
+   configuration. With `talosctl`, for each node:
+
+       talosctl -n <node> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL
+
+   It destroys everything in that partition: etcd, container images, logs and
+   local volumes of workloads on the node. A node with etcd on a separate `ETCD`
+   volume needs `ETCD` named as well.
+3. When the nodes are back, restore the snapshot onto one of them.
+4. The other control-plane nodes join it by themselves. Check the etcd members:
+   the node restores in the background, so a successful answer only says the
+   request was accepted.
+
+The restore itself is deliberately narrow:
 
 - **It runs on one control-plane node**, named in the request, and the typed
   confirmation is that node's own id rather than a word. Every other
   confirmation in this product asks "did you mean to do this"; this one asks
   "did you mean to do it *here*", because a restore aimed at the wrong
   control-plane node makes that node's data the cluster's and discards the rest.
-- **It leaves the other control-plane nodes to you.** They still hold the etcd
-  that was just replaced and will not agree with the recovered member, so they
-  have to be reset and rejoined. Nothing here does that.
+- **It does not look at the other nodes.** Only the chosen node's etcd data is
+  checked. Restoring onto a wiped node while the others still run the old etcd
+  makes two clusters out of one, so wipe all of them first.
 - **Uploading and recovering are two calls.** The snapshot is uploaded first and
-  changes nothing; the cluster is only touched by the bootstrap that follows. A
-  failure at the upload has not touched anything, and the failure message says
-  which of the two places you are standing in — "restore failed" does not.
+  changes nothing; etcd is only started by the bootstrap that follows. A failure
+  message says which of the two places you are standing in — "restore failed"
+  does not.
 - **The integrity check is on unless you turn it off.** A snapshot taken through
   the etcd API carries a hash. A copy of a data directory does not, which is
   exactly what you have on a cluster that had already lost quorum, so the flag

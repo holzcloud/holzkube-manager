@@ -667,9 +667,9 @@ export function EtcdPanel({ cluster }: { cluster: string }) {
           The first half of that is a property this route has: it names a
           machine, and the typed confirmation is that machine's own id rather
           than a word. The second half is why the panel spends more space on
-          what happens afterwards than on the button -- the other control-plane
-          nodes have to be reset and rejoined by hand, and nothing here does
-          that for anybody.
+          what has to happen first than on the button -- every control-plane
+          node's EPHEMERAL partition has to be wiped by hand, and nothing here
+          does that for anybody.
         */}
         <RestorePanel cluster={cluster} />
       </CardContent>
@@ -717,16 +717,18 @@ function RestorePanel({ cluster }: { cluster: string }) {
       <h3 className="text-sm font-medium">Restore this cluster's etcd</h3>
 
       <p className="max-w-prose text-xs text-muted-foreground">
-        A restore replaces the cluster's etcd with the contents of the snapshot. Everything written
-        since it was taken is gone — every object created, every change applied, every secret
-        rotated. The cluster is unavailable while it happens.
+        A restore starts the cluster's etcd again from the snapshot. Everything written since it was
+        taken is gone — every object created, every change applied, every secret rotated.
       </p>
       <p className="max-w-prose text-xs text-muted-foreground">
-        <strong>It runs on one control-plane node and leaves the others behind.</strong> The node
-        you choose becomes the cluster's data; the other control-plane nodes still hold the etcd
-        that was just replaced and will not agree with it, so they have to be reset and rejoined
-        afterwards. Nothing here does that for you. This is what you do when the alternative is
-        rebuilding the cluster.
+        <strong>It only works on a node with no etcd data.</strong> Talos does not replace a running
+        etcd. First wipe the EPHEMERAL partition of every control-plane node, for example with{' '}
+        <code>
+          talosctl -n &lt;node&gt; reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL
+        </code>
+        , which destroys everything in that partition. Nothing here does that for you. Then restore
+        onto one of them; the others join it by themselves. This is what you do when the alternative
+        is rebuilding the cluster.
       </p>
 
       <div className="max-w-md space-y-1.5">
@@ -797,7 +799,8 @@ function RestorePanel({ cluster }: { cluster: string }) {
       {restore.error ? <Problem error={restore.error} /> : null}
       {restore.data && (
         <p role="status" className="max-w-prose text-xs">
-          Restored from {formatCount(restore.data.uploaded_bytes)} bytes. {restore.data.notice}
+          Uploaded {formatCount(restore.data.uploaded_bytes)} bytes and the node accepted the
+          restore. {restore.data.notice}
         </p>
       )}
     </section>

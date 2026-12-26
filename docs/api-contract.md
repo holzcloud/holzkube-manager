@@ -5328,8 +5328,8 @@ A zero-length file looks like a backup in a directory listing.
 
 ### Restoring etcd from a snapshot
 
-`POST /api/v1/machines/{id}/etcd/restore` replaces one control-plane node's etcd
-with an uploaded snapshot. It is the most consequential route in this API and
+`POST /api/v1/machines/{id}/etcd/restore` starts etcd on one control-plane node
+from an uploaded snapshot. The node's etcd data directory has to be empty. It is the most consequential route in this API and
 its shape says so.
 
 **The body is the snapshot**, `application/octet-stream`, and not a field in a
@@ -5357,9 +5357,12 @@ request, which the handler does explicitly — an etcd database is as large as i
 is, and a read deadline on this route is a bound on how large a cluster may be
 before it stops being restorable.
 
-Two refusals happen before anything is sent, because a refusal that had already
-uploaded something would be a refusal that changed the cluster: a node that is
-not a control-plane node, and a snapshot with no bytes in it.
+Three refusals happen before anything is sent to the node: a node that is not a
+control-plane node, a snapshot with no bytes in it, and a node whose etcd data
+directory (`/var/lib/etcd`) is not empty -- **409 `conflict.etcd-data-present`**.
+Talos does not replace a running etcd: it refuses a recovery bootstrap with
+`AlreadyExists` while there is data. If the directory cannot be listed the
+restore is refused too.
 
 ```json
 { "uploaded_bytes": 4194304, "notice": "Restoring replaces the cluster's etcd …" }
@@ -5370,15 +5373,17 @@ which is the same reason the snapshot download reports a length.
 
 **A failure between the upload and the bootstrap is named rather than
 generalised.** The upload leaves the snapshot on the node and changes nothing;
-only the bootstrap that follows replaces etcd. When the bootstrap fails, the
-detail says the snapshot was uploaded and etcd was not restarted from it, so the
-cluster is still running the data it had — which is the better of the two places
-to be standing, and an operator told only "restore failed" cannot tell it from
-the other one.
+only the bootstrap that follows starts etcd. When the bootstrap fails, the
+detail says the snapshot was uploaded and etcd was not started from it.
 
-**What it does not do:** the other control-plane nodes still hold the etcd that
-was just replaced and will not agree with the recovered member. They have to be
-reset and rejoined. Nothing in this API does that.
+**Success means the node accepted the request.** It restores in the background;
+a snapshot it cannot read shows up on the node, not in this response. Check the
+etcd members afterwards.
+
+**What it does not do:** it wipes nothing. Before a restore, the `EPHEMERAL`
+partition of every control-plane node has to be wiped (`talosctl reset
+--system-labels-to-wipe=EPHEMERAL`); the other control-plane nodes then join the
+recovered member by themselves. Nothing in this API does that wipe.
 
 ### Removing a node from a cluster
 
@@ -5552,6 +5557,7 @@ wants to set one.
 | `conflict.unknown-schematic` | 409 | the node's Image Factory schematic could not be read |
 | `conflict.not-upgraded` | 409 | the node came back running something other than what was installed |
 | `conflict.node-refused` | 409 | the node answered and the answer was no |
+| `conflict.etcd-data-present` | 409 | a restore onto a node that still has etcd data; nothing was uploaded to it |
 | `conflict.drift-changed` | 409 | the digest sent is not the one of the reading last taken: the configuration changed again since the difference was shown; nothing was confirmed |
 | `conflict.drift-not-read` | 409 | there is no current good reading of the node to confirm: it was not read since the daemon started, or the last attempt failed |
 | `conflict.no-drift` | 409 | the node does not differ from its baseline, so there is nothing to confirm |

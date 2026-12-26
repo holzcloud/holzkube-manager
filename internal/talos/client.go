@@ -705,9 +705,8 @@ func (c *ClusterClient) Bootstrap(ctx context.Context) error {
 // It is a separate method and not a flag on Bootstrap, because the two are
 // different operations that happen to share an RPC. Bootstrap starts a new,
 // empty cluster and refuses on a node that is already in one. This one
-// restarts an existing cluster's etcd from a database somebody took earlier,
-// which means the caller has already decided that the running state is worse
-// than the snapshot. A boolean parameter would let a caller reach the second
+// restarts an existing cluster's etcd from a database somebody took earlier. The
+// node accepts it only while its etcd data directory is empty (HasEtcdData). A boolean parameter would let a caller reach the second
 // by mistyping the first.
 //
 // skipHashCheck turns off the snapshot's own integrity check. Talos wants it
@@ -721,6 +720,49 @@ func (c *ClusterClient) BootstrapFromSnapshot(ctx context.Context, skipHashCheck
 		RecoverEtcd:          true,
 		RecoverSkipHashCheck: skipHashCheck,
 	})
+}
+
+// etcdDataPath is where a control-plane node keeps etcd's data.
+const etcdDataPath = "/var/lib/etcd"
+
+// etcdDataCheckTimeout bounds the listing below; List itself carries no total
+// deadline.
+const etcdDataCheckTimeout = 30 * time.Second
+
+// HasEtcdData reports whether the node's etcd data directory holds anything.
+//
+// A node recovers from a snapshot only into an empty one: Talos refuses the
+// bootstrap with AlreadyExists otherwise, and replaces nothing. A directory
+// that is not there is empty. Every other failure is returned, because "could
+// not look" must not read as "empty".
+func (c *ClusterClient) HasEtcdData(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, etcdDataCheckTimeout)
+	defer cancel()
+
+	absent := func(msg string) bool { return strings.Contains(msg, "no such file or directory") }
+
+	stream, err := c.conn.c.MachineService().List(ctx, &machine.ListRequest{Root: etcdDataPath})
+	if err != nil {
+		return false, err
+	}
+	found := false
+	for {
+		fi, err := stream.Recv()
+		switch {
+		case errors.Is(err, io.EOF):
+			return found, nil
+		case err != nil && absent(err.Error()):
+			return false, nil
+		case err != nil:
+			return false, err
+		case fi.GetError() != "":
+			return false, fmt.Errorf("talos: listing %s: %s", etcdDataPath, fi.GetError())
+		}
+		// The walk reports the directory itself first, as ".".
+		if fi.GetRelativeName() != "." {
+			found = true
+		}
+	}
 }
 
 // Reboot restarts the node. Cluster-only, for the same reason as Bootstrap.
