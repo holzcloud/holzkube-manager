@@ -55,6 +55,9 @@ func newUpgradeHarnessWith(t *testing.T, secureBoot bool) *upgradeHarness {
 type upgradeHarnessOptions struct {
 	SecureBoot bool
 
+	// InstallerUnresolved makes the stand-in Factory fail to resolve.
+	InstallerUnresolved bool
+
 	// KubeletImage sets the Kubernetes version the node reports (its tag). When
 	// it is set the harness also refreshes the node, because without a refresh
 	// the inventory's snapshot does not know the Kubernetes version at all.
@@ -131,6 +134,9 @@ func newUpgradeHarnessOptions(t *testing.T, opts upgradeHarnessOptions) *upgrade
 				// whether the real resolver picks the right repository is
 				// internal/imagefactory's own test.
 				ResolveInstaller: func(_ context.Context, schematicID, version string, secureBoot bool) (string, error) {
+					if opts.InstallerUnresolved {
+						return "", errors.New("the registry did not answer")
+					}
 					repo := "metal-installer"
 					if secureBoot {
 						repo += "-secureboot"
@@ -628,6 +634,27 @@ func TestUpgradingASecureBootNodeDoesNotTakeSecureBootAway(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAnUnresolvedInstallerBlocksWithAReasonTrueForEveryTalosVersion: the
+// ordinary installer takes SecureBoot away only up to v1.13, and the sentence
+// an operator reads has to say so.
+func TestAnUnresolvedInstallerBlocksWithAReasonTrueForEveryTalosVersion(t *testing.T) {
+	t.Parallel()
+
+	h := newUpgradeHarnessOptions(t, upgradeHarnessOptions{SecureBoot: true, InstallerUnresolved: true})
+
+	resp, raw := h.do(t, http.MethodPost,
+		"/api/v1/clusters/"+string(h.clusterID(t))+"/upgrade/plan",
+		map[string]any{"to": "v1.14.0"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("plan: %d (%s)", resp.StatusCode, raw)
+	}
+	for _, want := range []string{"Up to Talos 1.13", "From 1.14", "self-hosted"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("the block reason does not say %q: %s", want, raw)
+		}
 	}
 }
 

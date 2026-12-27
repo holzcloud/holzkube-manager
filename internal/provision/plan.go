@@ -180,9 +180,10 @@ type Request struct {
 	// schematic.
 	//
 	// A schematic id does not carry it: one id resolves under
-	// `metal-installer` and under `metal-installer-secureboot` to two
-	// different images, picked by repository name alone. So the only party who
-	// knows is whoever wrote the USB stick, and this is their answer.
+	// `metal-installer` and under `metal-installer-secureboot`, picked by
+	// repository name alone -- two different images up to v1.13, one signed
+	// image on the public Factory from v1.14. The only party who knows which
+	// variant booted is whoever wrote the USB stick, and this is their answer.
 	SecureBoot bool `json:"secureboot,omitempty"`
 
 	// InstallerImage is the exact reference `.machine.install.image` gets.
@@ -192,10 +193,11 @@ type Request struct {
 	// the reference that gets written. It replaced a hand-assembled string
 	// that was wrong in three ways at once, each of them silent:
 	//
-	//   - it never carried SecureBoot, so a machine booted from a SecureBoot
-	//     ISO installed a system that is not SecureBoot. Talos requires the
-	//     SecureBoot installer for that -- it carries the signed UKI and
-	//     systemd-boot, and no machine-config flag substitutes for it.
+	//   - it never carried SecureBoot, so up to v1.13 a machine booted from a
+	//     SecureBoot ISO installed a system that is not SecureBoot. Those
+	//     versions require the SecureBoot installer for that -- it carries the
+	//     signed UKI and systemd-boot, and no machine-config flag substitutes
+	//     for it.
 	//   - it hard-coded the legacy `installer` repository rather than asking
 	//     which name answers. internal/imagefactory keeps an ordered candidate
 	//     list precisely because the answer varies, and warns when it had to
@@ -271,21 +273,18 @@ func (r Request) Validate(controlPlaneCount int) (warnings []string, err error) 
 
 // InstallImage builds an installer reference by hand.
 //
-// **It is wrong in three ways and it is still here because one caller has no
-// better option yet.** Provisioning stopped using it: a plan now carries a
-// reference resolved by imagefactory.Client.InstallerImage, which asks which
-// repository name answers, carries SecureBoot, and builds against the Factory
-// this installation was configured with. The upgrade path cannot do the same
-// thing yet, because it would first have to read whether the node it is
-// upgrading booted SecureBoot -- Talos exposes that as a resource and nothing
-// here reads it -- so upgrade.InstallerFor still calls this.
+// **It is wrong in three ways, and neither provisioning nor upgrade uses it.**
+// Both carry a reference resolved by imagefactory.Client.InstallerImage, which
+// asks which repository name answers, carries SecureBoot, and builds against the
+// Factory this installation was configured with.
 //
 // The three:
 //
-//   - **SecureBoot is not in it.** Upgrading a SecureBoot node with the
-//     ordinary installer produces a node that is no longer SecureBoot. Talos
-//     requires the SecureBoot installer for that install; no machine-config
-//     flag substitutes for it.
+//   - **SecureBoot is not in it.** Up to v1.13, upgrading a SecureBoot node
+//     with the ordinary installer produces a node that is no longer SecureBoot;
+//     no machine-config flag substitutes for the SecureBoot installer. From
+//     v1.14 the public Factory serves one signed image under both names, but a
+//     self-hosted one may not.
 //   - **The repository name is assumed**, not resolved. internal/imagefactory
 //     keeps an ordered candidate list because which name answers varies, and
 //     it warns when it falls back. Measured against the public Factory on
@@ -293,11 +292,8 @@ func (r Request) Validate(controlPlaneCount int) (warnings []string, err error) 
 //     resolve to the same digest -- so this half was a latent risk rather than
 //     an observed wrong image at that version. The names are not guaranteed to
 //     agree, which is the whole reason the resolver exists.
-//   - **The Factory host is hard-coded**, so an installation pointed at a
-//     private Factory upgrades nodes from the public one.
-//
-// The first stays a known gap until the upgrade path reads a node's SecureBoot
-// state.
+//   - **The Factory host is hard-coded**, so it names the public Factory
+//     whatever this installation was configured with.
 func InstallImage(schematicID, talosVersion string) string {
 	if schematicID == "" {
 		return StockInstaller(talosVersion)

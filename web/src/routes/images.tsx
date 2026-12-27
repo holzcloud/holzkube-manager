@@ -1789,8 +1789,9 @@ function UnresolvedInstallerRow({
           <p className="text-xs text-muted-foreground">
             This request asked for SecureBoot, which is what selects the installer repository —
             holzkube-manager asked only about the SecureBoot names. Unticking SecureBoot asks a
-            different question: the ordinary installer is a different image, and it does not produce
-            a SecureBoot node.
+            different question, about the ordinary names. Up to Talos 1.13 the ordinary installer is
+            a different image and does not produce a SecureBoot node. From 1.14 the public Image
+            Factory serves one signed installer under both names; a self-hosted Factory may differ.
           </p>
         )}
         <p className="text-xs text-muted-foreground">

@@ -234,7 +234,7 @@ type Request struct {
 	// this replaced: the reference used to be assembled from parts at step
 	// time as "factory.talos.dev/installer/<id>:<version>". It never carried
 	// SecureBoot, so upgrading a SecureBoot node installed the ordinary
-	// installer -- which does not produce a SecureBoot node -- and took
+	// installer -- which up to v1.13 does not produce a SecureBoot node -- and took
 	// SecureBoot away from a machine that had it, on a path an operator runs
 	// against a cluster they depend on, with nothing in the result saying so.
 	Installers map[model.MachineID]string `json:"installers,omitempty"`
