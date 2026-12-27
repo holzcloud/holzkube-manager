@@ -432,7 +432,9 @@ function ResetDialog({
   const [mode, setMode] = useState('')
   const [graceful, setGraceful] = useState(true)
   const [reboot, setReboot] = useState(true)
-  const [disks, setDisks] = useState<string[]>([])
+  // Device name to the identity the disk had when it was ticked. A preview that
+  // comes back with another disk under that name unticks it.
+  const [picked, setPicked] = useState<Record<string, string>>({})
   const [typed, setTyped] = useState('')
   const [failure, setFailure] = useState('')
 
@@ -450,8 +452,14 @@ function ResetDialog({
     graceful: String(graceful),
     reboot: String(reboot),
   }
+  const shown = preview.data?.disks ?? []
+  const disks = shown.filter((d) => picked[d.device] === d.identity)
   if (needsDisks) {
-    params.user_disks = disks.join(',')
+    params.user_disks = disks.map((d) => d.device).join(',')
+    const ids = disks.filter((d) => d.identity !== '').map((d) => [d.device, d.identity])
+    if (ids.length > 0) {
+      params.user_disk_ids = JSON.stringify(Object.fromEntries(ids))
+    }
   }
 
   const run = useMutation({
@@ -504,9 +512,26 @@ function ResetDialog({
               ) : (
                 <ul className="font-mono text-xs">
                   {preview.data.disks.map((d) => {
+                    const twin =
+                      d.identity !== '' &&
+                      shown.some((o) => o.device !== d.device && o.identity === d.identity)
                     const text = (
-                      <span>
+                      <span className="min-w-0 break-all">
                         {d.device} {d.pretty_size || d.size} {d.model && `(${d.model})`}
+                        {d.serial && <span className="block">serial {d.serial}</span>}
+                        {d.wwid && <span className="block">WWID {d.wwid}</span>}
+                        {needsDisks && d.identity === '' && (
+                          <span className="block font-sans text-amber-700 dark:text-amber-300">
+                            No serial number or WWID: only the name is matched, and after a reboot
+                            it can point at another disk.
+                          </span>
+                        )}
+                        {needsDisks && twin && (
+                          <span className="block font-sans text-amber-700 dark:text-amber-300">
+                            Another disk reports the same serial number and WWID: a swap between
+                            them would not be noticed.
+                          </span>
+                        )}
                       </span>
                     )
                     return (
@@ -524,13 +549,14 @@ function ResetDialog({
                               type="checkbox"
                               className="max-md:size-6"
                               aria-label={`Wipe ${d.device}`}
-                              checked={disks.includes(d.device)}
+                              checked={picked[d.device] === d.identity}
                               onChange={(e) =>
-                                setDisks((prev) =>
-                                  e.target.checked
-                                    ? [...prev, d.device]
-                                    : prev.filter((x) => x !== d.device),
-                                )
+                                setPicked((prev) => {
+                                  const next = { ...prev }
+                                  if (e.target.checked) next[d.device] = d.identity
+                                  else delete next[d.device]
+                                  return next
+                                })
                               }
                             />
                             {text}
