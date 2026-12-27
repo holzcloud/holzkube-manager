@@ -3,7 +3,11 @@
 
 package model
 
-import "time"
+import (
+	"net/url"
+	"strings"
+	"time"
+)
 
 // ClusterOrigin says how holzkube-manager came to know a cluster.
 //
@@ -335,10 +339,30 @@ type Disk struct {
 	PrettySize string `json:"pretty_size,omitempty"`
 	Model      string `json:"model,omitempty"`
 	Serial     string `json:"serial,omitempty"`
+	WWID       string `json:"wwid,omitempty"`
 	Transport  string `json:"transport,omitempty"`
 	Rotational bool   `json:"rotational,omitempty"`
 	Readonly   bool   `json:"readonly,omitempty"`
 	CDROM      bool   `json:"cdrom,omitempty"`
+}
+
+// Identity is what stays with the hardware when its device name does not; see
+// DiskIdentity.
+func (d Disk) Identity() string { return DiskIdentity(d.WWID, d.Serial) }
+
+// DiskIdentity renders a disk's WWID and serial number as one comparable
+// string. It is empty for a disk that reports neither, which can only be told
+// apart by its name -- and a name such as sdb can be another disk after a
+// reboot.
+func DiskIdentity(wwid, serial string) string {
+	v := url.Values{}
+	if wwid = strings.TrimSpace(wwid); wwid != "" {
+		v.Set("wwid", wwid)
+	}
+	if serial = strings.TrimSpace(serial); serial != "" {
+		v.Set("serial", serial)
+	}
+	return v.Encode()
 }
 
 // Interface is one network link as the node reports it.

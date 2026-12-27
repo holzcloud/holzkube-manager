@@ -387,3 +387,90 @@ describe('following the removal job', () => {
     expect(screen.queryByRole('list', { name: 'Removal steps' })).not.toBeInTheDocument()
   })
 })
+
+describe('naming disks to wipe', () => {
+  const preview = (sdb: { serial: string; identity: string }) => ({
+    machine: machine.id,
+    hostname: 'cp-1',
+    confirm_phrase: 'cp-1',
+    disks: [
+      { device: 'sdb', pretty_size: '1 TB', model: '', wwid: '', ...sdb },
+      { device: 'vdc', pretty_size: '1 TB', model: '', wwid: '', serial: '', identity: '' },
+    ].map((d) => ({
+      size: 0,
+      transport: '',
+      rotational: false,
+      readonly: false,
+      cdrom: false,
+      ...d,
+    })),
+    modes: [{ mode: 'user-disks', label: 'User disks only', description: 'd', needs_disks: true }],
+    defaults: { mode: 'user-disks', graceful: true, reboot: true },
+    talos_default_warning: 'w',
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
+  async function openReset() {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <NodeActions machine={machine} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^reset$/i }))
+    await screen.findByLabelText('Wipe sdb')
+    return client
+  }
+
+  const submit = () => screen.getByRole('button', { name: /reset this machine/i })
+
+  it('confirms the identity of each named disk along with its name', async () => {
+    vi.spyOn(api.machines, 'resetPreview').mockResolvedValue(
+      preview({ serial: 'S-1', identity: 'serial=S-1' }),
+    )
+    const confirm = vi.spyOn(api.machines, 'confirm').mockResolvedValue({ token: 't', expires: '' })
+    vi.spyOn(api.machines, 'action').mockResolvedValue({} as never)
+    await openReset()
+
+    expect(screen.getByText('serial S-1')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Wipe sdb'))
+    fireEvent.click(screen.getByLabelText('Wipe vdc'))
+    fireEvent.change(screen.getByLabelText(/Type cp-1 to confirm/i), { target: { value: 'cp-1' } })
+    fireEvent.click(submit())
+
+    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(confirm.mock.calls[0]?.[2]).toMatchObject({
+      user_disks: 'sdb,vdc',
+      user_disk_ids: JSON.stringify({ sdb: 'serial=S-1' }),
+    })
+  })
+
+  it('says which disk is matched by its name only', async () => {
+    vi.spyOn(api.machines, 'resetPreview').mockResolvedValue(
+      preview({ serial: 'S-1', identity: 'serial=S-1' }),
+    )
+    await openReset()
+
+    const note = screen.getByText(/only the name is matched/i)
+    expect(note.closest('li')?.textContent).toMatch(/vdc/)
+    expect(screen.getAllByText(/only the name is matched/i)).toHaveLength(1)
+  })
+
+  it('unticks a name that another disk answers to now', async () => {
+    const get = vi
+      .spyOn(api.machines, 'resetPreview')
+      .mockResolvedValue(preview({ serial: 'S-1', identity: 'serial=S-1' }))
+    const client = await openReset()
+    fireEvent.click(screen.getByLabelText('Wipe sdb'))
+    fireEvent.change(screen.getByLabelText(/Type cp-1 to confirm/i), { target: { value: 'cp-1' } })
+    expect(submit()).toBeEnabled()
+
+    get.mockResolvedValue(preview({ serial: 'S-2', identity: 'serial=S-2' }))
+    await client.invalidateQueries({ queryKey: ['reset-preview'] })
+
+    await screen.findByText('serial S-2')
+    expect(screen.getByLabelText('Wipe sdb')).not.toBeChecked()
+    expect(submit()).toBeDisabled()
+  })
+})

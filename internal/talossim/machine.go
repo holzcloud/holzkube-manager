@@ -1265,6 +1265,32 @@ func (s *Server) SetRecoveryNotReady(n int) {
 	s.node.recoveryNotReady = n
 }
 
+// SwapDisks exchanges which hardware two device names stand for, as a reboot
+// that enumerates the disks in another order does. The system disk, the first
+// fixture, cannot be swapped.
+func (s *Server) SwapDisks(ctx context.Context, a, b string) error {
+	if len(s.opts.Disks) > 0 && (a == s.opts.Disks[0].Device || b == s.opts.Disks[0].Device) {
+		return errors.New("talossim: the system disk cannot be swapped")
+	}
+	first, err := safe.StateGetByID[*block.Disk](ctx, s.COSI(), a)
+	if err != nil {
+		return fmt.Errorf("talossim: %s: %w", a, err)
+	}
+	second, err := safe.StateGetByID[*block.Disk](ctx, s.COSI(), b)
+	if err != nil {
+		return fmt.Errorf("talossim: %s: %w", b, err)
+	}
+	x, y := *first.TypedSpec(), *second.TypedSpec()
+	x.DevPath, y.DevPath = y.DevPath, x.DevPath
+	*first.TypedSpec(), *second.TypedSpec() = y, x
+	for _, d := range []*block.Disk{first, second} {
+		if err := s.COSI().Update(ctx, d); err != nil {
+			return fmt.Errorf("talossim: swap %s: %w", d.Metadata().ID(), err)
+		}
+	}
+	return nil
+}
+
 // userDisksToWipe validates a reset's disk list and returns the disks the
 // request would actually wipe. The system disk is the first fixture disk.
 func (s *Server) userDisksToWipe(req *machine.ResetRequest) ([]string, error) {

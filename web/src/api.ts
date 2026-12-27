@@ -1149,6 +1149,7 @@ export const diskSchema = z.object({
   pretty_size: z.string().default(''),
   model: z.string().default(''),
   serial: z.string().default(''),
+  wwid: z.string().default(''),
   transport: z.string().default(''),
   rotational: z.boolean().default(false),
   readonly: z.boolean().default(false),
@@ -3220,7 +3221,13 @@ export const resetPreviewSchema = z.object({
   /** What has to be typed: the machine's own name, because that is the thing
    * an operator can check against the machine in front of them. */
   confirm_phrase: z.string(),
-  disks: z.array(diskSchema).nullish().transform(orEmpty),
+  /** identity is what a user-disks reset sends back for a disk it names, so
+   * that the choice stays with the hardware and not with the device name.
+   * Empty for a disk with neither a serial number nor a WWID. */
+  disks: z
+    .array(diskSchema.extend({ identity: z.string().default('') }))
+    .nullish()
+    .transform(orEmpty),
   /** Least destructive first. A list whose first option wipes the machine is a
    * list somebody will click through. */
   modes: z.array(resetModeSchema),

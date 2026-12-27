@@ -141,6 +141,7 @@ type BlockDevice struct {
 	PrettySize string
 	Model      string
 	Serial     string
+	WWID       string
 	Transport  string
 	Rotational bool
 	Readonly   bool
@@ -323,6 +324,7 @@ func readBlockDevices(ctx context.Context, st state.State) ([]BlockDevice, error
 				PrettySize: s.PrettySize,
 				Model:      s.Model,
 				Serial:     s.Serial,
+				WWID:       s.WWID,
 				Transport:  s.Transport,
 				Rotational: s.Rotational,
 				Readonly:   s.Readonly,

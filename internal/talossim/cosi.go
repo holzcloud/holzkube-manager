@@ -369,6 +369,7 @@ func (s *Server) seedHardware(ctx context.Context) error {
 		disk.TypedSpec().PrettySize = prettySize(d.Size)
 		disk.TypedSpec().Model = d.Model
 		disk.TypedSpec().Serial = d.Serial
+		disk.TypedSpec().WWID = d.WWID
 		disk.TypedSpec().Transport = d.Transport
 
 		if err := s.COSI().Create(ctx, disk); err != nil {

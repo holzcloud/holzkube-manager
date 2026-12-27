@@ -186,6 +186,7 @@ type DiskFixture struct {
 	Size      uint64
 	Model     string
 	Serial    string
+	WWID      string
 	Transport string
 }
 
