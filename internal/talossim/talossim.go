@@ -148,11 +148,11 @@ type Options struct {
 
 	// SecureBoot is whether this node reports having booted with SecureBoot.
 	//
-	// It exists because the upgrade path has a decision hanging on it: the
-	// ordinary installer does not produce a SecureBoot node, so upgrading one
-	// with the wrong installer takes SecureBoot away. A simulator that could
-	// not be a SecureBoot node would let that check be written and never
-	// exercised in the direction that matters.
+	// It exists because the upgrade path has a decision hanging on it: which
+	// installer it names. Up to v1.13 the ordinary one does not produce a
+	// SecureBoot node, so upgrading one with it takes SecureBoot away. A
+	// simulator that could not be a SecureBoot node would let that check be
+	// written and never exercised in the direction that matters.
 	SecureBoot bool
 
 	// EtcdRing, when set, is the etcd membership this node shares with the

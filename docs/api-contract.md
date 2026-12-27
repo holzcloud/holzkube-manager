@@ -732,7 +732,7 @@ weaker statement.
 | `schematic.installer-ignores-kernel-args` | the schematic carries extra kernel arguments |
 | `schematic.installer-ignores-meta` | the schematic carries META values |
 | `installer.repo-fallback-unverified` | the installer repository name was reached past a candidate that never answered, so the preferred name was unheard rather than ruled out. Raised on `GET .../assets`, not on this route. |
-| `installer.secureboot-repo-fallback-unverified` | the same, for a SecureBoot request, where the fallback name may be a *different image* rather than another name for the same one. Raised on `GET .../assets`, not on this route. |
+| `installer.secureboot-repo-fallback-unverified` | the same, for a SecureBoot request, where up to Talos v1.13 the fallback name may be a *different image* rather than another name for the same one. Raised on `GET .../assets`, not on this route. |
 
 The table has four members and the taxonomy is closed: a client may match on
 these codes, and no code is added without a row here.
@@ -742,9 +742,10 @@ not promised to be another name for `metal-installer-secureboot` — the two hav
 been observed to differ and, later, to agree at one version — so neither "alias"
 nor "different image" is true of the pair in general, and the answer is labelled
 per resolution instead of settled
-once. Both candidates behind the SecureBoot code are still SecureBoot
-installers: this is a statement about *which* SecureBoot image, never a fallback
-to the ordinary one.
+once. From Talos v1.14 the public Factory serves one signed installer under all
+names, and the warning's detail says so instead. Both candidates behind the
+SecureBoot code are still SecureBoot names: this is a statement about *which*
+SecureBoot image, never a fallback to the ordinary one.
 
 The first two exist because of a restriction stated verbatim upstream: *"`installer` and
 `initramfs` images only support system extensions (kernel args and META are
@@ -801,7 +802,7 @@ against that divergence.**
   null` and an `installer_error`, exactly as it does when neither ordinary name
   resolves — the four other references are still returned. It does **not** fall
   back to the ordinary installer: a SecureBoot ISO paired with an installer that
-  does not produce a SecureBoot node is the drift the resolution exists to
+  does not produce a SecureBoot node (the ordinary one up to Talos v1.13) is the drift the resolution exists to
   prevent, and because `secureboot` is a query parameter that never reaches the
   stored record, a substitution here would be undetectable from that point on by
   anything — no log, no audit entry, no later re-derivation.
@@ -881,8 +882,9 @@ against that divergence.**
      A proven answer replaces it and is never downgraded. The reference
      is returned *and* carries `installer.repo-fallback-unverified` — or, for a
      SecureBoot request, `installer.secureboot-repo-fallback-unverified`, which
-     adds that the name that answered may select a *different image* rather than
-     the same one — naming the repository that did not answer, the version and
+     adds up to Talos v1.13 that the name that answered may select a *different
+     image* rather than the same one (from v1.14 it says the public Factory serves
+     one signed installer under both names and a self-hosted one may differ) — naming the repository that did not answer, the version and
      the transport error. It is
      usable; asking again once the registry is reachable may produce a different
      reference. The fallback is deliberate — `factory.talos.dev` is known to
@@ -2279,9 +2281,9 @@ It used to be assembled by hand as
 `factory.talos.dev/installer/<id>:<version>`, and that string was wrong in three
 ways at once, each silent:
 
-- **SecureBoot was not in it.** A machine booted from a SecureBoot ISO installed
-  a system that is not SecureBoot. Talos requires the SecureBoot installer for
-  that install — it carries the signed UKI and systemd-boot, and no
+- **SecureBoot was not in it.** Up to Talos v1.13 a machine booted from a
+  SecureBoot ISO installed a system that is not SecureBoot. Those versions
+  require the SecureBoot installer for that install — it carries the signed UKI and systemd-boot, and no
   machine-config flag substitutes for it. `internal/imagefactory` names this
   pairing as "the ISO/installer drift this file's own comments warn about,
   arriving from the one direction nothing checked"; provisioning was that
@@ -2301,8 +2303,9 @@ ways at once, each silent:
 A schematic named on a plan therefore now requires a configured Factory, and a
 failure to resolve is a **refusal with no reference** rather than a fallback —
 the same decision `internal/imagefactory` already made for the asset panel.
-Substituting the ordinary installer produces a node that installs, joins, and is
-not SecureBoot, with nothing afterwards saying so. A machine with no schematic
+Up to Talos v1.13, substituting the ordinary installer produces a node that
+installs, joins, and is not SecureBoot, with nothing afterwards saying so; a
+self-hosted Factory may do the same at later versions. A machine with no schematic
 gets Talos's own published installer; there is nothing to resolve for it.
 
 **`secureboot` is stated by the operator.** A schematic id does not carry it —
@@ -2314,8 +2317,9 @@ The architecture comes from the **stored schematic record**, never from a
 constant.
 
 The **upgrade path resolves it the same way**, and it had the same defect with
-worse consequences: a fresh provision that dropped SecureBoot produced a node
-that never had it, while an upgrade took it away from a node that did.
+worse consequences: up to Talos v1.13 a fresh provision that dropped SecureBoot
+produced a node that never had it, while an upgrade took it away from a node
+that did.
 
 An upgrade plan now reads each node's `SecurityStates.talos.dev` resource and
 puts `secureboot` on the plan beside the installer it resolved — the fact is

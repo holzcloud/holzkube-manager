@@ -460,9 +460,10 @@ export function PlanStep({ candidate, onBack }: { candidate: Candidate; onBack: 
                   This machine booted the <strong>SecureBoot</strong> image
                   <span className="block text-xs text-muted-foreground">
                     A schematic id does not say which variant was written to the USB stick — one id
-                    builds both — so this is the only place that knows. It picks the installer, and
-                    Talos requires it to match: the ordinary installer does not produce a SecureBoot
-                    node.
+                    builds both — so this is the only place that knows. It picks the installer. Up
+                    to Talos 1.13 the ordinary installer does not produce a SecureBoot node. From
+                    1.14 the public Image Factory serves one signed installer under both names; a
+                    self-hosted Factory may differ.
                   </span>
                 </span>
               </label>

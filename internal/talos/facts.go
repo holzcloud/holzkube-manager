@@ -421,10 +421,11 @@ func (c *ClusterClient) KernelCmdline(ctx context.Context) (string, error) {
 //
 // One field is read of the several the resource carries, and the choice is
 // deliberate: SecureBoot is the one this product has a decision hanging on.
-// Upgrading a SecureBoot node with the ordinary installer takes SecureBoot
-// away from it -- the ordinary installer does not produce a SecureBoot node,
-// and no machine-config field substitutes for the right one -- so the
-// installer reference an upgrade writes depends on this answer.
+// Up to v1.13, upgrading a SecureBoot node with the ordinary installer takes
+// SecureBoot away from it, and no machine-config field substitutes for the
+// right one. From v1.14 the public Factory serves one signed image under both
+// names, but a self-hosted one may not. So the installer reference an upgrade
+// writes depends on this answer.
 //
 // It is read from the node rather than remembered from provisioning, and that
 // is the point. A node may have been installed by something other than this

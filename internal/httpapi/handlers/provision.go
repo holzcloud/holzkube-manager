@@ -276,14 +276,14 @@ type provisionRequestBody struct {
 	//
 	// It is stated by the operator rather than derived, and that is not a
 	// shortcut: a schematic id does not carry SecureBoot. One id resolves
-	// under `metal-installer` and under `metal-installer-secureboot` to two
-	// different images, picked by repository name alone, so the only party
-	// that knows which image this machine actually booted is whoever wrote the
-	// USB stick.
+	// under `metal-installer` and under `metal-installer-secureboot`, picked by
+	// repository name alone -- two different images up to v1.13, one signed
+	// image on the public Factory from v1.14 -- so the only party that knows
+	// which variant this machine booted is whoever wrote the USB stick.
 	//
-	// It selects the installer, which Talos requires to match -- the ordinary
-	// installer does not produce a SecureBoot node -- and it is what the TPM
-	// disk-encryption kind is checked against.
+	// It selects the installer name -- up to v1.13 the ordinary installer does
+	// not produce a SecureBoot node -- and it is what the TPM disk-encryption
+	// kind is checked against.
 	SecureBoot bool `json:"secureboot"`
 
 	// Confirmation is required on the apply and ignored on the plan.
@@ -329,9 +329,9 @@ func (b provisionRequestBody) request() provision.Request {
 // Everything else goes through the Factory, and a failure is a refusal with no
 // reference rather than a fallback. That is the decision internal/imagefactory
 // already made for the asset panel, for the reason that applies twice as hard
-// here: substituting the ordinary installer for the SecureBoot one produces a
-// node that installs, joins, and is not SecureBoot, and nothing afterwards
-// says so.
+// here: up to v1.13, and possibly on a self-hosted Factory at any version,
+// substituting the ordinary installer for the SecureBoot one produces a node
+// that installs, joins, and is not SecureBoot, and nothing afterwards says so.
 func resolveInstaller(
 	ctx context.Context, d httpapi.Deps, req provision.Request,
 ) (provision.Request, []string, *httpapi.Problem) {

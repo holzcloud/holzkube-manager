@@ -254,19 +254,22 @@ func (s *Service) PlanTalos(ctx context.Context, cluster model.ClusterID, to str
 		node.SchematicSentence = verdict.Sentence
 
 		// How this node booted, read from the node rather than remembered.
-		// The ordinary installer does not produce a SecureBoot node, so
-		// upgrading one with the wrong installer takes SecureBoot away from a
-		// machine that had it -- and nothing in the result says so. A node
-		// that cannot be asked is blocked rather than upgraded on an
-		// assumption.
+		// Up to v1.13 the ordinary installer does not produce a SecureBoot
+		// node, so upgrading one with it takes SecureBoot away from a machine
+		// that had it -- and nothing in the result says so. From v1.14 the
+		// public Factory serves one signed image under both names, but a
+		// self-hosted one may not. A node that cannot be asked is blocked
+		// rather than upgraded on an assumption.
 		secureBoot, sberr := securityStateOf(ctx, cc2)
 		if sberr != nil {
 			_ = cc2.Close()
 			node.Blocked = true
 			node.BlockReason = fmt.Sprintf("%s did not report how it booted, so there is no way "+
-				"to tell whether it needs the SecureBoot installer. Upgrading it on an assumption "+
-				"would either take SecureBoot away from a node that has it or fail to install on "+
-				"one that does not: %v", nameOf(m), sberr)
+				"to tell whether it needs the SecureBoot installer, and it is not upgraded on an "+
+				"assumption. Up to Talos 1.13 the two are different images, and the ordinary one "+
+				"takes SecureBoot away from a node that has it. From 1.14 the public Image "+
+				"Factory serves one signed installer under both names; a self-hosted Factory may "+
+				"differ: %v", nameOf(m), sberr)
 			plan.Nodes = append(plan.Nodes, node)
 			continue
 		}
@@ -277,8 +280,10 @@ func (s *Service) PlanTalos(ctx context.Context, cluster model.ClusterID, to str
 			_ = cc2.Close()
 			node.Blocked = true
 			node.BlockReason = fmt.Sprintf("the installer for %s could not be resolved: %v. "+
-				"Nothing is substituted here: installing the ordinary installer on a SecureBoot "+
-				"node produces a node that upgrades, joins, and is no longer SecureBoot",
+				"Nothing is substituted here. Up to Talos 1.13 the ordinary installer on a "+
+				"SecureBoot node produces a node that upgrades, joins, and is no longer "+
+				"SecureBoot. From 1.14 the public Image Factory serves one signed installer "+
+				"under both names; a self-hosted Factory may differ",
 				nameOf(m), ierr)
 			plan.Nodes = append(plan.Nodes, node)
 			continue
