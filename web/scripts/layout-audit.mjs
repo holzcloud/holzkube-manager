@@ -328,7 +328,7 @@ const OPENERS = [
       run: (p) =>
         p
           .getByRole('button', { name: 'Close the navigation', exact: true })
-          .click({ position: { x: 370, y: 400 }, timeout: 5_000 }),
+          .click({ position: { x: 370, y: 400 }, timeout: OPENER_MS }),
     },
   },
   /**
@@ -425,7 +425,7 @@ const OPENERS = [
    * The host action dialog with its typed-hostname field. Nothing is typed into
    * #host-action-confirm, so its confirm button stays disabled and is measured
    * disabled; no confirm and no order is ever sent. A disabled "Restart host"
-   * means the override did not apply, and the 5 s click timeout says so.
+   * means the override did not apply, and the click timeout says so.
    */
   {
     name: 'Host action dialog',
@@ -555,6 +555,14 @@ function within(promise, ms, fallback) {
  * anybody asked for.
  */
 const ANSWER_MS = 20_000
+
+/**
+ * How long an opener waits for a control, for what opens and for it to close.
+ * Each is a wait for a condition that ends as soon as it holds, so a long limit
+ * costs a healthy run nothing and only delays the report of a broken one. It
+ * was 5 s, which a loaded machine can spend without anything being wrong.
+ */
+const OPENER_MS = 30_000
 
 /** A loaded page that did not answer; `frames` is its own script, if any was running. */
 class Unresponsive extends Error {
@@ -1342,14 +1350,14 @@ try {
       // the click before it has rendered the menu, and a list of Power actions
       // only once the page has asked what is possible.
       try {
-        await target.first().waitFor({ state: 'attached', timeout: 5_000 })
+        await target.first().waitFor({ state: 'attached', timeout: OPENER_MS })
       } catch {
         console.error(`  OPENER    ${w}  ${label} -- no control named "${step.name}" to open it`)
         return { found: 1 }
       }
       try {
-        if (step.fill !== undefined) await target.fill(step.fill, { timeout: 5_000 })
-        else await target.click({ timeout: 5_000 })
+        if (step.fill !== undefined) await target.fill(step.fill, { timeout: OPENER_MS })
+        else await target.click({ timeout: OPENER_MS })
       } catch (error) {
         const why = String(error?.message ?? error).split('\n')[0]
         console.error(`  OPENER    ${w}  ${label} -- could not use "${step.name}": ${why}`)
@@ -1359,10 +1367,10 @@ try {
 
     const opened = page.locator(opener.expect)
     try {
-      await opened.waitFor({ state: 'visible', timeout: 5_000 })
+      await opened.waitFor({ state: 'visible', timeout: OPENER_MS })
     } catch {
       console.error(
-        `  OPENER    ${w}  ${label} -- clicked, but ${opener.expect} did not appear within 5 s`,
+        `  OPENER    ${w}  ${label} -- clicked, but ${opener.expect} did not appear within ${OPENER_MS}ms`,
       )
       return { found: 1 }
     }
@@ -1411,7 +1419,7 @@ try {
     const close = opener.close ?? { name: 'Escape', run: (p) => p.keyboard.press('Escape') }
     try {
       await close.run(page)
-      await opened.waitFor({ state: 'hidden', timeout: 5_000 })
+      await opened.waitFor({ state: 'hidden', timeout: OPENER_MS })
     } catch {
       found += 1
       console.error(`  OPENER    ${w}  ${label} -- still open after ${close.name}`)
