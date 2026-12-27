@@ -441,6 +441,7 @@ func run(args []string) error {
 		ResolveInstaller: resolveInstaller(factory, st),
 	}
 	upgradeDeps.Gate = upgrade.NewGate(upgradeDeps.Connect, inv.ControlPlanesOf)
+	upgradeDeps.AfterReboot = configSvc.ClearStaged
 	// kube-proxy is the one part of a Kubernetes upgrade that lives in the
 	// Kubernetes API rather than in a node's configuration.
 	upgradeDeps.KubeProxy = func(ctx context.Context, cluster model.ClusterID, image string) (string, error) {
