@@ -28,5 +28,6 @@ web/node_modules/
 # vitest's browser project writes failure screenshots and attachments beside the
 # run. They are diagnostics for one run, not artifacts of the repository.
 web/.vitest-attachments/
+web/.vitest/
 web/src/**/__screenshots__/
 __pycache__/
