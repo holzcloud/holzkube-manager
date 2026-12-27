@@ -738,10 +738,10 @@ The table has four members and the taxonomy is closed: a client may match on
 these codes, and no code is added without a row here.
 
 The two `installer.` codes are separate deliberately. `installer-secureboot` is
-not reliably another name for `metal-installer-secureboot` — at the pinned Talos
-version the two resolve to two different images, and at the oldest supported
-version to the same one — so neither "alias" nor "different image" is true of the
-pair in general, and the answer is labelled per resolution instead of settled
+not promised to be another name for `metal-installer-secureboot` — the two have
+been observed to differ and, later, to agree at one version — so neither "alias"
+nor "different image" is true of the pair in general, and the answer is labelled
+per resolution instead of settled
 once. Both candidates behind the SecureBoot code are still SecureBoot
 installers: this is a statement about *which* SecureBoot image, never a fallback
 to the ordinary one.
@@ -775,11 +775,14 @@ against that divergence.**
   parameter asks what to *build*, and using the description as the default is
   the same defaulted-architecture bug wearing a record's clothes.
 - `secureboot=true` suffixes the platform-architecture segment of every URL
-  **and selects the installer repository**. The SecureBoot installer is a
-  different image — same schematic, same version, different digest — chosen by
-  repository name alone, and Talos requires it for a SecureBoot install: it
-  carries the signed UKI and systemd-boot, and there is no machine-config flag
-  that substitutes for it. A SecureBoot request therefore answers with
+  **and selects the installer repository**. Up to Talos v1.13 the SecureBoot
+  installer is a different image — same schematic, same version, different
+  digest — chosen by repository name alone, and Talos requires it for a
+  SecureBoot install: it carries the signed UKI and systemd-boot, and there is no
+  machine-config flag that substitutes for it. From v1.14 the public Factory
+  serves one signed image under the ordinary and the SecureBoot names (Image
+  Factory v1.6.0, "Unified Installer Signing"); a self-hosted Factory may not.
+  A SecureBoot request therefore answers with
   `metal-installer-secureboot` (or the legacy `installer-secureboot`), and the
   five references in one response are all SecureBoot or all not:
 
@@ -2303,8 +2306,8 @@ not SecureBoot, with nothing afterwards saying so. A machine with no schematic
 gets Talos's own published installer; there is nothing to resolve for it.
 
 **`secureboot` is stated by the operator.** A schematic id does not carry it —
-one id resolves under `metal-installer` and `metal-installer-secureboot` to two
-different images, picked by repository name alone — so the only party who knows
+the same id resolves under `metal-installer` and `metal-installer-secureboot`,
+which up to Talos v1.13 are two different images — so the only party who knows
 which image was written to the USB stick is whoever wrote it.
 
 The architecture comes from the **stored schematic record**, never from a
