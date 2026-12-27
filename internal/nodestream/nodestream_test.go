@@ -233,6 +233,46 @@ func TestOneClosedPanelDoesNotStopAnother(t *testing.T) {
 	})
 }
 
+// TestAServiceLogIsNotRepeatedWhenTheStreamIsReopened: the node sends a
+// service's whole log again to every new stream. The simulated one ends the
+// stream after its last line, so the reader reopens it by itself.
+func TestAServiceLogIsNotRepeatedWhenTheStreamIsReopened(t *testing.T) {
+	t.Parallel()
+
+	m, hub, sim := newManager(t)
+	src := nodestream.Source{Machine: machineID, Kind: nodestream.KindLogs, Service: "kubelet"}
+
+	ch, cancel, err := hub.Subscribe(src.Topic(), 0)
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	defer cancel()
+
+	release, err := m.Acquire(t.Context(), src)
+	if err != nil {
+		t.Fatalf("Acquire: %v", err)
+	}
+	defer release()
+
+	collect(t, ch, 8*time.Second, func(msg nodestream.Message) bool {
+		return strings.Contains(msg.Line, "message 4 of 4")
+	})
+
+	// Two further streams, each with everything the first one had.
+	for range 2 {
+		for _, msg := range collect(t, ch, 8*time.Second, func(msg nodestream.Message) bool {
+			return msg.State == nodestream.StateRebooting
+		}) {
+			if msg.Line != "" {
+				t.Fatalf("a reopened stream showed a line again: %q", msg.Line)
+			}
+		}
+	}
+	if got := sim.Calls("Logs"); got < 2 {
+		t.Fatalf("the node saw %d Logs calls, want the stream reopened", got)
+	}
+}
+
 // TestAKernelLogPanelStartsWithTheBootAndDoesNotRepeatIt: a panel opened on a
 // quiet node has to show what the ring buffer already holds. Reopening the
 // stream replays that buffer, and the panel must not show it a second time.

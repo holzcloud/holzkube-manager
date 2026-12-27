@@ -326,13 +326,11 @@ func (m *Manager) follow(ctx context.Context, src Source) error {
 	defer cc.Close() //nolint:errcheck // a close error does not change what the stream delivered
 
 	var stream *talos.LogStream
-	// Set for the kernel log alone, which every reopened stream replays.
-	var seen *replay
-	var pass int
+	// Both kinds start again at the oldest line when a stream is reopened.
+	seen := m.replayFor(topic)
+	pass := seen.begin()
 	switch src.Kind {
 	case KindDmesg:
-		seen = m.replayFor(topic)
-		pass = seen.begin()
 		stream, err = cc.Dmesg(ctx, true)
 	case KindLogs:
 		stream, err = cc.Logs(ctx, src.Service)
@@ -346,23 +344,62 @@ func (m *Manager) follow(ctx context.Context, src Source) error {
 
 	m.publishState(topic, StateLive, "")
 
-	for {
-		chunk, err := stream.Recv()
-		if err != nil {
-			return err
-		}
-		// A chunk is whatever the node sent and may hold several lines or part
-		// of one. Splitting here rather than in the browser means the event
-		// ids line up with lines, which is what makes Last-Event-ID resumption
-		// land on a line boundary.
-		for line := range strings.SplitSeq(strings.TrimRight(string(chunk), "\n"), "\n") {
-			if seen != nil && !seen.fresh(pass, line) {
+	emit := func(text string) {
+		for line := range strings.SplitSeq(strings.TrimRight(text, "\n"), "\n") {
+			if !seen.fresh(pass, line) {
 				continue
 			}
 			m.publish(topic, Message{Line: line, At: time.Now().UTC()})
 		}
 	}
+	// A service log arrives in chunks of a fixed size that cut through lines,
+	// and where they cut moves when the node drops old output. Only whole
+	// lines can be recognised again. A kernel message is one chunk.
+	var lines lineBuffer
+
+	for {
+		chunk, err := stream.Recv()
+		if err != nil {
+			// A stream that broke is replayed, unfinished line included; one
+			// that ended has said everything it will.
+			if rest := lines.rest(); rest != "" && errors.Is(err, io.EOF) {
+				emit(rest)
+			}
+			return err
+		}
+		// Splitting here rather than in the browser means the event ids line
+		// up with lines, which is what makes Last-Event-ID resumption land on
+		// a line boundary.
+		text := string(chunk)
+		if src.Kind == KindLogs {
+			text = lines.add(text)
+		}
+		if text != "" {
+			emit(text)
+		}
+	}
 }
+
+// maxLine is how much of a line without an end is held before it is passed on
+// as it is.
+const maxLine = 64 << 10
+
+// lineBuffer puts chunks back together into whole lines.
+type lineBuffer struct{ partial string }
+
+// add returns the lines the chunk completes, each with its newline.
+func (b *lineBuffer) add(chunk string) string {
+	text := b.partial + chunk
+	end := strings.LastIndexByte(text, '\n') + 1
+	if len(text)-end >= maxLine {
+		end = len(text)
+	}
+	b.partial = text[end:]
+	return text[:end]
+}
+
+// rest is the line still waiting for its end.
+func (b *lineBuffer) rest() string { return b.partial }
 
 // replayFor is the memory of what a topic has carried. It outlives the topic's
 // reader, as the hub's own memory of the topic does: a panel reopened later is
