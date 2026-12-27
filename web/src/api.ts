@@ -540,9 +540,8 @@ export const WARNING_INSTALLER_REPO_FALLBACK_UNVERIFIED = 'installer.repo-fallba
  *
  * `installer-secureboot` was recorded as a legacy alias of
  * `metal-installer-secureboot`, and it is not reliably one. Whether the two
- * resolve to the same image has been measured to change: they differed at the
- * pinned Talos version on 2026-08-30 and matched at that same version on
- * 2026-09-14. Neither "alias" nor "different image" is true of the pair in
+ * resolve to the same image has been measured to change: they differed on
+ * 2026-08-30 and matched at that same Talos version on 2026-09-14. Neither "alias" nor "different image" is true of the pair in
  * general, which is why the answer is labelled per resolution rather than
  * settled once. An operator who copied this reference earlier is not
  * necessarily holding the same thing.
@@ -1741,11 +1740,10 @@ export interface ProvisionRequest {
   /**
    * Whether this machine booted the SecureBoot variant of its schematic.
    *
-   * A schematic id does not carry it — one id resolves under `metal-installer`
-   * and `metal-installer-secureboot` to two different images, picked by
-   * repository name alone — so the only party who knows is whoever wrote the
-   * USB stick. It selects the installer, which Talos requires to match: the
-   * ordinary installer does not produce a SecureBoot node.
+   * A schematic id does not carry it — one id builds both variants — so the
+   * only party who knows is whoever wrote the USB stick. It selects the
+   * installer: up to Talos v1.13 the ordinary one does not produce a SecureBoot
+   * node, from v1.14 the public Factory serves one signed image under both names.
    */
   secureboot?: boolean
 

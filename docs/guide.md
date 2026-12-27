@@ -1313,9 +1313,13 @@ Two are refused, with the reason rather than a validation error:
 
 The provisioning screen asks whether the machine booted the **SecureBoot** image.
 It has to ask: a schematic id builds both variants, and which one was written to
-the USB stick is not recoverable from the id. The answer picks the installer, and
-Talos requires it to match — the ordinary installer does not produce a SecureBoot
-node.
+the USB stick is not recoverable from the id. The answer picks the installer.
+
+Up to Talos v1.13 that choice matters: the ordinary installer is a different
+image and does not produce a SecureBoot node. From v1.14 the public Image Factory
+serves one signed installer under both names, so a SecureBoot machine stays
+SecureBoot with either. The request still names the SecureBoot repository,
+because a self-hosted Factory may behave differently.
 
 The installer reference is then **resolved against the Image Factory** rather
 than assembled, so it names the repository that actually answers, carries
@@ -1327,9 +1331,11 @@ SecureBoot, and nothing afterwards says so.
 ### Upgrades and SecureBoot
 
 An upgrade plan reads how each node actually booted and resolves that node's
-installer accordingly. It has to: the ordinary installer does not produce a
-SecureBoot node, so upgrading one with it takes SecureBoot away from a machine
-that had it — and the upgrade succeeds, the node rejoins, and nothing says so.
+installer accordingly. Up to Talos v1.13 it has to: upgrading a SecureBoot node
+with the ordinary installer takes SecureBoot away from it — and the upgrade
+succeeds, the node rejoins, and nothing says so. From v1.14 the two names carry
+the same signed image on the public Factory (see *Which installer a machine
+gets*), and the plan still asks for the matching one.
 
 The fact is read from the node rather than remembered from when this
 installation provisioned it, because it may not have been the one that did. A
