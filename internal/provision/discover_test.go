@@ -295,7 +295,7 @@ func TestTheReappearanceProbeReportsTimeAgainstABudget(t *testing.T) {
 	// The machine is answering as a configured node, which is the outcome that
 	// was wanted.
 	r := provision.Probe(ctx, d, sim.Host(), testMachine,
-		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now().Add(-30*time.Second))
+		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now().Add(-30*time.Second), talos.Mode{})
 	if r.State != provision.ReappearBack {
 		t.Fatalf("a node that answers under cluster credentials was reported as %q", r.State)
 	}
@@ -305,7 +305,7 @@ func TestTheReappearanceProbeReportsTimeAgainstABudget(t *testing.T) {
 
 	// An address with nothing at it, started a moment ago: still installing.
 	r = provision.Probe(ctx, talos.NewDirectDialer(1), "127.0.0.2", testMachine,
-		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now())
+		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now(), talos.Mode{})
 	if r.State != provision.ReappearInstalling {
 		t.Errorf("a machine that has just started installing was reported as %q", r.State)
 	}
@@ -315,7 +315,7 @@ func TestTheReappearanceProbeReportsTimeAgainstABudget(t *testing.T) {
 
 	// The same address, long past the budget: overdue, and not failed.
 	r = provision.Probe(ctx, talos.NewDirectDialer(1), "127.0.0.2", testMachine,
-		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now().Add(-2*provision.ReappearBudget))
+		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now().Add(-2*provision.ReappearBudget), talos.Mode{})
 	if r.State != provision.ReappearOverdue {
 		t.Errorf("a machine long past its budget was reported as %q", r.State)
 	}
@@ -341,7 +341,7 @@ func TestAMachineStillInMaintenanceNeverResolvesByWaiting(t *testing.T) {
 	// The cluster credentials will not work against a maintenance-mode node,
 	// which is exactly the situation: the configuration did not take.
 	r := provision.Probe(ctx, talos.NewDirectDialer(blank.Port()), blank.Host(), testMachine,
-		blank.MaintenanceCreds(), blank.MaintenanceCreds(), time.Now())
+		blank.MaintenanceCreds(), blank.MaintenanceCreds(), time.Now(), talos.Mode{})
 
 	if r.State != provision.ReappearStillMaintenance {
 		t.Fatalf("a machine still in maintenance mode was reported as %q; a progress display "+

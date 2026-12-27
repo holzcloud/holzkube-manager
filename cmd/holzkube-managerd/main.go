@@ -354,7 +354,7 @@ func run(args []string) error {
 	}
 
 	provisionSvc := provision.NewService(dialer, maintenanceCreds, inv.KnownAt, bootstrapper,
-		inv.ControlPlaneCount)
+		inv.ControlPlaneCount, talosMode)
 
 	provision.Register(engine, provision.Deps{
 		// The old baseline of a machine goes right before the new configuration
