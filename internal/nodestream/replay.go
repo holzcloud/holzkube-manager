@@ -9,14 +9,14 @@ import (
 	"time"
 )
 
-// A kernel log stream starts at the oldest line in the node's ring buffer, so
-// every time it is reopened -- a quiet node is enough for that -- the node sends
-// the whole buffer again. What a topic has already carried is remembered here,
-// so that only lines it has not carried are published.
+// A log stream, of a service or of the kernel, starts at the oldest line the
+// node still holds, so every time it is reopened -- a quiet node is enough for
+// that -- the node sends everything again. What a topic has already carried is
+// remembered here, so that only lines it has not carried are published.
 
 const (
 	// replayMemory is how many lines a topic remembers. It has to be more than
-	// a node's ring buffer holds, or the oldest lines are shown again.
+	// a node's log buffer holds, or the oldest lines are shown again.
 	replayMemory = 20000
 
 	// replaySlack is how far apart two readings of one line's timestamp can
@@ -51,7 +51,7 @@ func (r *replay) begin() int {
 // fresh reports whether a line is new to the topic, and remembers it.
 //
 // A line matches only one an earlier stream delivered, and each of those only
-// once, so a message the kernel really did write twice is shown twice.
+// once, so a message really written twice is shown twice.
 func (r *replay) fresh(pass int, line string) bool {
 	text, at := splitStamp(line)
 
