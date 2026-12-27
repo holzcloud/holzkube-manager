@@ -1324,9 +1324,10 @@ because a self-hosted Factory may behave differently.
 The installer reference is then **resolved against the Image Factory** rather
 than assembled, so it names the repository that actually answers, carries
 SecureBoot, and points at the Factory this installation was configured with. If
-it cannot be resolved the plan is refused rather than falling back: substituting
-the ordinary installer gives you a node that installs, joins, and is not
-SecureBoot, and nothing afterwards says so.
+it cannot be resolved the plan is refused rather than falling back: up to Talos
+v1.13 (or with a self-hosted Factory that differs) the ordinary installer gives
+you a node that installs, joins, and is not SecureBoot, and nothing afterwards
+says so.
 
 ### Upgrades and SecureBoot
 

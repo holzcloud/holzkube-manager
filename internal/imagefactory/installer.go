@@ -691,6 +691,15 @@ func installerFallbackWarning(r AssetRequest, res installerResolution) Warning {
 		return Warning{Code: WarningInstallerRepoFallbackUnverified, Detail: detail}
 	}
 
+	if servesUnifiedInstaller(r.Version) {
+		return Warning{
+			Code: WarningInstallerSecureBootRepoFallbackUnverified,
+			Detail: detail + " Both names ask for a SecureBoot installer. From Talos 1.14 the " +
+				"public Image Factory serves one signed installer under both names, so there " +
+				"they select the same image; a self-hosted Factory may differ.",
+		}
+	}
+
 	return Warning{
 		Code: WarningInstallerSecureBootRepoFallbackUnverified,
 		Detail: detail + " Both names carry a SecureBoot installer, so this is not the " +
@@ -702,6 +711,15 @@ func installerFallbackWarning(r AssetRequest, res installerResolution) Warning {
 			"behind this reference may not be the image the preferred name selects, and an " +
 			"operator who copied that reference earlier is not necessarily holding the same thing.",
 	}
+}
+
+// servesUnifiedInstaller reports whether upstream builds one signed installer
+// for this Talos version, served under all four names (from v1.14.0, see
+// installerCandidates). It chooses wording only. A version it cannot parse gets
+// the wording that promises less.
+func servesUnifiedInstaller(version string) bool {
+	v, err := parseTalosVersion(version)
+	return err == nil && (v.major > 1 || (v.major == 1 && v.minor >= 14))
 }
 
 // resolveInstallerRepo asks the registry which of the candidate repository
