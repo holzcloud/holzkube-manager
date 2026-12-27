@@ -115,7 +115,7 @@ func steps(d Deps, req Request) []jobs.Step {
 				// than trusting what the wizard saw: between the operator
 				// reading the screen and this running, a DHCP lease can move.
 				if err := VerifyMachine(ctx, d.Dialer, req.Addr, req.UUID,
-					d.MaintenanceCreds(req.Fingerprint)); err != nil {
+					d.MaintenanceCreds(req.Fingerprint), d.Mode); err != nil {
 					return err
 				}
 				job.Steps[job.Current].Detail = fmt.Sprintf("%s is %s", req.Addr, req.UUID)
@@ -138,7 +138,7 @@ func steps(d Deps, req Request) []jobs.Step {
 				// breath as the apply, which is what the identity check is
 				// actually for.
 				if err := VerifyMachine(ctx, d.Dialer, req.Addr, req.UUID,
-					d.MaintenanceCreds(req.Fingerprint)); err != nil {
+					d.MaintenanceCreds(req.Fingerprint), d.Mode); err != nil {
 					return err
 				}
 
@@ -190,7 +190,7 @@ func steps(d Deps, req Request) []jobs.Step {
 
 				for {
 					r := Probe(ctx, d.Dialer, req.Addr, req.UUID, clusterCreds,
-						d.MaintenanceCreds(req.Fingerprint), started)
+						d.MaintenanceCreds(req.Fingerprint), started, d.Mode)
 					job.Steps[job.Current].Detail = r.Sentence
 
 					switch r.State {

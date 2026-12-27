@@ -54,7 +54,7 @@ func TestTheWizardShowsWhatIdentifiesTheMachine(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	c, err := provision.Inspect(ctx, d, sim.Host(), sim.MaintenanceCreds())
+	c, err := provision.Inspect(ctx, d, sim.Host(), sim.MaintenanceCreds(), talos.Mode{})
 	if err != nil {
 		t.Fatalf("Inspect: %v", err)
 	}
@@ -119,18 +119,18 @@ func TestTheMachineIsIdentifiedAgainImmediatelyBeforeTheWrite(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	c, err := provision.Inspect(ctx, d, sim.Host(), sim.MaintenanceCreds())
+	c, err := provision.Inspect(ctx, d, sim.Host(), sim.MaintenanceCreds(), talos.Mode{})
 	if err != nil {
 		t.Fatalf("Inspect: %v", err)
 	}
 
-	if err := provision.VerifyMachine(ctx, d, sim.Host(), c.UUID, sim.MaintenanceCreds()); err != nil {
+	if err := provision.VerifyMachine(ctx, d, sim.Host(), c.UUID, sim.MaintenanceCreds(), talos.Mode{}); err != nil {
 		t.Fatalf("the machine the plan is for did not verify: %v", err)
 	}
 
 	// The same address, a different machine. This is the lease that moved.
 	const somebodyElse = model.MachineID("00000000-0000-4000-8000-00000000dead")
-	err = provision.VerifyMachine(ctx, d, sim.Host(), somebodyElse, sim.MaintenanceCreds())
+	err = provision.VerifyMachine(ctx, d, sim.Host(), somebodyElse, sim.MaintenanceCreds(), talos.Mode{})
 	if !errors.Is(err, provision.ErrWrongMachine) {
 		t.Fatalf("applying to a different machine than the plan names returned %v, want ErrWrongMachine", err)
 	}
@@ -157,7 +157,7 @@ func TestAConfiguredMachineIsNotInspectedAsACandidate(t *testing.T) {
 	defer cancel()
 
 	if _, err := provision.Inspect(ctx, talos.NewDirectDialer(sim.Port()),
-		sim.Host(), sim.MaintenanceCreds()); err == nil {
+		sim.Host(), sim.MaintenanceCreds(), talos.Mode{}); err == nil {
 		t.Fatal("a configured node was inspected as a provisioning candidate")
 	}
 }

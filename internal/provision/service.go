@@ -26,6 +26,9 @@ type Service struct {
 
 	bootstrapper *Bootstrapper
 
+	// mode is the process's: dry run, and whether pre-releases are accepted.
+	mode talos.Mode
+
 	// controlPlanes counts the control-plane nodes a cluster already has, so
 	// the even-count warning can be about the cluster as it will be.
 	controlPlanes func(ctx context.Context, id model.ClusterID) (int, error)
@@ -38,6 +41,7 @@ func NewService(
 	known func(ctx context.Context, addr string) bool,
 	b *Bootstrapper,
 	controlPlanes func(ctx context.Context, id model.ClusterID) (int, error),
+	mode talos.Mode,
 ) *Service {
 	return &Service{
 		scanner:       NewScanner(d, known),
@@ -45,6 +49,7 @@ func NewService(
 		maintenance:   maintenance,
 		bootstrapper:  b,
 		controlPlanes: controlPlanes,
+		mode:          mode,
 	}
 }
 
@@ -59,7 +64,7 @@ func (s *Service) Scan(ctx context.Context, req ScanRequest) ([]Found, error) {
 // console and is what turns an unauthenticated connection into one that at
 // least cannot be silently taken over by a second machine at the same address.
 func (s *Service) Inspect(ctx context.Context, addr, fingerprint string) (Candidate, error) {
-	return Inspect(ctx, s.dialer, addr, s.maintenance(fingerprint))
+	return Inspect(ctx, s.dialer, addr, s.maintenance(fingerprint), s.mode)
 }
 
 // Preview is what the last screen before the apply shows.
