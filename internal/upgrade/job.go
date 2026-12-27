@@ -109,6 +109,10 @@ type Deps struct {
 	RestoreBudget time.Duration
 	RestorePoll   time.Duration
 
+	// AfterReboot, if set, runs for a node a Talos upgrade has restarted: a
+	// staged configuration is applied by that boot.
+	AfterReboot func(model.MachineID)
+
 	// Gate is the etcd health gate, re-evaluated before every node.
 	Gate *Gate
 
@@ -468,6 +472,8 @@ func talosRestartStep(
 	to Version,
 	schematic string,
 ) jobs.Step {
+	verified := talosHappened(d, id, to, schematic)
+
 	return jobs.Step{
 		Name: "restart " + string(id) + " into " + to.String(),
 
@@ -526,6 +532,7 @@ func talosRestartStep(
 				return err
 			}
 			*detail = fmt.Sprintf("%s is running Talos %s and its services are up", nameOf(me), obs.TalosVersion)
+			d.reportReboot(ctx, job, id, to)
 
 			if d.Record != nil {
 				return d.Record(ctx, id)
@@ -533,7 +540,36 @@ func talosRestartStep(
 			return nil
 		},
 
-		Happened: talosHappened(d, id, to, schematic),
+		Happened: func(ctx context.Context, job *model.Job) (bool, error) {
+			ok, err := verified(ctx, job)
+			if ok && err == nil {
+				d.reportReboot(ctx, job, id, to)
+			}
+			return ok, err
+		},
+	}
+}
+
+// reportReboot runs AfterReboot for a node found running the target, unless
+// this run never took it down: its install step left nothing to restart and the
+// node has not booted since that step began.
+func (d Deps) reportReboot(ctx context.Context, job *model.Job, id model.MachineID, to Version) {
+	if d.AfterReboot == nil {
+		return
+	}
+	for _, s := range job.Steps {
+		if s.Name != installStepName(id, to) {
+			continue
+		}
+		if strings.HasSuffix(s.Detail, noticeInstalled) || strings.HasSuffix(s.Detail, noticeSelfReboot) {
+			d.AfterReboot(id)
+			return
+		}
+		// A resumed run overwrites the install step's notice, so ask the node.
+		if booted, err := jobs.RebootedSince(ctx, d.Connect, id, s.StartedAt); err == nil && booted {
+			d.AfterReboot(id)
+		}
+		return
 	}
 }
 
@@ -594,6 +630,11 @@ func restartInstalled(
 	defer cancel()
 	if err := cc.Reboot(rebootCtx); err != nil && !isNodeLeaving(err) {
 		return fmt.Errorf("upgrade: restarting %s: %w. %s", nameOf(me), err, stillOld)
+	}
+	// Already now: the node may come back without passing verification, and
+	// it has booted all the same.
+	if d.AfterReboot != nil {
+		d.AfterReboot(me.ID)
 	}
 	*detail = "restarting; waiting for the node to come back"
 	return nil
