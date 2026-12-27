@@ -425,6 +425,7 @@ func (s *Service) Refresh(ctx context.Context, id model.MachineID) {
 			PrettySize: d.PrettySize,
 			Model:      d.Model,
 			Serial:     d.Serial,
+			WWID:       d.WWID,
 			Transport:  d.Transport,
 			Rotational: d.Rotational,
 			Readonly:   d.Readonly,

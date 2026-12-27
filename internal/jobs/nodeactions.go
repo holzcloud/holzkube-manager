@@ -5,6 +5,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -403,12 +404,38 @@ func ResetOptionsFromParams(params map[string]string) (talos.ResetOptions, error
 				"which is not what the operator asked for")
 	}
 
+	ids, err := DiskIDsFromParams(params)
+	if err != nil {
+		return talos.ResetOptions{}, err
+	}
+
 	return talos.ResetOptions{
+		UserDiskIDs:     ids,
 		Mode:            mode,
 		Graceful:        graceful,
 		Reboot:          reboot,
 		UserDisksToWipe: disks,
 	}, nil
+}
+
+// ParamUserDiskIDs is the reset parameter that carries, as a JSON object of
+// disk name to model.DiskIdentity, which disks the named ones were when they
+// were chosen. It is a parameter so that the confirmation token is signed over
+// it. A disk without an identity has no entry.
+const ParamUserDiskIDs = "user_disk_ids"
+
+// DiskIDsFromParams reads ParamUserDiskIDs. An absent parameter is no
+// identities.
+func DiskIDsFromParams(params map[string]string) (map[string]string, error) {
+	raw := params[ParamUserDiskIDs]
+	if raw == "" {
+		return nil, nil
+	}
+	var ids map[string]string
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil, fmt.Errorf("jobs: %q is not a JSON object of disk name to identity", ParamUserDiskIDs)
+	}
+	return ids, nil
 }
 
 // parseBoolParam requires the flag to be present and explicit.

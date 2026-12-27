@@ -23,6 +23,8 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
 	"github.com/siderolabs/talos/pkg/machinery/resources/block"
+
+	"github.com/holzcloud/holzkube-manager/internal/model"
 )
 
 // ClusterClient is a connection to a configured Talos node, using full cluster
@@ -863,6 +865,12 @@ type ResetOptions struct {
 	// user-disks mode. A name is the disk as the node lists it ("sdb") or its
 	// device path ("/dev/sdb").
 	UserDisksToWipe []string
+
+	// UserDiskIDs is, per name in UserDisksToWipe, the identity
+	// (model.DiskIdentity) that disk had when the operator chose it. The disk
+	// the name stands for now must have exactly that one; no entry means the
+	// disk had none, and then it must still have none.
+	UserDiskIDs map[string]string
 }
 
 // ResetWipeModes is the vocabulary, in the order a screen should offer it:
@@ -882,7 +890,7 @@ func (c *ClusterClient) Reset(ctx context.Context, opts ResetOptions) error {
 		return fmt.Errorf("talos: %q is not a wipe mode; one of %v", opts.Mode, ResetWipeModes())
 	}
 
-	disks, err := c.devicePaths(ctx, opts.UserDisksToWipe)
+	disks, err := c.devicePaths(ctx, opts.UserDisksToWipe, opts.UserDiskIDs)
 	if err != nil {
 		return err
 	}
@@ -902,16 +910,22 @@ func (c *ClusterClient) Reset(ctx context.Context, opts ResetOptions) error {
 // Each name stands for one disk, matched whole against that disk's resource id
 // or device path. A name the node has no disk for refuses the list: nothing is
 // sent, rather than the part of the list that did match.
-func (c *ClusterClient) devicePaths(ctx context.Context, names []string) ([]string, error) {
+//
+// ids holds the identity each named disk had when it was chosen. A name is only
+// a slot: after a reboot sdb can be a different disk, so a disk whose identity
+// is not the chosen one refuses the list as well.
+func (c *ClusterClient) devicePaths(ctx context.Context, names []string, ids map[string]string) ([]string, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
 
 	known := map[string]string{}
+	identity := map[string]string{}
 	err := eachResource(ctx, c.COSI(), block.NamespaceName, block.DiskType, func(d *block.Disk) {
 		if path := d.TypedSpec().DevPath; path != "" {
 			known[d.Metadata().ID()] = path
 			known[path] = path
+			identity[path] = model.DiskIdentity(d.TypedSpec().WWID, d.TypedSpec().Serial)
 		}
 	})
 	if err != nil {
@@ -923,6 +937,11 @@ func (c *ClusterClient) devicePaths(ctx context.Context, names []string) ([]stri
 		path, ok := known[name]
 		if !ok {
 			return nil, fmt.Errorf("talos: the node has no disk %q; nothing was wiped", name)
+		}
+		if identity[path] != ids[name] {
+			return nil, fmt.Errorf("talos: %q is not the disk that was chosen: its serial number or WWID "+
+				"differs, as after a reboot that reordered the disks; nothing was wiped. "+
+				"Refresh the machine and choose again", name)
 		}
 		if !slices.Contains(paths, path) {
 			paths = append(paths, path)
