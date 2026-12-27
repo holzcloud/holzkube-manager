@@ -1,5 +1,27 @@
 [
   {
+    "version": "v0.12.11",
+    "date": "2026-12-27",
+    "changes": [
+      {
+        "icon": "🛠️",
+        "text": "Restoring etcd by uploading a snapshot in the browser never worked: the upload was always refused. It is accepted now."
+      },
+      {
+        "icon": "🆕",
+        "text": "New, and not yet tried on real hardware: an automated etcd restore for admins. It checks and stores your snapshot, takes a copy of the current etcd if it still answers, wipes the EPHEMERAL partition (and a separate ETCD volume) on every control-plane node, restores onto one and waits for the others to join."
+      },
+      {
+        "icon": "⚠️",
+        "text": "Before you use the automated restore: it has only run against a simulator. The wipe destroys everything on EPHEMERAL, including local workload volumes on control-plane nodes. Rehearse it on a cluster you can lose, and keep your own etcd snapshot outside holzkube-manager. The manual steps are still there."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. The product is alpha and breaking changes are possible in any release."
+      }
+    ]
+  },
+  {
     "version": "v0.12.10",
     "date": "2026-12-26",
     "changes": [
