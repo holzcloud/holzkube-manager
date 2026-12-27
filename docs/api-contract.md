@@ -4127,6 +4127,19 @@ are `user-disks`, `graceful: true`, `reboot: true` — each the opposite of what
 `talosctl reset` does unprompted, and `talos_default_warning` says so on the
 screen rather than leaving an operator who knows that tool to assume.
 
+#### A named disk is bound to its identity, not only its name
+
+A name such as `sdb` can stand for another disk after a reboot. Each disk of the
+preview therefore carries `identity`: its WWID and serial number as one string,
+empty when the node reports neither. A `user-disks` reset sends
+`user_disk_ids` in `params`, a JSON object of disk name to identity, with an
+entry for every named disk that has one; the confirmation token is signed over
+it. `confirm` answers `400 validation.*` when an entry is missing or is not what
+the machine's disk list has for that name. At wipe time the node is asked again,
+and a named disk whose identity is not the chosen one (including a disk that had
+none and now reports one) fails the job with nothing wiped. A disk with no
+identity is matched by its name only, and the dialog says so.
+
 ### Job states, and what "parked" means
 
 | state | meaning |

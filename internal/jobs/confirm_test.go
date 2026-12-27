@@ -297,3 +297,24 @@ func TestCheckOnceUnderRace(t *testing.T) {
 		t.Errorf("%d of %d racing requests got through with one token, want exactly 1", ok, n)
 	}
 }
+
+// TestAResetJobKeepsTheChosenDisksIdentities: the job is built from the stored
+// parameters, so an identity lost here would leave the wipe matching names.
+func TestAResetJobKeepsTheChosenDisksIdentities(t *testing.T) {
+	params := map[string]string{
+		"wipe_mode": "user-disks", "graceful": "true", "reboot": "true", "user_disks": "sdb",
+		"user_disk_ids": `{"sdb":"serial=S-1"}`,
+	}
+	got, err := jobs.ResetOptionsFromParams(params)
+	if err != nil {
+		t.Fatalf("ResetOptionsFromParams: %v", err)
+	}
+	if got.UserDiskIDs["sdb"] != "serial=S-1" {
+		t.Errorf("identities = %v, want the one that was sent", got.UserDiskIDs)
+	}
+
+	params["user_disk_ids"] = "not json"
+	if _, err := jobs.ResetOptionsFromParams(params); err == nil {
+		t.Error("an unreadable identity list was accepted, which would match by name alone")
+	}
+}

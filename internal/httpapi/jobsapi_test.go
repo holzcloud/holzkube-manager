@@ -21,14 +21,14 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/talossim"
 )
 
-func newJobHarness(t *testing.T) *inventoryHarness {
+func newJobHarness(t *testing.T, disks ...talossim.DiskFixture) *inventoryHarness {
 	t.Helper()
 
 	cl, err := talossim.NewCluster("homelab", "https://192.168.1.41:6443")
 	if err != nil {
 		t.Fatalf("NewCluster: %v", err)
 	}
-	sim, err := talossim.New(talossim.Options{Hostname: "cp-1", Cluster: cl, ControlPlane: true})
+	sim, err := talossim.New(talossim.Options{Hostname: "cp-1", Cluster: cl, ControlPlane: true, Disks: disks})
 	if err != nil {
 		t.Fatalf("talossim.New: %v", err)
 	}

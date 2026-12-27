@@ -6,6 +6,7 @@ package handlers
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -185,7 +186,7 @@ type resetPreviewBody struct {
 	// that they know which machine this is.
 	ConfirmPhrase string `json:"confirm_phrase"`
 
-	Disks []model.Disk `json:"disks"`
+	Disks []resetDisk `json:"disks"`
 
 	// Modes are the wipe scopes, least destructive first, each with the
 	// sentence describing what it does.
@@ -200,6 +201,52 @@ type resetPreviewBody struct {
 	// who knows talosctl will otherwise assume the flags mean what they mean
 	// there.
 	TalosDefaultWarning string `json:"talos_default_warning"`
+}
+
+// resetDisk is one disk of the preview, with the identity a user-disks reset
+// has to send back for it.
+type resetDisk struct {
+	model.Disk
+
+	// Identity is empty for a disk with neither a serial number nor a WWID.
+	Identity string `json:"identity"`
+}
+
+func resetDisks(disks []model.Disk) []resetDisk {
+	out := make([]resetDisk, 0, len(disks))
+	for _, d := range disks {
+		out = append(out, resetDisk{Disk: d, Identity: d.Identity()})
+	}
+	return out
+}
+
+// staleDiskChoice refuses a user-disks reset whose disk identities are not the
+// ones the machine's disk list has for those names: the list the operator read
+// is not the one the server has, or the client left the identities out. A name
+// the list does not have carries none; the node refuses it at wipe time.
+func staleDiskChoice(params map[string]string, disks []model.Disk) *httpapi.Problem {
+	if params["wipe_mode"] != "user-disks" {
+		return nil
+	}
+	ids, err := jobs.DiskIDsFromParams(params)
+	if err != nil {
+		return httpapi.Validation(err.Error())
+	}
+	for _, name := range strings.Split(params["user_disks"], ",") {
+		want := ""
+		for _, d := range disks {
+			if d.Device == name || "/dev/"+d.Device == name {
+				want = d.Identity()
+			}
+		}
+		if ids[name] != want {
+			return httpapi.Validation(
+				"The disk list changed, or the disk's identity was not sent: close this dialog, "+
+					"open it again and choose the disks anew.",
+				httpapi.FieldError{Field: "params." + jobs.ParamUserDiskIDs, Reason: "does not match the disk " + strconv.Quote(name)})
+		}
+	}
+	return nil
 }
 
 type resetMode struct {
@@ -239,7 +286,7 @@ func resetPreview(d httpapi.Deps) http.HandlerFunc {
 			Machine:       m.ID,
 			Hostname:      m.Hostname.Value,
 			ConfirmPhrase: m.Hostname.Value,
-			Disks:         m.Disks.Value,
+			Disks:         resetDisks(m.Disks.Value),
 			Modes: []resetMode{
 				{
 					Mode:        "user-disks",
@@ -371,6 +418,13 @@ func issueConfirmation(d httpapi.Deps) http.HandlerFunc {
 				httpapi.WriteProblem(w, r, httpapi.Validation(
 					"Type the machine's hostname exactly to confirm.",
 					httpapi.FieldError{Field: "typed", Reason: "does not match the hostname"}))
+				return
+			}
+		}
+
+		if body.Action == string(model.JobReset) {
+			if p := staleDiskChoice(body.Params, m.Disks.Value); p != nil {
+				httpapi.WriteProblem(w, r, p)
 				return
 			}
 		}
