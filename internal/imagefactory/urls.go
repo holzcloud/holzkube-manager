@@ -64,9 +64,10 @@ type AssetRequest struct {
 	// platform-architecture segment of every asset URL -- see variant -- and it
 	// selects the installer repository name -- see installerCandidates.
 	//
-	// The second half is not a detail. The SecureBoot installer is a different
-	// image, chosen by repository name alone, and Talos requires it for a
-	// SecureBoot install. This comment once said "and nothing else", which is
+	// The second half is not a detail. The SecureBoot installer is asked for by
+	// repository name alone, and up to Talos v1.13 it is a different image that a
+	// SecureBoot install requires (from v1.14 upstream serves one signed image
+	// under all names, see installerCandidates). This comment once said "and nothing else", which is
 	// how the installer came to be the one asset the flag never reached: the
 	// sentence read as a closed statement of the flag's whole effect, so nobody
 	// looked for a second place it belonged.
