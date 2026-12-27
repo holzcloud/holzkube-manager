@@ -20,6 +20,9 @@
 #
 # HKM_RELEASE_KEY  private key, default ~/.config/holzkube-manager-release/release-signing
 # HKM_REPO         owner/name, default read from the origin remote
+# HKM_RELEASE_LOGS where each run's output is kept, default
+#                  ~/.cache/holzkube-manager/release-logs (outside the checkout,
+#                  so a failed run leaves the tree clean for the next one)
 set -euo pipefail
 
 TAG=${1:?usage: $0 vX.Y.Z "annotation"}
@@ -55,18 +58,34 @@ if releases[0]['version'] != tag:
     sys.exit(f"internal/changelog/changelog.json must start with {tag}; it starts with {releases[0]['version']}")
 PY
 
+# Everything from here on is also written to a log: the gates run side by side,
+# and a failing one's lines are gone from the terminal by the time the others
+# finish.
+LOG_DIR=${HKM_RELEASE_LOGS:-$HOME/.cache/holzkube-manager/release-logs}
+mkdir -p "$LOG_DIR"
+LOG=$LOG_DIR/$TAG-$(date +%Y%m%dT%H%M%S).log
+exec > >(tee -i "$LOG") 2>&1
+echo "output is also written to $LOG"
+on_exit() {
+  local rc=$1
+  [[ $rc -eq 0 ]] || echo "release failed (exit $rc); full output: $LOG" >&2
+  exit "$rc"
+}
+trap 'on_exit $?' EXIT
+
 # Every gate, at once and with the race detector, on the commit being
 # released: the full gate belongs to a release, and here it costs no Actions
 # minutes. Before the tag exists, so a red gate leaves nothing to clean up.
 if command -v task >/dev/null; then TASK=task; else TASK=./bin/task; fi
-"$TASK" ci:fast
+# prefixed: each line names the task it came from.
+"$TASK" --output=prefixed ci:fast
 
 REPO=${HKM_REPO:-$(git remote get-url origin | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')}
 
 printf '%s\n' "$NOTES" > /tmp/hkm-tag-message
 git tag -a "$TAG" -F /tmp/hkm-tag-message
 cleanup_tag() { git tag -d "$TAG" >/dev/null 2>&1 || true; }
-trap 'rc=$?; [[ $rc -ne 0 ]] && cleanup_tag; exit $rc' EXIT
+trap 'rc=$?; [[ $rc -eq 0 ]] || cleanup_tag; on_exit $rc' EXIT
 
 git tag -l --format='%(contents)' "$TAG" > /tmp/hkm-tag-annotation
 python3 .github/release-notes.py "$TAG" /tmp/hkm-tag-annotation > /tmp/hkm-release-notes.md
@@ -83,7 +102,7 @@ ssh-keygen -Y verify -f "$signers" -I holzkube-manager-release -n holzkube-manag
 rm -f "$signers"
 
 git push origin "refs/tags/$TAG"
-trap - EXIT
+trap 'on_exit $?' EXIT
 gh release create "$TAG" --repo "$REPO" --verify-tag --prerelease \
   --title "$TAG" --notes-file /tmp/hkm-release-notes.md \
   dist/*.tar.gz dist/*.sbom.json dist/checksums.txt dist/checksums.txt.sig
