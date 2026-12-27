@@ -320,6 +320,14 @@ export default defineConfig({
           // nothing. This is the one setting that is deliberately the opposite
           // of the jsdom project's.
           css: true,
+          // Limits for a hang, not for speed. The phone suites' beforeEach and
+          // afterEach await page.viewport(), a round trip through the runner to
+          // Chromium's setViewportSize with no deadline of its own, and a
+          // headless renderer on a loaded machine can stay silent for tens of
+          // seconds (web/scripts/layout-audit.mjs meets the same). The default
+          // 30 s for a hook failed a release that way.
+          hookTimeout: 120_000,
+          testTimeout: 60_000,
           // `./src/test/setup.ts` is deliberately NOT inherited here. Everything
           // it does is a jsdom prosthesis -- matchMedia, ResizeObserver,
           // hasPointerCapture, scrollIntoView -- and a real browser has all four.
