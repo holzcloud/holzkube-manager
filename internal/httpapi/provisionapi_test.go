@@ -144,7 +144,7 @@ func newProvisionHarnessWith(t *testing.T, factory *fakeFactory) *provisionHarne
 		withProvision(func(h *harness) *provision.Service {
 			return provision.NewService(dialer,
 				func(string) talos.Creds { return blank.MaintenanceCreds() },
-				h.inv.KnownAt, bootstrapper(t, h), h.inv.ControlPlaneCount)
+				h.inv.KnownAt, bootstrapper(t, h), h.inv.ControlPlaneCount, talos.Mode{})
 		}),
 		factoryOpt(t, factory),
 	)

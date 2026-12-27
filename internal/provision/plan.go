@@ -68,10 +68,12 @@ type Disk struct {
 }
 
 // Inspect reads a machine in maintenance mode.
-func Inspect(ctx context.Context, d talos.Dialer, addr string, creds talos.Creds) (Candidate, error) {
+func Inspect(
+	ctx context.Context, d talos.Dialer, addr string, creds talos.Creds, mode talos.Mode,
+) (Candidate, error) {
 	target := talos.Target{Machine: model.MachineID("candidate:" + addr), Addr: addr}
 
-	mc, err := talos.NewMaintenanceClient(ctx, d, target, creds, talos.Mode{})
+	mc, err := talos.NewMaintenanceClient(ctx, d, target, creds, mode)
 	if err != nil {
 		return Candidate{}, err
 	}
@@ -321,10 +323,12 @@ func StockInstaller(talosVersion string) string {
 // It reconnects, reads the UUID, and refuses if it is not the one the plan
 // names. The reconnection is the point -- checking against the identity read
 // during the wizard would be checking a memory rather than the machine.
-func VerifyMachine(ctx context.Context, d talos.Dialer, addr string, want model.MachineID, creds talos.Creds) error {
+func VerifyMachine(
+	ctx context.Context, d talos.Dialer, addr string, want model.MachineID, creds talos.Creds, mode talos.Mode,
+) error {
 	target := talos.Target{Machine: model.MachineID("verify:" + addr), Addr: addr}
 
-	mc, err := talos.NewMaintenanceClient(ctx, d, target, creds, talos.Mode{})
+	mc, err := talos.NewMaintenanceClient(ctx, d, target, creds, mode)
 	if err != nil {
 		return err
 	}
@@ -405,6 +409,7 @@ func Probe(
 	clusterCreds talos.Creds,
 	maintenanceCreds talos.Creds,
 	since time.Time,
+	mode talos.Mode,
 ) Reappearance {
 	elapsed := time.Since(since)
 	r := Reappearance{Elapsed: elapsed, Budget: ReappearBudget}
@@ -417,7 +422,7 @@ func Probe(
 	probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
-	if cc, err := talos.NewClusterClient(probeCtx, d, target, clusterCreds, talos.Mode{}); err == nil {
+	if cc, err := talos.NewClusterClient(probeCtx, d, target, clusterCreds, mode); err == nil {
 		defer cc.Close() //nolint:errcheck // the probe's verdict is its own
 		if _, err := cc.Probe(probeCtx); err == nil {
 			r.State = ReappearBack
@@ -428,7 +433,7 @@ func Probe(
 	}
 
 	// Still in maintenance mode? That never resolves itself by waiting.
-	if mc, err := talos.NewMaintenanceClient(probeCtx, d, target, maintenanceCreds, talos.Mode{}); err == nil {
+	if mc, err := talos.NewMaintenanceClient(probeCtx, d, target, maintenanceCreds, mode); err == nil {
 		defer mc.Close() //nolint:errcheck // as above
 		if _, err := mc.Version(probeCtx); err == nil {
 			r.State = ReappearStillMaintenance
