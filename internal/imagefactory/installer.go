@@ -21,11 +21,9 @@ import (
 // Image". It is still the only name that resolves for part of the supported
 // version range.
 //
-// "Legacy name" describes the ordinary pair, where the two names were measured
-// resolving to one image. It does not carry over to the SecureBoot pair the
-// secureBootRepoSuffix builds from this constant: at the pinned version
-// installer-secureboot and metal-installer-secureboot are two different images.
-// See installerCandidates.
+// Whether a legacy name and its platform-prefixed one carry one image has been
+// measured to change, so neither is assumed to stand in for the other. See
+// installerCandidates.
 const legacyInstallerRepo = "installer"
 
 // installerRepoRetryInterval is how long a *provisional* installer repository
@@ -195,22 +193,24 @@ func (c *Client) InstallerImage(ctx context.Context, r AssetRequest) (string, []
 // this request's installer: the platform-prefixed name first, the legacy name
 // second, each carrying the SecureBoot suffix when the request asks for it.
 //
-// SecureBoot is in here because the repository name is the only thing that
-// selects it. A schematic does not carry SecureBoot into its installer: one
-// schematic id resolves under metal-installer and under
-// metal-installer-secureboot to two different images, picked by name alone.
-// That is a property and not a number on purpose. This comment used to carry
-// the two digest literals it was measured from, and they stopped reproducing
-// without anything going red -- a digest in a comment is a fact with an expiry
-// date that nothing in the build checks. The measurement lives in
-// TestLiveFactory's installer-name matrix, which logs each name's manifest
-// digest on every run, so the next reader re-measures it in one command instead
-// of trusting a line nobody re-read. Talos requires the SecureBoot installer
-// for a SecureBoot install: it carries the signed UKI and systemd-boot, there
-// is no machine-config flag that substitutes for it, and the ordinary installer
-// does not produce a SecureBoot node. Pairing a SecureBoot ISO with the
-// ordinary installer is the ISO/installer drift this file's own comments warn
-// about, arriving from the one direction nothing checked.
+// SecureBoot is in here because the repository name is the only way to ask for
+// it, and whether the name changes the image depends on the Talos version:
+//
+//   - Up to v1.13 the ordinary and the SecureBoot names carry different images.
+//     Only the SecureBoot one has the signed UKI and systemd-boot, no
+//     machine-config flag substitutes for it, and the ordinary installer does
+//     not keep a node SecureBoot.
+//   - From v1.14 upstream builds one "unified" installer: it embeds the UKI
+//     either way, and an Image Factory with SecureBoot keys signs it either way
+//     (Image Factory v1.6.0 release notes, "Unified Installer Signing"). All
+//     four names resolve to one digest on the public Factory.
+//
+// The names are still kept apart at every version. The Factory this client is
+// configured with may be a self-hosted one that is older or holds no
+// SecureBoot keys, and asking for the name that says what is wanted is right in
+// both cases. TestLiveFactory's installer-name matrix logs each name's digest
+// on every run; no digest is written here, because nothing in the build would
+// check it.
 //
 // So a SecureBoot request asks only about SecureBoot names, and when neither
 // answers the caller is refused with no reference rather than handed the
@@ -220,21 +220,10 @@ func (c *Client) InstallerImage(ctx context.Context, r AssetRequest) (string, []
 // still not an option -- it reintroduces exactly the drift this function exists
 // to stop, silently, in the one place an operator cannot see it.
 //
-// The two SecureBoot names are also not interchangeable, which an early
-// measurement recorded the other way round. installer-secureboot is not
-// reliably a legacy alias of metal-installer-secureboot, and "not reliably" is
-// the whole claim: the answer has been measured to change. At the pinned
-// version they resolved to two different images on 2026-08-30 and to the same
-// image on 2026-09-14; at the oldest supported version they matched on both
-// occasions.
-//
-// The comment above explains why the digest literals were removed -- a digest
-// in a comment is a fact with an expiry date that nothing in the build checks
-// -- and this paragraph used to make the same mistake one level up, by
-// asserting the *relationship* between two digests as a standing fact. It
-// expired the same way. What is durable is that nothing guarantees the two
-// names agree, and that an observation of them agreeing is a snapshot rather
-// than a property.
+// The two SecureBoot names are also not promised to be interchangeable:
+// installer-secureboot and metal-installer-secureboot have been observed to
+// differ on one day and agree on a later one, at the same version. An
+// observation of them agreeing is a snapshot rather than a property.
 //
 // So a SecureBoot request that falls back to the legacy name may be handed an
 // image the preferred name would not have selected. That is why the fallback is
@@ -252,10 +241,6 @@ func (c *Client) InstallerImage(ctx context.Context, r AssetRequest) (string, []
 // turns an asset panel into a 502, is therefore unknown rather than ruled out.
 // The matrix records what it saw; it does not certify the range, and no fake
 // can.
-//
-// On 2026-12-24, at v1.15.0, the ordinary and the SecureBoot names resolved to
-// one and the same digest, for two different schematics. At that version the
-// repository name was not observed to select a different image.
 func installerCandidates(r AssetRequest) []string {
 	suffix := ""
 	if r.SecureBoot {

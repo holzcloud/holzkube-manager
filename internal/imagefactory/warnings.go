@@ -60,14 +60,11 @@ const (
 	//
 	// An early measurement recorded installer-secureboot as a legacy alias of
 	// metal-installer-secureboot, and that recording is why the SecureBoot
-	// fallback was treated as harmless when installerCandidates was written. It
-	// is wrong at the pinned version: the two names resolve to two different
-	// manifest digests (re-measured 2026-08-30 by TestLiveFactory's
-	// installer-name matrix, which is where the numbers live so that they can
-	// be re-measured rather than believed). At the oldest supported version the
-	// same two names do resolve to one image, so neither "alias" nor "different
-	// image" is true of the pair in general -- which is exactly why the answer
-	// has to be labelled per resolution rather than settled once in a comment.
+	// fallback was treated as harmless when installerCandidates was written. The
+	// two names have since been observed both to differ and to agree, so neither
+	// "alias" nor "different image" is true of the pair in general -- which is
+	// why the answer has to be labelled per resolution rather than settled once
+	// in a comment.
 	//
 	// Nothing about this weakens the rule that no installer is guessed: both
 	// candidates are SecureBoot installers and a SecureBoot request is still
