@@ -1,5 +1,27 @@
 [
   {
+    "version": "v0.12.12",
+    "date": "2026-12-27",
+    "changes": [
+      {
+        "icon": "🔒",
+        "text": "A reset of named user disks is now bound to each disk's WWID and serial number, not only its name such as sdb, which can point at another disk after a reboot. A disk without either is matched by name, and the dialog says so. Scripts that reset user disks through the API must now send user_disk_ids."
+      },
+      {
+        "icon": "📝",
+        "text": "Correction to v0.12.10: you do not need to stay on Talos 1.14 for SecureBoot. From Talos 1.14 the Image Factory signs every installer image, so the ordinary and the SecureBoot name give the same image on purpose. This has not been tried on SecureBoot hardware."
+      },
+      {
+        "icon": "🛠️",
+        "text": "Service log panels no longer repeat old lines when their stream is reopened. --allow-prerelease now works in the provisioning wizard. After a Talos upgrade, the \"staged configuration pending\" mark is cleared."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. If a reset is refused right after this update because the disk changed, refresh the machine and choose the disks again. The product is alpha and breaking changes are possible in any release."
+      }
+    ]
+  },
+  {
     "version": "v0.12.11",
     "date": "2026-12-27",
     "changes": [
