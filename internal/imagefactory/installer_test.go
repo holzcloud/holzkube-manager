@@ -1339,6 +1339,34 @@ func TestInstallerImageLabelsASecureBootFallbackAsADifferentImage(t *testing.T) 
 	}
 }
 
+// TestInstallerImageSecureBootFallbackWordingFollowsTheTalosVersion: from
+// v1.14 the public Factory serves one signed installer under both names, so the
+// warning may not tell an operator the images differ there.
+func TestInstallerImageSecureBootFallbackWordingFollowsTheTalosVersion(t *testing.T) {
+	fake := newFakeFactory(t)
+	fake.setRepoUnreachable(preferredSecureBootInstallerRepo)
+	client := newClient(t, fake.URL)
+
+	_, warnings, err := client.InstallerImage(t.Context(), secureBootInstallerRequest(installerUnifiedVersion))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(warnings) != 1 {
+		t.Fatalf("got %d warnings, want exactly 1: %+v", len(warnings), warnings)
+	}
+
+	detail := warnings[0].Detail
+	if !strings.Contains(detail, "one signed installer under both names") {
+		t.Errorf("the warning does not say the public Factory serves one image from v1.14: %q", detail)
+	}
+	if !strings.Contains(detail, "self-hosted Factory may") {
+		t.Errorf("the warning does not say a self-hosted Factory may differ: %q", detail)
+	}
+	if strings.Contains(detail, "may not be the image the preferred name selects") {
+		t.Errorf("the warning claims for v1.14 what was measured before it: %q", detail)
+	}
+}
+
 // TestInstallerImageKeepsTheGenericCodeForAnOrdinaryFallback is the other half
 // of the same statement: the new code is specific to the SecureBoot pair, and
 // an ordinary fallback -- where the two names were measured resolving to one

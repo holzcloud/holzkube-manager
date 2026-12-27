@@ -1379,7 +1379,14 @@ describe('ImagesView — the saved schematics', () => {
       // It must say what unticking asks — a different image — and must not read
       // as an offer to use the ordinary installer for a SecureBoot ISO, which is
       // the drift the whole resolution exists to prevent.
-      expect(row.getByText(/does not produce a SecureBoot node/)).toBeInTheDocument()
+      // Only up to 1.13 is that a different image; from 1.14 it is the same one
+      // on the public Factory.
+      expect(
+        row.getByText(/Up to Talos 1\.13 .*does not produce a SecureBoot node/),
+      ).toBeInTheDocument()
+      expect(
+        row.getByText(/From 1\.14 the public Image Factory serves one signed installer/),
+      ).toBeInTheDocument()
     })
   })
 

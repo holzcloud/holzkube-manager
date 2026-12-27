@@ -33,6 +33,10 @@ const (
 	// installerModernVersion resolves under the platform-prefixed repository.
 	installerModernVersion = "v1.13.9"
 
+	// installerUnifiedVersion is the first minor for which upstream builds one
+	// installer image under all four names.
+	installerUnifiedVersion = "v1.14.0"
+
 	// installerLegacyVersion resolves only under the legacy "installer"
 	// repository. This is the branch a resolver that hardcodes the modern name
 	// gets wrong, and the failure is an upgrade that reports success while
@@ -91,6 +95,10 @@ var installerRepos = map[string]map[string]bool{
 	installerLegacyVersion:       {"installer": true, "installer-secureboot": true},
 	installerNoSecureBootVersion: {"metal-installer": true, "installer": true},
 	installerBrokenVersion:       {},
+	installerUnifiedVersion: {
+		"metal-installer": true, "installer": true,
+		"metal-installer-secureboot": true, "installer-secureboot": true,
+	},
 }
 
 // fakeFactory is an Image Factory that reproduces the documented upstream

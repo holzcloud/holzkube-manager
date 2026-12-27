@@ -247,6 +247,22 @@ describe('the schematic control on the plan step', () => {
     expect(screen.getByRole('option', { name: /gpu nodes/ })).toBeInTheDocument()
   })
 
+  it('says from which Talos version the SecureBoot choice changes the image', () => {
+    stub([], [])
+
+    renderPlan()
+
+    const box = screen.getByRole('checkbox', { name: /SecureBoot/ })
+    const label = box.closest('label')
+    expect(label).toMatchTextContent(
+      /Up to Talos 1\.13 the ordinary installer does not produce a SecureBoot node/,
+    )
+    expect(label).toMatchTextContent(
+      /From 1\.14 the public Image Factory serves one signed installer under both names/,
+    )
+    expect(label).toMatchTextContent(/self-hosted Factory may differ/)
+  })
+
   /**
    * A machine that booted a stock ISO has no schematic. Losing that option
    * while replacing a field that could simply be left empty would make the
