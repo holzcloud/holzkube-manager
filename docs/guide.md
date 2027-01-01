@@ -2326,7 +2326,8 @@ is not encryption.
 **Removing an object** asks you to type its name. It is the only thing here that
 doing again does not undo, and the rows look alike. Deleting a Namespace is
 refused outright — it removes everything inside it and nothing stops it once it
-starts.
+starts. Deleting a CustomResourceDefinition removes every object of its kind
+across the cluster, so the API allows it to admins only.
 
 ### Why a node will not take a pod
 

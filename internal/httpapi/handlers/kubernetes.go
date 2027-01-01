@@ -985,6 +985,18 @@ func kubernetesDeleteObject(d httpapi.Deps) http.HandlerFunc {
 			return
 		}
 
+		// A definition takes every object of its kind with it, in every
+		// namespace: the reach that keeps a namespace from being deletable
+		// here at all. It stays possible, for an admin.
+		if strings.EqualFold(body.Kind, "CustomResourceDefinition") {
+			if u, ok := d.Auth.CurrentUser(r.Context()); !ok || !u.Role.AtLeast(model.RoleAdmin) {
+				httpapi.WriteProblem(w, r, httpapi.Forbidden(httpapi.CodeForbiddenRole,
+					"Removing a CustomResourceDefinition removes all of its objects across the "+
+						"cluster. It needs at least admin."))
+				return
+			}
+		}
+
 		client, ctx, cancel, ok := kubeClientFor(d, w, r)
 		if !ok {
 			return
