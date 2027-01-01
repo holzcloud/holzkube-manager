@@ -29,6 +29,10 @@ const CookieName = "__Host-holzkube-manager_session"
 const (
 	sessionKeyUser = "user_id"
 
+	// sessionKeyEpoch is the account's SessionEpoch at sign-in. A session from
+	// before the field existed carries none, which reads as zero.
+	sessionKeyEpoch = "session_epoch"
+
 	// sessionKeyAuthenticatedAt is when this session's identity was
 	// established, in Unix nanoseconds. It is the anchor of the absolute
 	// lifetime: the limit is measured from here and from nothing else, so no
@@ -100,8 +104,9 @@ func (s *Service) currentToken(ctx context.Context) (token string) {
 //
 // Callers must have rotated the token first: writing the identity onto the
 // pre-authentication id, even briefly, is the session-fixation hole.
-func (s *Service) markAuthenticated(ctx context.Context, id string) {
-	s.sm.Put(ctx, sessionKeyUser, id)
+func (s *Service) markAuthenticated(ctx context.Context, u model.User) {
+	s.sm.Put(ctx, sessionKeyUser, string(u.ID))
+	s.sm.Put(ctx, sessionKeyEpoch, int64(u.SessionEpoch)) //nolint:gosec // counts password changes
 	s.sm.Put(ctx, sessionKeyAuthenticatedAt, s.now().UnixNano())
 
 	// Rotating the token keeps the session's data, so a sign-in in a browser
@@ -110,6 +115,15 @@ func (s *Service) markAuthenticated(ctx context.Context, id string) {
 	// again after this; every other way in is not through the provider.
 	s.sm.Remove(ctx, sessionKeyProviderSignIn)
 	s.sm.Remove(ctx, sessionKeyProviderBinding)
+}
+
+// keepOwnSession moves the calling session on to the account's new epoch, when
+// it is that account's own: whoever changes their own password stays signed in.
+func (s *Service) keepOwnSession(ctx context.Context, u model.User) {
+	if s.currentToken(ctx) == "" || s.sm.GetString(ctx, sessionKeyUser) != string(u.ID) {
+		return
+	}
+	s.sm.Put(ctx, sessionKeyEpoch, int64(u.SessionEpoch)) //nolint:gosec // counts password changes
 }
 
 // StartProviderSession is StartSession for a sign-in through the identity

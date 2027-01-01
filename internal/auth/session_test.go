@@ -363,7 +363,7 @@ func signedInAs(t *testing.T, svc *Service, id model.UserID) string {
 		if err := svc.sm.RenewToken(ctx); err != nil {
 			t.Fatalf("RenewToken: %v", err)
 		}
-		svc.markAuthenticated(ctx, string(id))
+		svc.markAuthenticated(ctx, model.User{ID: id})
 	})
 }
 
