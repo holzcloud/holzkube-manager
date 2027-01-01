@@ -502,7 +502,11 @@ if [[ $ROLLBACK -eq 1 ]]; then
   # Lauf kein neueres. Gibt es keines, gilt das Zurueckgerollte.
   LATEST=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["latest"] or "")' "$STATUS_DIR/status.json" 2>/dev/null || true)
   [[ -n $LATEST ]] || LATEST=$(awk '{print $NF}' <<<"$BACK_VERSION")
-  if [[ -n $LOCAL_VERSION && $LOCAL_VERSION != keine ]]; then
+  # Nur, wenn wirklich eine andere Version verlassen wird. Ein zweites
+  # --rollback findet die zurueckgeholte schon installiert: sie zu merken,
+  # sperrte die gute Version und ersetzte die Erinnerung an die schlechte, die
+  # der naechste stuendliche Lauf dann wieder installierte.
+  if [[ -n $LOCAL_VERSION && $LOCAL_VERSION != keine && $LOCAL_VERSION != "$(awk '{print $NF}' <<<"$BACK_VERSION")" ]]; then
     mark_bad "$LOCAL_VERSION"
   fi
   atomic_install "$PREVIOUS" "$BIN" || fail "$PREVIOUS liess sich nicht nach $BIN legen"

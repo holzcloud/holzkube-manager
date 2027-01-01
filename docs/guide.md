@@ -223,7 +223,8 @@ service does not stay healthy, it goes back to the previous binary and records
 again until a newer release is published (`--force` installs it anyway).
 `holzkube-manager-update --rollback` does the same by hand, takes the same lock
 as the other runs and records **rolled-back**; the version it leaves is
-remembered as well.
+remembered as well. Running it a second time changes nothing that is
+remembered: the version already gone back to is never marked.
 
 **What the checksum and the signature prove.** `checksums.txt` comes from the
 same GitHub release as the archive. Alone it would catch a download that broke
