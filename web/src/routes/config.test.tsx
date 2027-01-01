@@ -374,3 +374,47 @@ describe('what the node’s Talos version can do', () => {
     )
   })
 })
+
+describe('what Apply sends', () => {
+  /** The patch box, told apart from the saved-patches card by its placeholder. */
+  const patchBox = () => {
+    const field = screen
+      .getAllByRole('textbox')
+      .find((box) => box.getAttribute('placeholder')?.startsWith('machine:'))
+    if (field === undefined) throw new Error('the patch field is not on the page')
+    return field
+  }
+
+  it('is the text the preview was made from, not what the box says by now', async () => {
+    const machine = mirror()
+    vi.spyOn(api.config, 'plan').mockResolvedValue(preview(DIGEST_1))
+    const apply = vi.spyOn(api.config, 'apply').mockResolvedValue({ mode: 'x', details: '' })
+    await planned()
+    expect(screen.queryByText(/edited since this preview/i)).toBeNull()
+
+    await userEvent.type(patchBox(), 'x: 1')
+    expect(screen.getByText(/edited since this preview/i)).toBeInTheDocument()
+    await userEvent.click(applyButton())
+
+    expect(apply).toHaveBeenCalledWith(machine.id, [PATCH], 'no-reboot', machine.cluster, DIGEST_1)
+  })
+
+  it('does not carry a preview over to another node', async () => {
+    const machine = mirror()
+    const other = {
+      ...machine,
+      id: 'another-node',
+      hostname: { ...machine.hostname, value: 'the-other-node' },
+    }
+    vi.spyOn(api.machines, 'list').mockResolvedValue([machine, other])
+    vi.spyOn(api.config, 'plan').mockResolvedValue(preview(DIGEST_1))
+    await planned()
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Node' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'the-other-node' }))
+
+    // The draft stays; the plan made on the first node does not.
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+    expect(patchBox()).toHaveValue(PATCH)
+  })
+})

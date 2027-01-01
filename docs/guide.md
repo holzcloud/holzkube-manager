@@ -1630,9 +1630,13 @@ configuration, called `base_digest`. When you press Apply, the daemon reads the
 node once more, and if somebody changed it in between (another operator,
 talosctl, an earlier apply of your own) **nothing is sent**. The page shows, in a
 yellow box, one sentence saying what changed, with paths and without values, and
-Apply is locked. You plan again ("See what would change again" repeats the plan
-with the same patch text) and see what your patch does to the current
-configuration.
+Apply is locked. You plan again ("See what would change again" plans the text
+that is in the box) and see what your patch does to the current configuration.
+
+Apply sends **the text the preview was made from**. If you edit the box after
+planning, the page says so, and the new text is applied only once you have seen
+what it would change. A preview belongs to one node: choosing another node
+removes it and keeps your draft.
 
 There is no switch that applies anyway: whoever wants to overwrite plans again.
 An apply of your own still refreshes the baseline of the drift detection; a
