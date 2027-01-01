@@ -112,4 +112,20 @@ describe('useSession', () => {
     expect(new Headers(signOut?.init?.headers).get('X-Holzkube-Manager-CSRF')).toBe('1')
     vi.unstubAllGlobals()
   })
+
+  it('forgets everything read with the session when the operator signs out', async () => {
+    stubStatus()
+    vi.spyOn(api, 'me').mockResolvedValue(me)
+    vi.spyOn(api, 'logout').mockResolvedValue(undefined)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { result } = renderHook(() => useSession(), { wrapper: wrapper(client) })
+    await waitFor(() => expect(result.current.authenticated).toBe(true))
+    // Something a screen read earlier and nothing is watching now, which is
+    // what a refetch would never replace.
+    client.setQueryData(['machines'], [{ hostname: 'node-1' }])
+
+    await result.current.logout()
+
+    expect(client.getQueryData(['machines'])).toBeUndefined()
+  })
 })
