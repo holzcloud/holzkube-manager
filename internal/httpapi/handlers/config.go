@@ -309,11 +309,27 @@ func resolvePatches(r *http.Request, d httpapi.Deps, body planBody) ([]string, *
 
 	out = append(out, body.Patches...)
 
+	for _, patch := range out {
+		if p := refuseMasked(patch); p != nil {
+			return nil, p
+		}
+	}
+
 	if len(out) == 0 {
 		return nil, httpapi.Validation("Name at least one patch.",
 			httpapi.FieldError{Field: "patches", Reason: "required"})
 	}
 	return out, nil
+}
+
+// refuseMasked rejects a patch that carries the placeholder a masked view puts
+// where a secret stood. Applied, the placeholder would become the value.
+func refuseMasked(patch string) *httpapi.Problem {
+	if !strings.Contains(patch, machineconfig.RedactedMarker) {
+		return nil
+	}
+	return httpapi.Validation("This patch contains \"" + machineconfig.RedactedMarker + "\", " +
+		"the placeholder shown instead of a secret. Put the real value in, or remove that part.")
 }
 
 func listPatches(d httpapi.Deps) http.HandlerFunc {
@@ -378,6 +394,11 @@ func createPatch(d httpapi.Deps) http.HandlerFunc {
 		}
 		if err := decodeLargeJSON(w, r, &body); err != nil {
 			httpapi.WriteProblem(w, r, httpapi.Validation(err.Error()))
+			return
+		}
+
+		if p := refuseMasked(body.Body); p != nil {
+			httpapi.WriteProblem(w, r, p)
 			return
 		}
 

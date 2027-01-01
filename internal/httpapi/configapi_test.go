@@ -181,6 +181,25 @@ func TestAJSONPatchIsRefusedWithItsOwnCode(t *testing.T) {
 	}
 }
 
+// TestAMaskedPatchIsNotSavedOrApplied: what an operator is shown has the
+// secrets replaced. Saved or applied again, the placeholder would become the
+// value on the node.
+func TestAMaskedPatchIsNotSavedOrApplied(t *testing.T) {
+	h := newConfigHarness(t)
+	id := h.adoptedMachine(t)
+	masked := "machine:\n  env:\n    http_proxy: \"" + machineconfig.RedactedMarker + "\"\n"
+
+	resp, raw := h.do(t, http.MethodPost, "/api/v1/patches", map[string]any{"name": "proxy", "body": masked})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("save: %d (%s), want 400", resp.StatusCode, raw)
+	}
+	resp, raw = h.do(t, http.MethodPost, "/api/v1/machines/"+string(id)+"/config/plan",
+		map[string]any{"patches": []string{masked}})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("plan: %d (%s), want 400", resp.StatusCode, raw)
+	}
+}
+
 // TestEditingAPatchWritesANewVersion: patches are append-only.
 //
 // The old version stays readable. That is the whole point: "what exactly was
