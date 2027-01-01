@@ -35,6 +35,7 @@ func SupportRoutes(d httpapi.Deps) []httpapi.Route {
 			RequiresSession: true,
 			MinRole:         model.RoleAdmin,
 			AuditRead:       true,
+			SudoToRead:      true,
 			Streaming:       true,
 			Action:          "support.bundle",
 			Handler:         handler(supportBundle(d)),

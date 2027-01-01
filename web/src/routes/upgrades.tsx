@@ -16,6 +16,7 @@ import {
 import { useState } from 'react'
 import { api, type EtcdMemberList, type GateVerdict, type NodePlan, type UpgradePlan } from '@/api'
 import { BackupsPanel } from '@/components/Backups'
+import { DownloadLink } from '@/components/DownloadLink'
 import { Problem } from '@/components/Problem'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -649,13 +650,14 @@ export function EtcdPanel({ cluster, name }: { cluster: string; name: string }) 
 
         {/* The etcd snapshot. A link rather than a fetch: the browser streams
             a database to disk instead of holding it in memory. */}
-        <a
+        <DownloadLink
           className="inline-flex items-center gap-2 text-sm underline"
+          what={`etcd snapshot of ${name}`}
           href={api.etcd.snapshotURL(cluster)}
         >
           <Download aria-hidden="true" className="size-4" />
           Download an etcd snapshot
-        </a>
+        </DownloadLink>
         <p className="max-w-prose text-xs text-muted-foreground">
           A snapshot through the etcd API is a consistent point-in-time copy and needs a quorum. A
           cluster that has lost one cannot answer that, so this fails there — what is left then is

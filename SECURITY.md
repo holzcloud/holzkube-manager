@@ -168,7 +168,12 @@ sliding renewal, so traffic cannot extend a stolen session indefinitely.
 re-entered within a sudo window (5 minutes by default), and that window is
 per-session state: a second session cannot ride on the first one's
 re-authentication. This is the only control that limits a stolen cookie, because
-every other check in the chain is satisfied by the cookie itself. Changing the
+every other check in the chain is satisfied by the cookie itself. The same
+window stands in front of the downloads that hand out something a thief would
+keep after the session is gone: the talosconfig, the kubeconfig, etcd snapshots
+(live and stored) and the support bundle. A service-account token satisfies it,
+as it does on destructive routes, so whoever holds an admin token can fetch
+them. Changing the
 password destroys every other session but keeps the one making the change.
 
 **Cross-site request forgery.** Every mutating request must satisfy three

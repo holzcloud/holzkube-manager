@@ -700,6 +700,14 @@ cluster: the talosconfig, the kubeconfig, the etcd snapshot and its restore, the
 support bundle, the audit archive, and the cluster lock — unlocking is what
 makes every other destructive route reachable.
 
+Five of those hand out something that works without this product, and they ask
+for the password again like a destructive action does: the talosconfig, the
+kubeconfig, a live etcd snapshot, a stored backup and the support bundle. In the
+browser the click opens the password dialog (or the round trip to your identity
+provider, after which you click the download again). A download does not extend
+the window. A service-account token is not asked, so a script that fetches these
+with a token keeps working.
+
 **Applying a Kubernetes manifest is admin-only too**, for the reason the
 kubeconfig is: a manifest can be any object, including a binding to
 `cluster-admin`, so whoever may apply arbitrary manifests can make themselves
@@ -1979,9 +1987,9 @@ Two files, from the cluster card:
   works. Unlike the talosconfig it is rendered by a control-plane node and this
   is a passthrough, so it can fail when the cluster cannot be reached.
 
-The kubeconfig download is **recorded in the audit log** and the talosconfig is
-not. What it hands over is `system:masters`, and nothing here can take it back —
-rotating the cluster's Kubernetes CA is what withdraws it.
+Both downloads are **recorded in the audit log**, and both ask for the password
+again in the browser. What the kubeconfig hands over is `system:masters`, and
+nothing here can take it back — rotating the cluster's Kubernetes CA is what withdraws it.
 
 ## holzkubectl — the command-line client
 

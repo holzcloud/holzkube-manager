@@ -3,9 +3,10 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
-import type { Cluster } from '@/api'
+import { describe, expect, it, vi } from 'vitest'
+import { api, type Cluster } from '@/api'
 import { ClusterTemplatePanel } from '@/components/ClusterTemplate'
 import { ClusterCard } from '@/routes/clusters'
 
@@ -154,6 +155,18 @@ describe('a cluster card', () => {
       'href',
       '/api/v1/clusters/c-1/kubeconfig',
     )
+  })
+
+  it('asks for the sudo window before any of the three is downloaded', async () => {
+    const asked = vi.spyOn(api, 'confirmDownload').mockRejectedValue(new Error('refused'))
+    wrap(<ClusterCard cluster={cluster} />)
+
+    for (const name of [/talosconfig/i, /kubeconfig/i, /support bundle/i]) {
+      await userEvent.click(screen.getByRole('link', { name }))
+    }
+
+    expect(asked.mock.calls).toHaveLength(3)
+    asked.mockRestore()
   })
 
   it('says what the kubeconfig is before somebody downloads it', () => {

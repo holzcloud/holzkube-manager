@@ -363,6 +363,7 @@ func TestHandingOutClusterCredentialsIsOnRecord(t *testing.T) {
 	cluster := c.adopt(t)
 	id, _ := cluster["id"].(string)
 
+	c.openSudo(t)
 	resp, raw := c.do(t, http.MethodGet, "/api/v1/clusters/"+id+"/talosconfig", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("talosconfig: %d (%s)", resp.StatusCode, raw)
