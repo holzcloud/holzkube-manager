@@ -1270,6 +1270,14 @@ missing a configuration. The acceptance test walks entropy over every file in
 the archive, looking for the simulated cluster's real CA key and for its base64
 body without the PEM armour.
 
+The bundle is stricter than an Admin's config view, because it is meant to be
+handed to somebody else: everything in the free-text places is hidden whole --
+`machine.files` contents, environment variables, extra arguments, inline
+manifests, manifest headers, static pods, extension configuration, free-form
+component settings -- and so is any URL that carries a user or a query string.
+The same masking applies to what accounts below Admin see (see "Accounts and
+roles"). The logs in the bundle are not masked.
+
 Logs are capped per stream. The **newest** bytes are kept, cut on a line
 boundary, with a first line saying how much was dropped.
 
