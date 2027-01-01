@@ -913,7 +913,9 @@ link right after unlinking, then check Settings → Accounts — your account sh
 say `single sign-on via` the provider you expect. Every link is in the audit log
 as `user.identity-link`, with the account, the provider's host and the address
 it came from (never the `sub`), and a link that was refused is there too, with
-the reason.
+the reason. Every later sign-in through the provider is there as
+`auth.oidc.login`, and every re-authentication as `auth.oidc.sudo`, refused ones
+included.
 
 **With a provider that has more users than you, that window is theirs too.**
 "Whoever completes it" means anybody your provider lets sign in to this

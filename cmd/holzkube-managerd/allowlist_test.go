@@ -83,6 +83,11 @@ func TestEveryAllowlistedActionIsAReachableRoute(t *testing.T) {
 		// OIDC callback, a GET, which the audit middleware does not record;
 		// the handler writes the record itself.
 		"user.identity-link",
+		// A sign-in and a re-authentication through the provider are written
+		// by the OIDC callback, for the same reason. The routes carry no
+		// provider here, so the table does not see them either way.
+		"auth.oidc.login",
+		"auth.oidc.sudo",
 		// Which file an automated restore took in: known only once the body
 		// has been read, so the upload's handler writes it itself.
 		"etcd.restore-snapshot-stored",
