@@ -1777,7 +1777,7 @@ describe('ImagesView — the saved schematics', () => {
 
     await waitFor(() => expect(challenges).toHaveLength(1))
     // Named, so the prompt says what it is asking about.
-    expect(challenges[0]?.action).toBe('Delete this schematic')
+    expect(challenges[0]?.action).toBe('Delete this schematic (probed-good)')
 
     // Exactly one DELETE was attempted, and no second confirmation of this
     // screen's own stood in front of it -- a second "are you sure?" trains the

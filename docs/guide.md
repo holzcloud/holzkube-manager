@@ -987,6 +987,12 @@ has not re-authenticated anybody, and accepting it would make the sudo gate a
 redirect with no proof behind it. A provider that sends no `auth_time` at all
 cannot demonstrate freshness and is refused.
 
+Nothing runs while you are at the provider. When you come back, a deletion can be
+run with one press from the window that names it; every other action, rotating a
+service account's token among them, has to be run again on its own screen, where
+its answer is shown. A rotation replayed out of sight would stop the old token
+and throw the new one away.
+
 Signing out of a provider session goes through the provider's RP-initiated
 logout. Ending only the local session leaves the provider signed in, so the next
 sign-in returns immediately -- indistinguishable, to the operator, from the

@@ -81,7 +81,7 @@ export function ClusterCard({ cluster }: { cluster: Cluster }) {
   })
 
   const forget = useMutation({
-    mutationFn: () => api.clusters.forget(cluster.id),
+    mutationFn: () => api.clusters.forget(cluster.id, cluster.name),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['clusters'] })
       void queryClient.invalidateQueries({ queryKey: ['machines'] })

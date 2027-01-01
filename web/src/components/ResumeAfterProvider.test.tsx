@@ -152,6 +152,20 @@ describe('ResumeAfterProvider', () => {
     expect(await screen.findByText(/still a member of etcd/)).toBeInTheDocument()
   })
 
+  it('offers no run button for a stored action that is not a deletion', () => {
+    // A rotation replayed from here would stop the old token and throw the new
+    // one away.
+    rememberSudoIntent('Rotate the token (ci-bot)', '/accounts', {
+      method: 'POST',
+      path: '/api/v1/service-accounts/u-9/token',
+    })
+
+    render_(<ResumeAfterProvider />)
+
+    expect(screen.queryByRole('button', { name: /run it now/i })).toBeNull()
+    expect(screen.getByText(/Go back and run it again/i)).toBeInTheDocument()
+  })
+
   it('refuses a stored replay that is not a request to this API', () => {
     // It comes out of storage the page itself wrote, but a malformed one would
     // build a request from whatever was there.

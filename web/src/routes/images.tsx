@@ -1332,7 +1332,7 @@ function SchematicDetail({
   })
 
   const remove = useMutation({
-    mutationFn: () => api.schematics.remove(id ?? ''),
+    mutationFn: () => api.schematics.remove(id ?? '', record.data?.name),
     onSuccess: async () => {
       onClose()
       await queryClient.invalidateQueries({ queryKey: ['schematics'] })

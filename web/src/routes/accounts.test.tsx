@@ -207,7 +207,7 @@ describe('the accounts table', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Unlink' }))
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
-    expect(unlink).toHaveBeenCalledWith('u2')
+    expect(unlink).toHaveBeenCalledWith('u2', 'linked')
     unlink.mockRestore()
   })
 

@@ -6,7 +6,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { api, type Problem } from '@/api'
+import { api, onSudoRequired, type Problem, type SudoChallenge } from '@/api'
 import { SESSION_QUERY_KEY } from '@/hooks/useSession'
 import { PROBLEM_BASE_URI } from '@/test/problem-fixtures'
 import { SessionExpiryWatcher, SudoDialog } from './SudoDialog'
@@ -417,5 +417,40 @@ describe('SudoDialog with an identity provider', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await expect(settled).resolves.toMatchObject({ code: 'sudo.required' })
+  })
+})
+
+/**
+ * What the refusal hands to the dialog, which is also what the banner after an
+ * identity-provider round trip works from.
+ */
+describe('the challenge a refused action carries', () => {
+  async function refused(call: () => Promise<unknown>): Promise<SudoChallenge> {
+    recordingFetch(() => problemResponse(428, 'sudo.required', 'This action is destructive.'))
+    let seen: SudoChallenge | undefined
+    onSudoRequired((challenge) => {
+      seen = challenge
+      challenge.settle(false)
+    })
+    await expect(call()).rejects.toThrow()
+    onSudoRequired(null)
+    if (seen === undefined) throw new Error('no challenge')
+    return seen
+  }
+
+  it('never offers to replay a token rotation, whose answer is the token', async () => {
+    const challenge = await refused(() => api.serviceAccounts.rotate('u-9', 'ci-bot'))
+
+    expect(challenge.replay).toBeUndefined()
+    expect(challenge.action).toBe('Rotate the token (ci-bot)')
+  })
+
+  it('offers to replay a deletion, and names what would be deleted', async () => {
+    const named = await refused(() => api.users.remove('u-9', 'old-admin'))
+    expect(named.replay).toEqual({ method: 'DELETE', path: '/api/v1/users/u-9' })
+    expect(named.action).toBe('Delete this account (old-admin)')
+
+    const machine = await refused(() => api.machines.forget('m-1', 'node-1'))
+    expect(machine.action).toBe('Forget this machine (node-1)')
   })
 })

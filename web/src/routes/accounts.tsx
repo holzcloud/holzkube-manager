@@ -278,7 +278,7 @@ function AccountActions({
   const lastAdmin = user.role === 'admin' && adminCount === 1
 
   const rotate = useMutation({
-    mutationFn: () => api.serviceAccounts.rotate(user.id),
+    mutationFn: () => api.serviceAccounts.rotate(user.id, user.username),
     onSuccess: (result) => {
       setToken(result)
       onChanged()
@@ -292,7 +292,7 @@ function AccountActions({
     },
   })
   const remove = useMutation({
-    mutationFn: () => api.users.remove(user.id),
+    mutationFn: () => api.users.remove(user.id, user.username),
     onSuccess: onChanged,
   })
 
@@ -414,7 +414,7 @@ function UnlinkSingleSignOn({
   // in through (the server ends it); a password session goes on.
   const endsThisSession = user.self && me?.sso === true
   const unlink = useMutation({
-    mutationFn: () => api.users.unlinkIdentity(user.id),
+    mutationFn: () => api.users.unlinkIdentity(user.id, user.username),
     onSuccess: () => {
       setOpen(false)
       if (endsThisSession) {
