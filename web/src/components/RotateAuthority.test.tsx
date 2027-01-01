@@ -6,9 +6,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AuthorityPreview } from '@/api'
+import type { AuthorityPreview, UserRoleName } from '@/api'
 import { api } from '@/api'
 import { RotateAuthority } from '@/components/RotateAuthority'
+import { SESSION_QUERY_KEY } from '@/hooks/useSession'
 
 /**
  * The gates in front of a certificate-authority rotation.
@@ -19,10 +20,14 @@ import { RotateAuthority } from '@/components/RotateAuthority'
  * phrase again, and these tests are about the half an operator meets first.
  */
 
-function wrap(node: ReactNode) {
+function wrap(node: ReactNode, role: UserRoleName = 'admin') {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
+      mutations: { retry: false },
+    },
   })
+  client.setQueryData(SESSION_QUERY_KEY, { role })
   return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>)
 }
 
@@ -45,6 +50,12 @@ afterEach(() => {
 })
 
 describe('rotating a cluster’s certificate authority', () => {
+  it('is not offered to an operator', () => {
+    wrap(<RotateAuthority clusterID="c-1" />, 'operator')
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
   it('reads nothing until it is asked', () => {
     const preview = vi.spyOn(api.authority, 'preview')
 

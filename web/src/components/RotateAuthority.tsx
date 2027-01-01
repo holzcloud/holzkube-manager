@@ -4,10 +4,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound } from 'lucide-react'
 import { useId, useState } from 'react'
-import { api } from '@/api'
+import { api, roleAtLeast } from '@/api'
 import { Problem } from '@/components/Problem'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SESSION_QUERY_KEY } from '@/hooks/useSession'
 
 /**
  * Rotating a cluster's Talos certificate authority.
@@ -32,12 +33,16 @@ import { Input } from '@/components/ui/input'
  * The cluster's name has to be typed, and the server checks it too. A dialog
  * protects against a misclick; the typed phrase is what makes the operator
  * name the cluster they mean.
+ *
+ * Only an admin is offered it. That is presentation: the server refuses
+ * everybody else.
  */
 export function RotateAuthority({ clusterID }: { clusterID: string }) {
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const queryClient = useQueryClient()
   const typedID = useId()
+  const me = useQuery({ queryKey: SESSION_QUERY_KEY, queryFn: api.me, retry: false })
 
   const preview = useQuery({
     queryKey: ['authority', clusterID],
@@ -56,6 +61,10 @@ export function RotateAuthority({ clusterID }: { clusterID: string }) {
       void queryClient.invalidateQueries({ queryKey: ['authority', clusterID] })
     },
   })
+
+  if (!me.data || !roleAtLeast(me.data.role, 'admin')) {
+    return null
+  }
 
   if (!open) {
     return (
