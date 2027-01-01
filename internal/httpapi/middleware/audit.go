@@ -260,10 +260,14 @@ func isCodeToken(s string) bool {
 	return true
 }
 
-// ClientIP reports the peer address. holzkube-manager binds loopback by default and
-// sits behind no proxy, so forwarded headers are deliberately not trusted:
-// honouring them would let a caller write any address it likes into the log.
+// ClientIP reports who is calling: the peer address, unless the connection
+// comes from a proxy the operator named and TrustedProxy took the address from
+// what that proxy appended. No other forwarded header is believed: honouring one
+// would let a caller write any address it likes into the log.
 func ClientIP(r *http.Request) string {
+	if ip, ok := ForwardedClient(r); ok {
+		return ip
+	}
 	host := r.RemoteAddr
 	for i := len(host) - 1; i >= 0; i-- {
 		if host[i] == ':' {

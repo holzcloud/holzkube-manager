@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -337,6 +338,10 @@ type Deps struct {
 	// means no request is ever opened by one.
 	WallLinkValid func(ctx context.Context, token string) bool
 
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed.
+	// Empty, the default, believes none.
+	TrustedProxies []netip.Prefix
+
 	// StreamKeepAlive is how often an open event stream writes a comment frame
 	// and checks that what it was opened with is still valid. Zero is the
 	// default; a test shortens it.
@@ -380,6 +385,11 @@ func peerIsLoopback(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
+	}
+	// A trusted proxy on this machine connects from loopback on behalf of
+	// somebody who does not.
+	if client, ok := middleware.ForwardedClient(r); ok {
+		host = client
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
@@ -488,6 +498,8 @@ func New(d Deps) http.Handler {
 			WriteInternal(w, r, d.Logger, err)
 		}),
 		middleware.RequestID(),
+		// Before the log and everything that counts by address.
+		middleware.TrustedProxy(d.TrustedProxies),
 		middleware.Log(d.Logger),
 		middleware.Session(d.Auth.Sessions()),
 		// Beside the session loader rather than inside it: a token and a

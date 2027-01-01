@@ -150,9 +150,11 @@ with cheaper parameters is upgraded on the next successful login, which is the
 only moment the cleartext exists.
 
 **Online password guessing.** Failures from one source address make the next
-attempt wait: 250 ms, doubling, stopping at 30 s. The source is the peer address
-and never a forwarded header, because honouring one would let a guesser reset
-their own counter on every attempt. There is deliberately no lockout and no
+attempt wait: 250 ms, doubling, stopping at 30 s. The source is the peer address.
+A forwarded header is believed only from a reverse proxy the operator named with
+`--trusted-proxy`, and then only the entry that proxy appended; from anybody
+else, honouring one would let a guesser reset their own counter on every
+attempt. There is deliberately no lockout and no
 counter that survives the wait — with exactly one account, any state that can
 refuse the operator is a state they can be stranded in, and every way out of it
 is a second way in for somebody else.

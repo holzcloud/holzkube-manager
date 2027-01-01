@@ -878,6 +878,7 @@ func run(args []string) error {
 		AllowedHosts:   allowedHosts(cfg),
 		OIDC:           provider,
 		IsSSOOnly:      ssoOnly(cfg),
+		TrustedProxies: cfg.TrustedProxies,
 		LocalSignInURL: localSignInIfEnabled(cfg),
 		WallLinkValid: func(ctx context.Context, token string) bool {
 			_, err := authSvc.AuthenticateWallLink(ctx, token)

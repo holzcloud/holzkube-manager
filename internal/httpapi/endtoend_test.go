@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"slices"
@@ -115,6 +116,12 @@ type harnessConfig struct {
 	logTo                io.Writer
 	dryRun               bool
 	streamKeepAlive      time.Duration
+	trustedProxies       []netip.Prefix
+}
+
+// withTrustedProxies names the proxies whose forwarded address is believed.
+func withTrustedProxies(p ...netip.Prefix) harnessOpt {
+	return func(c *harnessConfig) { c.trustedProxies = p }
 }
 
 // withStreamKeepAlive shortens the interval at which an open stream is kept
@@ -366,6 +373,7 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 	}
 	deps.TalosMode.DryRun = cfg.dryRun
 	deps.StreamKeepAlive = cfg.streamKeepAlive
+	deps.TrustedProxies = cfg.trustedProxies
 	h2 := &harness{}
 
 	var inv *inventory.Service
