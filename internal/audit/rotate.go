@@ -21,6 +21,7 @@ package audit
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"errors"
@@ -323,8 +324,8 @@ func readFileLocated(path string) ([]located, error) {
 		if line == "" {
 			continue
 		}
-		var rec Record
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+		rec, err := decodeLine([]byte(line))
+		if err != nil {
 			return nil, fmt.Errorf("audit: decode %s line %d: %w", filepath.Base(path), at, err)
 		}
 		out = append(out, located{Record: rec, Line: at})
@@ -333,4 +334,21 @@ func readFileLocated(path string) ([]located, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// decodeLine reads one line of a day file.
+//
+// Numbers are kept as the literal that was written. A record may carry a number
+// a caller sent, and decoding into float64 refuses one such as 1e999 -- which
+// refused the whole archive, at every start. It also rendered a number back in
+// another spelling than the one the hash was taken over.
+func decodeLine(line []byte) (Record, error) {
+	var rec Record
+	if !json.Valid(line) {
+		// Unmarshal's message, which says where the line stops making sense.
+		return rec, json.Unmarshal(line, &rec)
+	}
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.UseNumber()
+	return rec, dec.Decode(&rec)
 }
