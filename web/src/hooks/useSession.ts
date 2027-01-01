@@ -99,8 +99,15 @@ export function useSession(): Session {
       }
       await api.logout()
     },
-    onSettled: async () => {
-      queryClient.setQueryData(SESSION_QUERY_KEY, undefined)
+    // Everything cached was read with this session and must not be shown to
+    // whoever signs in next on this screen. Invalidating keeps the data and
+    // only marks it stale, so the cache is cleared.
+    onSuccess: () => {
+      queryClient.clear()
+    },
+    // A sign-out that failed may have left the session standing: ask again
+    // rather than guess.
+    onError: async () => {
       await queryClient.invalidateQueries()
     },
   })
