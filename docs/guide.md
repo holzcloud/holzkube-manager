@@ -1961,6 +1961,10 @@ it for five minutes and then not at all.
   or refusing the delete; the machine stays listed here until you forget it by
   hand.
 
+A machine belongs to one cluster at a time. Adopting a cluster, adding a node
+by address and provisioning all refuse a machine another stored cluster has,
+whatever the node says about itself: forget the machine, or that cluster, first.
+
 ### Cluster templates
 
 A cluster described in one file, with its nodes chosen by machine class rather

@@ -40,6 +40,12 @@ func (s *Service) recordMachine(
 		return model.Machine{}, talos.ErrNoMachineIdentity
 	}
 
+	// Asked before anything is written: a node that belongs to another cluster
+	// must not even cost that cluster's records their address.
+	if err := s.CheckOwnership(ctx, cluster, facts.UUID); err != nil {
+		return model.Machine{}, err
+	}
+
 	now := s.deps.Now().UTC()
 
 	if addr != "" {
@@ -115,6 +121,41 @@ func (s *Service) recordMachine(
 
 	return model.Machine{}, fmt.Errorf("%w: the record for machine %s changed under %d successive attempts",
 		store.ErrConflict, facts.UUID, writeAttempts)
+}
+
+// CheckOwnership refuses to file a machine under a cluster while another one
+// has it.
+//
+// What a node says about itself, and what a membership list says about its
+// members, is the word of whoever runs the node that was dialled. Taken on
+// trust, adopting or adding a node that answers with somebody else's UUID would
+// move that machine, and everything that decides access by its cluster with it.
+// So a machine moves only after it, or its cluster, has been forgotten.
+//
+// A record whose cluster no longer exists is nobody's claim.
+func (s *Service) CheckOwnership(ctx context.Context, cluster model.ClusterID, id model.MachineID) error {
+	if cluster == "" {
+		return nil
+	}
+	rec, err := s.deps.Store.Machines().Get(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if rec.Cluster == "" || rec.Cluster == cluster {
+		return nil
+	}
+	owner, err := s.deps.Store.Clusters().Get(ctx, rec.Cluster)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: machine %s is a node of cluster %q; forget the machine there first",
+		ErrAlreadyAdopted, id, owner.Name)
 }
 
 // evictAddressHolders marks every other machine that claims addr as no longer

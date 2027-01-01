@@ -360,6 +360,7 @@ func run(args []string) error {
 		// The old baseline of a machine goes right before the new configuration
 		// is written to it. Inside the literal, like Drift below.
 		ForgetConfig:     drift.Forget,
+		CheckOwnership:   inv.CheckOwnership,
 		Dialer:           dialer,
 		Mode:             talosMode,
 		MaintenanceCreds: maintenanceCreds,

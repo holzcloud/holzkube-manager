@@ -73,6 +73,11 @@ type Deps struct {
 	// Record files the new machine in the inventory once it answers.
 	Record func(ctx context.Context, cluster model.ClusterID, addr string, controlPlane bool) error
 
+	// CheckOwnership refuses a machine another cluster still has. Without it the
+	// configuration is written and only the filing afterwards is refused.
+	// Optional: nil means nothing is asked.
+	CheckOwnership func(ctx context.Context, cluster model.ClusterID, id model.MachineID) error
+
 	// Bootstrapper owns the etcd lease.
 	Bootstrapper *Bootstrapper
 
@@ -111,6 +116,12 @@ func steps(d Deps, req Request) []jobs.Step {
 		{
 			Name: "confirm this is the right machine",
 			Do: func(ctx context.Context, job *model.Job) error {
+				if d.CheckOwnership != nil {
+					if err := d.CheckOwnership(ctx, req.Cluster, req.UUID); err != nil {
+						return err
+					}
+				}
+
 				// The identity check. It reconnects and reads the UUID rather
 				// than trusting what the wizard saw: between the operator
 				// reading the screen and this running, a DHCP lease can move.
@@ -128,6 +139,13 @@ func steps(d Deps, req Request) []jobs.Step {
 		{
 			Name: "apply the configuration",
 			Do: func(ctx context.Context, job *model.Job) error {
+				// Asked again here, because this step can be retried on its own.
+				if d.CheckOwnership != nil {
+					if err := d.CheckOwnership(ctx, req.Cluster, req.UUID); err != nil {
+						return err
+					}
+				}
+
 				raw, err := buildConfig(ctx, d, req)
 				if err != nil {
 					return err

@@ -361,6 +361,15 @@ func (s *Service) adoptMembers(ctx context.Context, cc *talos.ClusterClient, clu
 		}
 
 		if _, err := s.recordMachine(ctx, cluster.ID, memberFacts, addr, role); err != nil {
+			// One member somebody else has must not cost the others their
+			// record.
+			if errors.Is(err, ErrAlreadyAdopted) {
+				s.deps.Logger.Warn("a member of the adopted cluster belongs to another cluster, so it is left there",
+					slog.String("cluster", string(cluster.ID)),
+					slog.String("hostname", m.Hostname),
+					slog.Any("error", err))
+				continue
+			}
 			return err
 		}
 	}
