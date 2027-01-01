@@ -90,6 +90,16 @@ type Route struct {
 	// a role.
 	MinRole model.UserRole
 
+	// SudoToRead puts the sudo window in front of a route that destroys nothing
+	// and hands out something that works without this product: a talosconfig, a
+	// kubeconfig, an etcd database, a support bundle. A stolen session cookie
+	// would otherwise take away a credential that outlives the session.
+	//
+	// It is not Destructive, and differs from it in two ways: nothing is held
+	// back, so a Streaming route may carry it, and a download does not extend
+	// the window. A bearer token satisfies it, as it does the other.
+	SudoToRead bool
+
 	// Action is the stable audit token for this route, e.g. "auth.login".
 	// A mutating route without one would execute unlogged.
 	Action string
@@ -597,14 +607,16 @@ func (d Deps) wrapRoute(rt Route) http.Handler {
 		// What replaces the window is the token itself: it is per account, it
 		// is rotatable, and every use of it is in the audit archive under that
 		// account's name.
-		middleware.Sudo(rt.Destructive,
+		middleware.Sudo(rt.Destructive || rt.SudoToRead,
 			func(r *http.Request) bool {
 				if tokenAuthenticated(r) {
 					return true
 				}
 				return d.Auth.IsSudoOpen(r.Context(), d.SudoWindow)
 			},
-			func(r *http.Request) {
+			// A nil touch is what keeps a download from being buffered, and
+			// from extending the window.
+			touchAfter(rt.Destructive, func(r *http.Request) {
 				// Nothing to touch on a token request: there is no session to
 				// stamp, and writing one would be the request creating the
 				// session it deliberately does not have.
@@ -612,12 +624,21 @@ func (d Deps) wrapRoute(rt Route) http.Handler {
 					return
 				}
 				d.Auth.TouchSudoWindow(r.Context())
-			},
+			}),
 			func(w http.ResponseWriter, r *http.Request) {
 				WriteProblem(w, r, SudoRequired())
 			}),
 	)
 	return inner(rt.Handler)
+}
+
+// touchAfter is the window refresh of a performed destructive action, and nil
+// for everything else.
+func touchAfter(destructive bool, touch func(*http.Request)) func(*http.Request) {
+	if !destructive {
+		return nil
+	}
+	return touch
 }
 
 // anonLimit bounds the routes anyone can call that leave a permanent trace:

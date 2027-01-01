@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Download } from 'lucide-react'
 import { useId, useState } from 'react'
 import { api } from '@/api'
+import { DownloadLink } from '@/components/DownloadLink'
 import { Problem } from '@/components/Problem'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -270,14 +271,15 @@ export function BackupsPanel({ cluster }: { cluster: string }) {
                         {s.sha256 ? s.sha256.slice(0, 16) : 'not recorded'}
                       </TableCell>
                       <TableCell>
-                        <a
+                        <DownloadLink
                           className="inline-flex items-center gap-1 text-sm underline max-md:min-h-11"
+                          what={`etcd snapshot from ${formatDateTime(s.taken_at)}`}
                           href={api.backups.downloadURL(cluster, s.id)}
                           aria-label={`Download the snapshot from ${formatDateTime(s.taken_at)}`}
                         >
                           <Download aria-hidden="true" className="size-4" />
                           Download
-                        </a>
+                        </DownloadLink>
                       </TableCell>
                     </TableRow>
                   ))}

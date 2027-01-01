@@ -9,6 +9,7 @@ import { api, type Cluster } from '@/api'
 import { ClusterScalePanel } from '@/components/ClusterScale'
 import { ClusterTemplatePanel } from '@/components/ClusterTemplate'
 import { ConfigDriftRow } from '@/components/ConfigDriftRow'
+import { DownloadLink } from '@/components/DownloadLink'
 import { NodeCertificatesRow } from '@/components/NodeCertificates'
 import { PowerMenu } from '@/components/PowerMenu'
 import { RenewCertificate } from '@/components/RenewCertificate'
@@ -205,13 +206,14 @@ export function ClusterCard({ cluster }: { cluster: Cluster }) {
         </dl>
 
         <div className="flex flex-wrap gap-x-5 gap-y-1">
-          <a
+          <DownloadLink
+            what={`talosconfig of ${cluster.name}`}
             href={api.clusters.talosconfigPath(cluster.id)}
             className="inline-flex items-center text-sm underline max-md:min-h-11"
             title="An admin client configuration for talosctl. The certificate in it is minted on demand and is not the one holzkube-manager dials with, so losing your copy does not affect this instance's access."
           >
             Download a talosconfig
-          </a>
+          </DownloadLink>
 
           {/*
             The answer to "how do I run kubectl against this", which this
@@ -223,13 +225,14 @@ export function ClusterCard({ cluster }: { cluster: Cluster }) {
             is the one download here that is audited, because what comes back
             is system:masters on the cluster.
           */}
-          <a
+          <DownloadLink
+            what={`kubeconfig of ${cluster.name}`}
             href={api.clusters.kubeconfigPath(cluster.id)}
             className="inline-flex items-center text-sm underline max-md:min-h-11"
             title="Admin credentials for this cluster's Kubernetes, rendered by a control-plane node. It is system:masters and it is not revocable from here — a Kubernetes CA rotation is what withdraws it. The request is recorded in the audit log."
           >
             Download a kubeconfig
-          </a>
+          </DownloadLink>
 
           {/*
             The support bundle's way in. The route was built on the argument
@@ -243,13 +246,14 @@ export function ClusterCard({ cluster }: { cluster: Cluster }) {
             and changes nothing. What it is worth saying is what is *in* it,
             because the operator is about to send it to somebody.
           */}
-          <a
+          <DownloadLink
+            what={`support bundle of ${cluster.name}`}
             href={api.clusters.supportBundlePath(cluster.id)}
             className="inline-flex items-center text-sm underline max-md:min-h-11"
             title="One archive with what somebody debugging this cluster would otherwise collect by hand: per node the facts, services, versions, disks, links, extensions, etcd status, recent logs and the machine configuration with every secret removed — plus the audit tail. Nodes that do not answer are listed with the reason rather than left out."
           >
             Download a support bundle
-          </a>
+          </DownloadLink>
         </div>
 
         <div className="flex flex-wrap items-start gap-2">

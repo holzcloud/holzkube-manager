@@ -170,6 +170,7 @@ func upgradeRoutes(d httpapi.Deps) []httpapi.Route {
 			RequiresSession: true,
 			MinRole:         model.RoleAdmin,
 			AuditRead:       true,
+			SudoToRead:      true,
 			Streaming:       true,
 			Action:          "etcd.snapshot",
 			Handler:         handler(etcdSnapshot(d)),

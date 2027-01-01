@@ -51,7 +51,7 @@ clients may branch on. **Codes never change.** They are the contract.
 | `method-not-allowed` | 405 | `method.*` | the path exists, the method does not |
 | `conflict` | 409 | `store.conflict`, `setup.already-completed` | `rev` CAS clash, or setup is already complete |
 | `unsupported-media-type` | 415 | `media.*` | mutating route without a JSON body |
-| `sudo-required` | 428 | `sudo.required` | destructive route, sudo window expired or never opened |
+| `sudo-required` | 428 | `sudo.required` | destructive route or credential download, sudo window expired or never opened |
 | `rate-limited` | 429 | `ratelimit.*` | login delay is in effect; `Retry-After` is set |
 | `internal` | 500 | `internal.*` | unexpected failure; **only `instance`, never a detail** |
 | `upstream` | 502 | `upstream.*` | a dependency outside this process did not answer, or answered with a refusal |
@@ -147,11 +147,18 @@ The re-authentication routes:
 | Method | Path | Destructive | RequiresSession | Request | Response |
 |---|---|---|---|---|---|
 | `POST` | `/api/v1/auth/sudo` | false | true | `{"password"}` | `204`, opens the sudo window |
+| `GET` | `/api/v1/auth/sudo` | false | true | — | `204` while the window is open (or for a token), `428 sudo.required` otherwise. A page asks before it starts a download |
 | `POST` | `/api/v1/account/password` | **`Destructive: true`** | true | `{"current_password","new_password"}` | `204` |
 
 `POST /api/v1/account/password` is `Destructive: true` because it changes the
 credential guarding cluster PKI. It therefore requires an open sudo window and
 answers `428` `sudo.required` otherwise.
+
+Five reads need the same window although they destroy nothing, because what they
+answer with works without this instance:
+`GET /api/v1/clusters/{id}/talosconfig`, `.../kubeconfig`, `.../etcd/snapshot`,
+`.../backups/{name}` and `.../support-bundle`. A download does not extend the
+window. A service-account token satisfies it, as on a destructive route.
 
 ### Status codes on the mutating path
 

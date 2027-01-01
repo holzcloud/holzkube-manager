@@ -587,7 +587,7 @@ func SudoRequired() *Problem {
 		Type:   TypeSudoRequired,
 		Title:  "Re-authentication required",
 		Status: http.StatusPreconditionRequired,
-		Detail: "This action is destructive and requires a recent re-authentication.",
+		Detail: "This action requires a recent re-authentication.",
 		Code:   "sudo.required",
 	}
 }

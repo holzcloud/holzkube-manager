@@ -66,6 +66,7 @@ func backupRoutes(d httpapi.Deps) []httpapi.Route {
 			RequiresSession: true,
 			MinRole:         model.RoleAdmin,
 			AuditRead:       true,
+			SudoToRead:      true,
 			Streaming:       true,
 			Action:          "etcd.backup-download",
 			Handler:         handler(backupDownload(d)),

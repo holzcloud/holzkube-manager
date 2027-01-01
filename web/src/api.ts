@@ -666,6 +666,15 @@ const ACTION_LABELS: ReadonlyArray<{
   because?: string
 }> = [
   { match: /^\/api\/v1\/account\/password$/, action: 'Change the operator password' },
+  // The question a download asks before it navigates; see DownloadLink. The
+  // POST to the same path is the password itself and never raises the prompt.
+  {
+    match: /^\/api\/v1\/auth\/sudo$/,
+    action: 'Download',
+    because:
+      'hands out something that works without holzkube-manager, so it asks for your password ' +
+      'again before the file is sent',
+  },
   { match: /^\/api\/v1\/schematics\/[^/]+$/, action: 'Delete this schematic' },
   // The routes an operator actually meets this prompt on. Without a label the
   // dialog and the banner both say "This destructive action", which is true and
@@ -3888,6 +3897,15 @@ export const api = {
         interceptSudo: false,
       },
     )
+  },
+
+  /**
+   * Resolves once the sudo window is open, through the password prompt if it is
+   * not. It is asked before a download starts: the download is a navigation,
+   * which has no way to answer a refusal with a dialog.
+   */
+  confirmDownload: async (what: string): Promise<void> => {
+    await send('GET', '/api/v1/auth/sudo', undefined, { target: what })
   },
 
   changePassword: async (currentPassword: string, newPassword: string): Promise<void> => {

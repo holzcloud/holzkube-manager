@@ -92,6 +92,19 @@ func AuthRoutes(d httpapi.Deps) []httpapi.Route {
 			Handler:         handler(func(w http.ResponseWriter, r *http.Request) { me(d, w, r) }),
 		},
 		{
+			// Asks whether the window is open, and changes nothing. A download
+			// is a navigation, which cannot answer a 428 with a password
+			// dialog; the page asks here first and navigates once this says yes.
+			Method:          http.MethodGet,
+			Pattern:         "/api/v1/auth/sudo",
+			RequiresSession: true,
+			MinRole:         model.RoleReader,
+			SudoToRead:      true,
+			Handler: handler(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}),
+		},
+		{
 			Method:  http.MethodPost,
 			Pattern: "/api/v1/auth/sudo",
 

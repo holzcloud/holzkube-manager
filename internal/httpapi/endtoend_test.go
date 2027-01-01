@@ -597,6 +597,7 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 		handlers.PowerRoutes(deps),
 		handlers.HistoryRoutes(deps),
 		handlers.HostRoutes(deps),
+		handlers.SupportRoutes(deps),
 	)
 
 	srv := httptest.NewTLSServer(httpapi.New(deps))
