@@ -294,6 +294,13 @@ func (h *Hub) Subscribe(name Topic, afterID uint64) (<-chan Item, func(), error)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	// A position past the newest event belongs to an earlier life of this
+	// topic, which was dropped since. Honoured, it would hide everything until
+	// the new count caught up with the old one.
+	if afterID > t.lastID {
+		afterID = 0
+	}
+
 	sub := &subscription{
 		// Sized to hold the replay plus the live buffer, so that a subscriber
 		// is not already behind at the moment it connects.
@@ -416,6 +423,22 @@ func (h *Hub) Drop(name Topic) {
 		return
 	}
 	t.closeAll()
+}
+
+// DropIdle forgets a topic and its buffer if nobody is subscribed to it.
+func (h *Hub) DropIdle(name Topic) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	t, ok := h.topics[name]
+	if !ok {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.subs) == 0 {
+		delete(h.topics, name)
+	}
 }
 
 // Close shuts the hub down and closes every subscriber channel.

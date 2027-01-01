@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -73,6 +74,10 @@ func (s Source) Topic() streamhub.Topic {
 	return streamhub.Topic(string(KindLogs) + ":" + string(s.Machine) + ":" + s.Service)
 }
 
+// serviceName is the shape of a Talos service name, extensions included. What
+// a client sends here becomes a key held in memory and a request to a node.
+var serviceName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+
 // ParseTopic reads a topic back into a source.
 //
 // A client names the topics it wants, so this is parsing input: an unknown
@@ -89,6 +94,9 @@ func ParseTopic(t streamhub.Topic) (Source, error) {
 	case len(parts) == 3 && parts[0] == string(KindLogs):
 		if parts[1] == "" || parts[2] == "" {
 			return Source{}, errors.New("nodestream: logs topic names no machine or no service")
+		}
+		if !serviceName.MatchString(parts[2]) {
+			return Source{}, errors.New("nodestream: logs topic names no service a node could have")
 		}
 		return Source{Machine: model.MachineID(parts[1]), Kind: KindLogs, Service: parts[2]}, nil
 	default:
@@ -246,6 +254,7 @@ func (m *Manager) Acquire(ctx context.Context, src Source) (func(), error) {
 	go func() {
 		defer m.wg.Done()
 		m.run(readCtx, src)
+		m.discard(topic)
 	}()
 
 	return func() { m.release(topic) }, nil
@@ -265,6 +274,11 @@ func (m *Manager) release(topic streamhub.Topic) {
 	}
 	r.idleSince = time.Now()
 	linger := m.deps.Linger
+	// A topic that never carried a line has nothing worth keeping warm, and
+	// one that names a service no node has is never anything else.
+	if seen := m.replays[topic]; seen == nil || seen.empty() {
+		linger = 0
+	}
 	m.mu.Unlock()
 
 	// The linger is a timer and not a sleep inside the lock: a panel reopening
@@ -280,6 +294,20 @@ func (m *Manager) release(topic streamhub.Topic) {
 		delete(m.readers, topic)
 		r.cancel()
 	})
+}
+
+// discard forgets a topic whose reader has stopped: the hub's buffer and the
+// memory of what it carried. Both would otherwise stay for every name anybody
+// ever asked for. Reopening it reads the node's log from its start again.
+func (m *Manager) discard(topic streamhub.Topic) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if _, again := m.readers[topic]; again {
+		return
+	}
+	delete(m.replays, topic)
+	m.deps.Hub.DropIdle(topic)
 }
 
 // run is one topic's reader. It reconnects until its context is cancelled.
@@ -401,9 +429,8 @@ func (b *lineBuffer) add(chunk string) string {
 // rest is the line still waiting for its end.
 func (b *lineBuffer) rest() string { return b.partial }
 
-// replayFor is the memory of what a topic has carried. It outlives the topic's
-// reader, as the hub's own memory of the topic does: a panel reopened later is
-// shown what the hub kept and then only what is new.
+// replayFor is the memory of what a topic has carried. It lasts as long as the
+// topic's reader, as the hub's own memory of the topic does.
 func (m *Manager) replayFor(topic streamhub.Topic) *replay {
 	m.mu.Lock()
 	defer m.mu.Unlock()

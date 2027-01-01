@@ -17,6 +17,7 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
 	"github.com/holzcloud/holzkube-manager/internal/inventory"
+	"github.com/holzcloud/holzkube-manager/internal/model"
 	"github.com/holzcloud/holzkube-manager/internal/nodestream"
 	"github.com/holzcloud/holzkube-manager/internal/store/fsstore"
 	"github.com/holzcloud/holzkube-manager/internal/streamhub"
@@ -96,6 +97,14 @@ func newStreamHarness(t *testing.T) *inventoryHarness {
 
 	h := newHarness(t,
 		withInventory(func(st *fsstore.Store) *inventory.Service {
+			// The machines the topics below name: the stream refuses others.
+			// They have no address, so no node is reached for them.
+			for _, n := range []string{"1", "a", "b", "c"} {
+				id := model.MachineID("00000000-0000-4000-8000-00000000000" + n)
+				if _, err := st.Machines().Put(context.Background(), model.Machine{ID: id}); err != nil {
+					t.Fatalf("seed machine: %v", err)
+				}
+			}
 			return inventory.New(inventory.Deps{
 				Store:  st,
 				Dialer: talos.NewDirectDialer(sim.Port()),
@@ -214,7 +223,7 @@ func TestOneConnectionCarriesSeveralTopics(t *testing.T) {
 
 	// Read until both topics have appeared rather than a fixed count. Both
 	// topics also carry connection-state events from their readers -- neither
-	// machine is in the inventory, so both report that they cannot connect --
+	// machine has an address, so both report that they cannot connect --
 	// and a fixed count can be filled entirely by one topic's state chatter
 	// before the other's line arrives.
 	var frames []sseFrame
@@ -381,5 +390,24 @@ func TestTopicRoundTrip(t *testing.T) {
 		if _, err := nodestream.ParseTopic(streamhub.Topic(bad)); err == nil {
 			t.Errorf("ParseTopic(%q) accepted a topic that is not one", bad)
 		}
+	}
+}
+
+// TestATopicForAnUnknownMachineIsRefused: a reader for an invented machine is
+// a buffer and a retry loop for a name nobody owns.
+func TestATopicForAnUnknownMachineIsRefused(t *testing.T) {
+	h := newStreamHarness(t)
+
+	for query, want := range map[string]int{
+		"dmesg:00000000-0000-4000-8000-0000000000ff":                  http.StatusNotFound,
+		"logs:00000000-0000-4000-8000-000000000001:No%20Such%20Thing": http.StatusBadRequest,
+	} {
+		resp, _ := h.openStream(t, "?topic="+query, "")
+		if resp.StatusCode != want {
+			t.Errorf("%s: %d, want %d", query, resp.StatusCode, want)
+		}
+	}
+	if got := h.hub.Topics(); len(got) != 0 {
+		t.Errorf("refused topics were kept: %v", got)
 	}
 }

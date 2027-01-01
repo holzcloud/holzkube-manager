@@ -48,6 +48,14 @@ func (r *replay) begin() int {
 	return r.pass
 }
 
+// empty reports whether the topic has carried no line.
+func (r *replay) empty() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return len(r.order) == 0
+}
+
 // fresh reports whether a line is new to the topic, and remembers it.
 //
 // A line matches only one an earlier stream delivered, and each of those only
