@@ -18,6 +18,14 @@
 # no build provenance (there is no CI run to attest); the signature is its
 # anchor, and verify-release.py is run with --local at the end.
 #
+# The release key should have a passphrase (ssh-keygen -p -f KEY), so that the
+# file alone signs nothing: the gates and the build run other people's code as
+# the same user. The script then asks for it when the build is done, which needs
+# a terminal. It signs through ssh-agent instead when the agent already holds
+# the key; that is convenient and weaker, because code run during the release
+# can ask the agent to sign too. `ssh-add -c` (confirm every use) or not loading
+# it at all avoids that.
+#
 # HKM_RELEASE_KEY  private key, default ~/.config/holzkube-manager-release/release-signing
 # HKM_REPO         owner/name, default read from the origin remote
 # HKM_RELEASE_LOGS where each run's output is kept, default
@@ -39,8 +47,24 @@ done
 # The key on disk must be the one the update script trusts, or the host would
 # refuse the release this run produces.
 want=$(sed -n "s/^RELEASE_SIGNER_KEY='\(ssh-ed25519 [A-Za-z0-9+\/=]*\)'.*/\1/p" deploy/holzkube-manager-update.sh)
-have=$(ssh-keygen -y -f "$KEY" | awk '{print $1" "$2}')
-[[ -n $want && $want == "$have" ]] || { echo "the release key does not match RELEASE_SIGNER_KEY in the update script" >&2; exit 1; }
+# Compared by fingerprint, which ssh-keygen reads without the passphrase. The
+# signature is verified against the trusted key again before anything is public.
+want_fp=$(ssh-keygen -l -f - <<<"$want" 2>/dev/null | awk '{print $2}') || want_fp=""
+have_fp=$(ssh-keygen -l -f "$KEY" | awk '{print $2}') || have_fp=""
+[[ -n $want_fp && $want_fp == "$have_fp" ]] || { echo "the release key does not match RELEASE_SIGNER_KEY in the update script" >&2; exit 1; }
+
+# Whether signing can work is settled here, not after the gates and the build.
+agent_keys=$(ssh-add -L 2>/dev/null) || agent_keys=""
+if ssh-keygen -y -P '' -f "$KEY" >/dev/null 2>&1; then
+  echo "warning: the release key has no passphrase; set one with: ssh-keygen -p -f $KEY" >&2
+elif [[ $agent_keys == *"${want#* }"* ]]; then
+  echo "signing with the release key held by ssh-agent"
+elif [[ ${SSH_ASKPASS_REQUIRE:-} == force ]] || (: </dev/tty) 2>/dev/null; then
+  echo "the release key has a passphrase; it is asked for when the build is done"
+else
+  echo "the release key has a passphrase and there is no terminal to ask for it: run this in a terminal, or load the key first with: ssh-add $KEY" >&2
+  exit 1
+fi
 
 [[ $(git rev-parse --abbrev-ref HEAD) == main ]] || { echo "not on main" >&2; exit 1; }
 [[ -z $(git status --porcelain) ]] || { echo "working tree not clean" >&2; exit 1; }
@@ -93,7 +117,10 @@ python3 .github/release-notes.py "$TAG" /tmp/hkm-tag-annotation > /tmp/hkm-relea
 # Build only; publishing is done below with gh, after signing.
 goreleaser release --clean --skip=publish --release-notes=/tmp/hkm-release-notes.md
 
-ssh-keygen -Y sign -q -f "$KEY" -n holzkube-manager-release dist/checksums.txt
+ssh-keygen -Y sign -q -f "$KEY" -n holzkube-manager-release dist/checksums.txt || {
+  echo "signing checksums.txt failed (a wrong passphrase, or the agent refused). Nothing has been published; run this again, or load the key first with: ssh-add $KEY" >&2
+  exit 1
+}
 
 # Check what will be uploaded before it is public.
 signers=$(mktemp); printf 'holzkube-manager-release %s\n' "$want" > "$signers"

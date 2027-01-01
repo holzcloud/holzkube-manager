@@ -231,6 +231,11 @@ Two more that are not in the five but are worth knowing:
   `checksums.txt` with the release key (the one whose public half is
   `RELEASE_SIGNER_KEY` in the update script), tags, uploads with `gh` and runs
   `verify-release.py --local`. Hosts install nothing that is not signed.
+- Give the release key a passphrase (`ssh-keygen -p -f <key>`): the gates and
+  the build run third-party code as the same user, and an unprotected key file
+  is theirs to read. The script asks for it at signing time, so run it in a
+  terminal. A key already loaded in `ssh-agent` is used without asking, but
+  while it is loaded that code can have the agent sign as well.
 - `task release:snapshot` builds the cross-compiled archives locally without
   tagging or publishing. Run it if you touch `.goreleaser.yaml`, the build flags
   or anything that could pull in cgo — `CGO_ENABLED=0` is what lets one machine
