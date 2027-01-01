@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -60,6 +61,10 @@ type Logger struct {
 	// repeated full re-read that audit writes queue behind. A zero at means
 	// nothing has been verified yet.
 	lastVerify verdict
+
+	// write puts a line into the file. It is a field so a test can make it
+	// fail part way.
+	write func(*os.File, []byte) (int, error)
 
 	closed bool
 }
@@ -106,6 +111,10 @@ func open(dir string, now func() time.Time) (*Logger, error) {
 		now:      now,
 		lastHash: Genesis,
 		pending:  make(map[uint64]Record),
+		write:    (*os.File).Write,
+	}
+	if err := setAsideTornLine(l.dir); err != nil {
+		return nil, fmt.Errorf("audit: set aside a half-written line: %w", err)
 	}
 	if err := l.resume(); err != nil {
 		return nil, err
@@ -212,7 +221,16 @@ func (l *Logger) append(rec Record) (Record, error) {
 		return Record{}, fmt.Errorf("audit: encode record: %w", err)
 	}
 
-	if _, err := l.file.Write(line.Bytes()); err != nil {
+	size, err := l.file.Seek(0, io.SeekEnd)
+	if err != nil {
+		return Record{}, fmt.Errorf("audit: append record: %w", err)
+	}
+	if _, err := l.write(l.file, line.Bytes()); err != nil {
+		// A full disk takes part of a line and refuses the rest. Left there,
+		// the next record would be written onto the end of it.
+		if cut := l.file.Truncate(size); cut != nil {
+			err = errors.Join(err, cut)
+		}
 		return Record{}, fmt.Errorf("audit: append record: %w", err)
 	}
 	// fsync per record. The volume is a handful per minute at most, and an
