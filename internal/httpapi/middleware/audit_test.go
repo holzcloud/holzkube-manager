@@ -35,7 +35,7 @@ type recorder struct {
 	failWith error
 }
 
-func (r *recorder) Attempt(_ context.Context, action, srcIP string, params map[string]any) (uint64, error) {
+func (r *recorder) Attempt(_ context.Context, action, srcIP string, _ audit.Target, params map[string]any) (uint64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.failWith != nil {

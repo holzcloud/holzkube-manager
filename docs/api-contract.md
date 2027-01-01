@@ -355,6 +355,13 @@ allowlist lives in `internal/audit/redact.go`; adding a parameter to a later
 action requires adding it there on purpose. There is no list of forbidden
 fields, because such a list forgets the next secret.
 
+`cluster_id` and `machine_id` are the cluster and the node the request path
+names, on the intent and the outcome alike. Other path values -- a namespace, a
+pod, a job, an etcd member -- are in `params` as `path_namespace`, `path_pod`,
+`path_job`, `path_member` and so on. All are written by the server from the path,
+after redaction, so a body cannot decide them. Records written before this have
+the two columns empty.
+
 `params` also carries `request_id`, the same id as `X-Request-Id` and as the
 `instance` of any problem response — the record's field set is closed, so
 server-side context belongs in `params` rather than in a new column.
@@ -4578,9 +4585,7 @@ the server computes it, the interface only shows it.
 is `params.machine`, written by the server from the path after the redaction, so
 a body key `machine` does not decide it, and any other body key stands as
 `<redacted>`; the digest is a hash, harmless, and says which state was declared
-right. (Before this action a record of an HTTP route carried no node at all:
-`machine_id` is empty on it, because the node is only in the URL, which is not
-kept.)
+right. The node is in `machine_id` as well, as on every node route.
 
 ### Metrics
 
