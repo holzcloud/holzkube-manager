@@ -28,6 +28,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,7 +88,20 @@ var (
 	wordShape   = regexp.MustCompile(`[a-z0-9]+(?:-[a-z0-9]+)*`)
 	macShape    = regexp.MustCompile(`[0-9a-f]{2}(?::[0-9a-f]{2}){5}`)
 	homeShape   = regexp.MustCompile(`/(?:users|home)/[a-z0-9_-]+`)
+	ipv6Shape   = regexp.MustCompile(`[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}`)
 )
+
+// macInAddress is the MAC an IPv6 address was derived from, or "" when it was
+// not. An interface that builds its link-local address the EUI-64 way spells
+// its MAC out inside it: the universal bit flipped and ff:fe in the middle. A
+// guard that only knows the colon-separated form lets that one through.
+func macInAddress(s string) string {
+	ip := net.ParseIP(s)
+	if ip == nil || ip.To4() != nil || ip[11] != 0xff || ip[12] != 0xfe {
+		return ""
+	}
+	return net.HardwareAddr{ip[8] ^ 2, ip[9], ip[10], ip[13], ip[14], ip[15]}.String()
+}
 
 // candidates is every value on a line that could be one of the forbidden ones.
 // Backslashes go first: a test that matches a name with a regular expression
@@ -97,6 +111,11 @@ func candidates(line string) []string {
 	var out []string
 	for _, re := range []*regexp.Regexp{mailShape, wordShape, macShape, homeShape} {
 		out = append(out, re.FindAllString(line, -1)...)
+	}
+	for _, address := range ipv6Shape.FindAllString(line, -1) {
+		if mac := macInAddress(address); mac != "" {
+			out = append(out, mac)
+		}
 	}
 	for _, name := range dottedShape.FindAllString(line, -1) {
 		for {
@@ -117,8 +136,8 @@ func hashOf(s string) string {
 }
 
 func TestTheShapesFindWhatTheyAreFor(t *testing.T) {
-	line := `see https://a.manager.example.org:8443, mail me@example.org, 02:00:00:00:00:01 at 10.0.0.30/24 on srv-a-01 in /Users/op/x, /as you@example\.net/, /10\.0\.0\.31/`
-	want := []string{"manager.example.org", "me@example.org", "02:00:00:00:00:01", "10.0.0.30", "srv-a-01", "/users/op", "you@example.net", "10.0.0.31"}
+	line := `see https://a.manager.example.org:8443, mail me@example.org, 02:00:00:00:00:01 at 10.0.0.30/24 on srv-a-01 in /Users/op/x, /as you@example\.net/, /10\.0\.0\.31/, fe80::ff:fe00:2/64`
+	want := []string{"manager.example.org", "me@example.org", "02:00:00:00:00:01", "10.0.0.30", "srv-a-01", "/users/op", "you@example.net", "10.0.0.31", "02:00:00:00:00:02"}
 	got := map[string]bool{}
 	for _, c := range candidates(line) {
 		got[c] = true
