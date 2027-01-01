@@ -667,12 +667,17 @@ Entweder einen Token hineinschreiben oder die Datei loeschen - eine leere Datei
 sieht aus wie eine Konfiguration und ist keine."
 fi
 
-# AUTH ist ein Array und keine Zeichenkette. ${TOKEN:+-H "Authorization: Bearer
-# $TOKEN"} sieht richtig aus und ist es nicht: die Anfuehrungszeichen darin sind
-# literale Zeichen, keine Quotierung, also zerfaellt der Header bei gesetztem
-# Token in vier Woerter. Ein leeres Array expandiert dagegen zu nichts.
-AUTH=()
-[[ -n $TOKEN ]] && AUTH=(-H "Authorization: Bearer $TOKEN")
+# Der Token geht nicht auf die Kommandozeile: /proc/<pid>/cmdline liest jeder
+# Benutzer des Hosts, solange curl laeuft. curl liest den Header darum von
+# seiner Standardeingabe (-H @-), und den here-string schreibt bash selbst, ohne
+# ein weiteres Programm mit Argumenten. Ohne Token gibt es keinen Header.
+github_curl() {
+  if [[ -n $TOKEN ]]; then
+    curl -H @- "$@" <<<"Authorization: Bearer $TOKEN"
+  else
+    curl "$@"
+  fi
+}
 
 api() {
   # Metadaten. --fail-with-body, damit ein 404 als Fehler ankommt und trotzdem
@@ -682,8 +687,7 @@ api() {
   # Ohne Token wird der Header weggelassen statt leer gesetzt: ein
   # "Authorization: Bearer " ohne Wert beantwortet GitHub mit 401, was dann wie
   # ein falscher Token aussaehe statt wie gar keiner.
-  curl -sS --fail-with-body --max-time 30 \
-    "${AUTH[@]}" \
+  github_curl -sS --fail-with-body --max-time 30 \
     -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
     "$@"
@@ -700,8 +704,7 @@ api() {
 #
 # Zwei Funktionen koennen sich nicht gegenseitig einen Header unterschieben.
 download() {
-  curl -sSL --fail-with-body --max-time 300 \
-    "${AUTH[@]}" \
+  github_curl -sSL --fail-with-body --max-time 300 \
     -H "Accept: application/octet-stream" \
     "$@"
 }
