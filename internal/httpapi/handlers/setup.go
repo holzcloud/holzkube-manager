@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/holzcloud/holzkube-manager/internal/auth"
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
 	"github.com/holzcloud/holzkube-manager/internal/model"
+	"github.com/holzcloud/holzkube-manager/internal/store"
 )
 
 const (
@@ -142,12 +144,23 @@ func createFirstUser(d httpapi.Deps, w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteInternal(w, r, d.Logger, err)
 		return
 	}
-	if len(users) > 0 {
+	if model.HasPerson(users) {
 		// Actively refuse rather than merely hide the route. A route
 		// that is only hidden is still a route; a 409 is a fact a client can
 		// act on and a reviewer can test.
 		httpapi.WriteProblem(w, r, httpapi.Conflict("setup.already-completed",
 			"An operator account already exists. Setup can only run once."))
+		return
+	}
+
+	// Service accounts may be there already: a break-glass token minted before
+	// anybody ran the wizard is one. The name still has to be free.
+	if _, err := d.Auth.FindByUsername(r.Context(), username); err == nil {
+		httpapi.WriteProblem(w, r, httpapi.Conflict("conflict.username-taken",
+			"Another account already has that username."))
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		httpapi.WriteInternal(w, r, d.Logger, err)
 		return
 	}
 
@@ -180,10 +193,16 @@ func createFirstUser(d httpapi.Deps, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := d.Store.Settings().Put(r.Context(), model.Settings{
-		SetupCompleted: true,
-		CreatedAt:      time.Now().UTC(),
-	}); err != nil {
+	// Read first: a token account may have written settings already, and what
+	// it wrote stays.
+	settings, err := d.Store.Settings().Get(r.Context())
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		httpapi.WriteInternal(w, r, d.Logger, err)
+		return
+	}
+	settings.SetupCompleted = true
+	settings.CreatedAt = time.Now().UTC()
+	if _, err := d.Store.Settings().Put(r.Context(), settings); err != nil {
 		httpapi.WriteInternal(w, r, d.Logger, err)
 		return
 	}

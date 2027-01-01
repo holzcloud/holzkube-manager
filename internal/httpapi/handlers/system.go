@@ -183,8 +183,8 @@ func SystemRoutes(d httpapi.Deps) []httpapi.Route {
 				}
 
 				writeJSON(w, http.StatusOK, systemStatus{
-					SetupRequired:      len(users) == 0,
-					SetupTokenRequired: len(users) == 0 && d.SetupToken != "",
+					SetupRequired:      !model.HasPerson(users),
+					SetupTokenRequired: !model.HasPerson(users) && d.SetupToken != "",
 					Busy:               d.Jobs != nil && d.Jobs.Busy(),
 					OIDCEnabled:        d.OIDC != nil,
 					PasswordLogin:      !d.SSOOnly(r),

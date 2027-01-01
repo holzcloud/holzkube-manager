@@ -388,7 +388,9 @@ func TestSignInStartOnSSOOnlyHostDisclosesNothingAboutAccounts(t *testing.T) {
 			}
 			for _, u := range users {
 				if u.Username == testUser {
-					if err := s.deps.Auth.DeleteUser(context.Background(), u.ID); err != nil {
+					// Past the guard against removing the last person, which is
+					// the state an older release could leave behind.
+					if err := s.deps.Store.Users().Delete(context.Background(), u.ID); err != nil {
 						t.Fatalf("delete the person: %v", err)
 					}
 				}

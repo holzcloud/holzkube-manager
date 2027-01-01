@@ -1299,7 +1299,7 @@ func firstRunToken(ctx context.Context, st store.Store, cfg config.Config, logge
 	}
 	// A store that cannot be read fails closed: better a token nobody needs
 	// than a wizard that is open when the question could not be answered.
-	if users, err := st.Users().List(ctx); err == nil && len(users) > 0 {
+	if users, err := st.Users().List(ctx); err == nil && model.HasPerson(users) {
 		return ""
 	}
 	var b [16]byte

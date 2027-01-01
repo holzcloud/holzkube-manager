@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/holzcloud/holzkube-manager/internal/secretval"
@@ -141,6 +142,12 @@ func (k UserKind) OrPerson() UserKind {
 		return KindPerson
 	}
 	return k
+}
+
+// HasPerson reports whether any of these accounts belongs to a person, which is
+// what it takes for somebody to be able to sign in.
+func HasPerson(users []User) bool {
+	return slices.ContainsFunc(users, func(u User) bool { return !u.IsService() })
 }
 
 // IsService reports whether this account authenticates with a token.

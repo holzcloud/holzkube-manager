@@ -444,8 +444,9 @@ GET /api/v1/system/status
 }
 ```
 
-- `setup_required` — no operator account exists yet. While it is true, every UI
-  route redirects to `/setup`.
+- `setup_required` — no account for a person exists yet; service accounts, the
+  break-glass one included, do not count. While it is true, every UI route
+  redirects to `/setup`.
 - `audit_chain.ok` — `false` means the hash chain does not verify.
   `broken_at_line` is the **1-based** line number of the first record that does
   not verify, and is `0` when `ok` is true. `file` names the file checked.
@@ -3769,9 +3770,11 @@ codes because the remedy differs:
 | Code | Status | Means |
 |---|---|---|
 | `conflict.self-demotion` | 409 | an account tried to take away its own admin role. Another admin can do it. |
-| `conflict.last-admin` | 409 | the change would leave this instance with no admin. Promote another account first. |
+| `conflict.last-admin` | 409 | the change would leave this instance with no admin who is a person. Promote another person first. |
 
-An account **may** delete itself, as long as it is not the last admin. Somebody
+An account **may** delete itself, as long as it is not the last admin who is a
+person. Service accounts and the break-glass account do not count, since none
+of them can sign in. Somebody
 leaving should not have to ask a colleague to remove them; a rule that refused
 it is a rule people work around by sharing an account.
 
