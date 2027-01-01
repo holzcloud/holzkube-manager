@@ -3988,6 +3988,12 @@ The seventh panel would silently never connect.
 At most **12 topics** per connection. Each is a follow stream against a node,
 so this is a limit on what one browser tab can ask a cluster to do.
 
+**An open stream is checked again.** With every keep-alive, every 20 seconds,
+the server asks whether the session or token the stream was opened with is still
+valid, and closes the stream when it is not: after a logout, an expiry, a
+password reset, a deleted account or a replaced token. The reconnect is then
+answered `401`.
+
 ### Topics
 
 | shape | meaning |

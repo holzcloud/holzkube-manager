@@ -337,6 +337,11 @@ type Deps struct {
 	// means no request is ever opened by one.
 	WallLinkValid func(ctx context.Context, token string) bool
 
+	// StreamKeepAlive is how often an open event stream writes a comment frame
+	// and checks that what it was opened with is still valid. Zero is the
+	// default; a test shortens it.
+	StreamKeepAlive time.Duration
+
 	Routes []Route
 
 	// anonBucket is the one per-peer limiter every anonymous route shares, built

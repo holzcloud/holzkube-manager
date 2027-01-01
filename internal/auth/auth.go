@@ -313,6 +313,29 @@ func (s *Service) CurrentUser(ctx context.Context) (model.User, bool) {
 	return u, true
 }
 
+// StillSignedIn asks again about a request that has been running for a while.
+//
+// CurrentUser reads the session as it was loaded when the request arrived,
+// which says nothing about a logout since, so the session is loaded afresh from
+// the store. For a token request the token is authenticated again.
+func (s *Service) StillSignedIn(ctx context.Context, bearer string) bool {
+	if actor, ok := TokenActor(ctx); ok {
+		u, err := s.AuthenticateToken(ctx, bearer)
+		return err == nil && u.ID == actor.ID
+	}
+	token := s.currentToken(ctx)
+	if token == "" {
+		return false
+	}
+	fresh, err := s.sm.Load(context.Background(), token)
+	if err != nil {
+		return false
+	}
+	// Not derived from ctx on purpose: that one already carries the session as it
+	// was, and loading into it would hand the same data back.
+	return s.IsAuthenticated(fresh) //nolint:contextcheck // see above
+}
+
 // IsAuthenticated reports whether the request carries a live session.
 func (s *Service) IsAuthenticated(ctx context.Context) bool {
 	_, ok := s.CurrentUser(ctx)
