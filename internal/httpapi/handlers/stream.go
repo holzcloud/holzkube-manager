@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
+	"github.com/holzcloud/holzkube-manager/internal/httpapi/middleware"
 	"github.com/holzcloud/holzkube-manager/internal/model"
 	"github.com/holzcloud/holzkube-manager/internal/nodestream"
 	"github.com/holzcloud/holzkube-manager/internal/streamhub"
@@ -33,7 +34,8 @@ import (
 // per-topic id would resume one stream correctly and silently truncate the
 // rest.
 
-// streamKeepAlive is how often a comment frame is written to an idle stream.
+// streamKeepAlive is how often a comment frame is written to an idle stream,
+// and how often its credential is checked again.
 //
 // It is not for the browser, which is content to wait: it is for everything
 // between, which is not. A proxy with a sixty-second idle timeout will drop a
@@ -153,7 +155,11 @@ func streamEvents(d httpapi.Deps) http.HandlerFunc {
 			go forwardFeed(r.Context(), f.topic, f.items, merged)
 		}
 
-		keepAlive := time.NewTicker(streamKeepAlive)
+		interval := d.StreamKeepAlive
+		if interval <= 0 {
+			interval = streamKeepAlive
+		}
+		keepAlive := time.NewTicker(interval)
 		defer keepAlive.Stop()
 
 		for {
@@ -162,6 +168,12 @@ func streamEvents(d httpapi.Deps) http.HandlerFunc {
 				return
 
 			case <-keepAlive.C:
+				// The route's gate ran once, when the stream was opened. A
+				// logout, an expiry, a deleted account or a replaced token ends
+				// it here; the client's reconnect then meets the gate again.
+				if !d.Auth.StillSignedIn(r.Context(), middleware.BearerOf(r)) {
+					return
+				}
 				if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 					return
 				}

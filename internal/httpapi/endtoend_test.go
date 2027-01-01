@@ -114,6 +114,13 @@ type harnessConfig struct {
 	alerting             func(*harness) *alerting.Service
 	logTo                io.Writer
 	dryRun               bool
+	streamKeepAlive      time.Duration
+}
+
+// withStreamKeepAlive shortens the interval at which an open stream is kept
+// alive and its credential checked again.
+func withStreamKeepAlive(d time.Duration) harnessOpt {
+	return func(c *harnessConfig) { c.streamKeepAlive = d }
 }
 
 // withDryRun is the instance started with --dry-run, as far as the handlers
@@ -358,6 +365,7 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 		deps.Factory = fc
 	}
 	deps.TalosMode.DryRun = cfg.dryRun
+	deps.StreamKeepAlive = cfg.streamKeepAlive
 	h2 := &harness{}
 
 	var inv *inventory.Service
