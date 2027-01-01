@@ -98,6 +98,11 @@ func streamEvents(d httpapi.Deps) http.HandlerFunc {
 
 		cursors := parseCursor(r.Header.Get("Last-Event-ID"))
 
+		if problem := knownMachines(d, r, topics); problem != nil {
+			httpapi.WriteProblem(w, r, problem)
+			return
+		}
+
 		// Subscribe to everything before writing a byte, so that a bad topic
 		// is a problem response rather than an error inside a 200 the client
 		// has already started parsing.
@@ -264,6 +269,20 @@ func parseCursor(header string) map[streamhub.Topic]uint64 {
 		out[streamhub.Topic(name)] = id
 	}
 	return out
+}
+
+// knownMachines refuses topics about a machine the inventory does not hold: a
+// reader for an invented one retries for as long as it is watched.
+func knownMachines(d httpapi.Deps, r *http.Request, topics []nodestream.Source) *httpapi.Problem {
+	if d.Inventory == nil {
+		return nil
+	}
+	for _, src := range topics {
+		if _, err := d.Inventory.Machine(r.Context(), src.Machine); err != nil {
+			return httpapi.NotFound("notfound.machine", "No such machine to stream from.")
+		}
+	}
+	return nil
 }
 
 // requestedTopics reads and validates the topics a client asked for.
