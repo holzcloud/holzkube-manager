@@ -48,7 +48,7 @@ const F = JSON.parse(readFileSync(join(root, 'web/fixtures/demo.json'), 'utf8'))
       swap_used_bytes: 0,
     },
   }
-  h.service.version = '0.11.5'
+  h.service.version = '0.13.0'
 }
 const executablePath = process.env.CHROMIUM ?? undefined
 

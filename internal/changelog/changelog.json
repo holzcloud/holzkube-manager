@@ -1,5 +1,55 @@
 [
   {
+    "version": "v0.13.0",
+    "date": "2027-01-01",
+    "changes": [
+      {
+        "icon": "⚠️",
+        "text": "A security release: please install it. A full review of the project found 33 weak points and all of them are fixed. The most serious one let any signed-in account, even a reader, damage the audit log so that holzkube-manager would not start again."
+      },
+      {
+        "icon": "⚠️",
+        "text": "Action needed: every existing wall link stops working. A wall link now belongs to one cluster. Revoke the old links in Settings and make new ones."
+      },
+      {
+        "icon": "🔒",
+        "text": "Downloading a talosconfig, kubeconfig, etcd snapshot, stored backup or support bundle now asks for your password first. Service-account tokens and holzkubectl work as before."
+      },
+      {
+        "icon": "🔒",
+        "text": "Sessions end when they should: after a password change or reset, and open log streams close after sign-out, expiry or a rotated token."
+      },
+      {
+        "icon": "🔒",
+        "text": "The audit log now names the node and cluster that were acted on, and records sign-ins and re-authentication through your identity provider."
+      },
+      {
+        "icon": "🔒",
+        "text": "Only admins rotate a cluster's certificate authority or delete a CustomResourceDefinition. Accounts below admin see secrets in configurations and stored patches masked, and the support bundle hides them too."
+      },
+      {
+        "icon": "🔒",
+        "text": "A machine that belongs to one cluster can no longer be taken into another; forget it there first. A node that answers at another machine's address is refused. The update refuses a release whose files do not match its version number."
+      },
+      {
+        "icon": "🛠️",
+        "text": "Apply on the Config screen sends the patch you previewed, large downloads are no longer cut off after two minutes, and a half-written audit line no longer prevents startup. A second rollback no longer brings the bad release back."
+      },
+      {
+        "icon": "🆕",
+        "text": "New: --trusted-proxy (HOLZKUBE_MANAGER_TRUSTED_PROXY), off by default, so that behind a reverse proxy one caller cannot lock everybody out of signing in."
+      },
+      {
+        "icon": "⚠️",
+        "text": "For scripts: field names must be spelled exactly, provisioning through the API needs the certificate fingerprint, and creating a wall link needs the cluster."
+      },
+      {
+        "icon": "⚠️",
+        "text": "What to know. None of this has run against real hardware yet. The product is alpha and breaking changes are possible in any release."
+      }
+    ]
+  },
+  {
     "version": "v0.12.12",
     "date": "2026-12-27",
     "changes": [

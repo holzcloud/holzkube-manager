@@ -446,7 +446,7 @@
     "users": [
       {
         "id": "u-1",
-        "username": "holz",
+        "username": "operator",
         "role": "admin",
         "created_at": "2026-08-01T07:00:00Z",
         "kind": "person",
@@ -501,7 +501,7 @@
         "current": 1,
         "params": {},
         "cancel_requested": false,
-        "actor": "holz",
+        "actor": "operator",
         "created_at": "2026-09-19T10:28:00Z",
         "started_at": "2026-09-19T10:28:02Z",
         "rev": 3
@@ -527,7 +527,7 @@
         "current": 1,
         "params": {},
         "cancel_requested": false,
-        "actor": "holz",
+        "actor": "operator",
         "created_at": "2026-09-18T20:10:00Z",
         "started_at": "2026-09-18T20:10:01Z",
         "rev": 7
@@ -547,7 +547,7 @@
         "current": 1,
         "params": {},
         "cancel_requested": false,
-        "actor": "holz",
+        "actor": "operator",
         "created_at": "2026-09-18T09:00:00Z",
         "started_at": "2026-09-18T09:00:01Z",
         "finished_at": "2026-09-18T09:04:36Z",
@@ -560,7 +560,7 @@
       {
         "seq": 412,
         "ts": "2026-09-19T10:16:31Z",
-        "actor": "holz",
+        "actor": "operator",
         "session": "s-8f21",
         "src_ip": "192.168.0.14",
         "cluster_id": "c-homelab",
@@ -577,7 +577,7 @@
       {
         "seq": 411,
         "ts": "2026-09-19T10:15:02Z",
-        "actor": "holz",
+        "actor": "operator",
         "session": "s-8f21",
         "src_ip": "192.168.0.14",
         "cluster_id": "c-homelab",
