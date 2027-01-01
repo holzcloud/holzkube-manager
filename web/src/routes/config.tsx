@@ -40,6 +40,9 @@ import { authenticatedRoute } from '@/routes/__root'
  */
 export function ConfigPage() {
   const [machine, setMachine] = useState('')
+  // Above NodeConfig, so that a draft survives choosing another node while
+  // everything made from it does not.
+  const [patch, setPatch] = useState('')
 
   const machines = useQuery({
     queryKey: ['machines'],
@@ -85,7 +88,15 @@ export function ConfigPage() {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-5">
           {chosen !== '' && (
-            <NodeConfig machine={machines.data?.find((m) => m.id === chosen)} machineID={chosen} />
+            // Keyed by the node: a plan belongs to the node it was made on, and
+            // must not stand on the screen under another one.
+            <NodeConfig
+              key={chosen}
+              machine={machines.data?.find((m) => m.id === chosen)}
+              machineID={chosen}
+              patch={patch}
+              onPatch={setPatch}
+            />
           )}
         </div>
         <PatchLibrary />
@@ -94,10 +105,21 @@ export function ConfigPage() {
   )
 }
 
-function NodeConfig({ machine, machineID }: { machine?: Machine; machineID: string }) {
+function NodeConfig({
+  machine,
+  machineID,
+  patch,
+  onPatch,
+}: {
+  machine?: Machine
+  machineID: string
+  patch: string
+  onPatch: (text: string) => void
+}) {
   const [tab, setTab] = useState<'rendered' | 'raw'>('rendered')
-  const [patch, setPatch] = useState('')
-  const [preview, setPreview] = useState<ConfigPreview | null>(null)
+  // The preview and the text it was made from, as one thing: Apply sends that
+  // text, whatever the box says by now.
+  const [preview, setPreview] = useState<(ConfigPreview & { patch: string }) | null>(null)
   const [failure, setFailure] = useState('')
   // The server's sentence when it refused an apply because the node changed
   // since the plan. It lives here and not in the preview so that it stays on
@@ -114,9 +136,9 @@ function NodeConfig({ machine, machineID }: { machine?: Machine; machineID: stri
   })
 
   const plan = useMutation({
-    mutationFn: () => api.config.plan(machineID, [patch]),
-    onSuccess: (p) => {
-      setPreview(p)
+    mutationFn: (text: string) => api.config.plan(machineID, [text]),
+    onSuccess: (p, text) => {
+      setPreview({ ...p, patch: text })
       setFailure('')
       setRefusal('')
       setPlanSeq((n) => n + 1)
@@ -190,13 +212,16 @@ function NodeConfig({ machine, machineID }: { machine?: Machine; machineID: stri
             rows={8}
             spellCheck={false}
             placeholder={'machine:\n  network:\n    hostname: node-1\n'}
-            onChange={(e) => setPatch(e.target.value)}
+            onChange={(e) => onPatch(e.target.value)}
             className="w-full rounded-md border border-input bg-transparent p-2 font-mono text-xs"
           />
 
           {failure !== '' && <p className="text-sm text-destructive">{failure}</p>}
 
-          <Button disabled={patch.trim() === '' || plan.isPending} onClick={() => plan.mutate()}>
+          <Button
+            disabled={patch.trim() === '' || plan.isPending}
+            onClick={() => plan.mutate(patch)}
+          >
             See what would change
           </Button>
         </CardContent>
@@ -209,10 +234,11 @@ function NodeConfig({ machine, machineID }: { machine?: Machine; machineID: stri
           machineID={machineID}
           nodeName={machine?.hostname.value || machineID.slice(0, 8)}
           cluster={machine?.cluster ?? ''}
-          patch={patch}
+          patch={preview.patch}
+          edited={preview.patch !== patch}
           refusal={refusal}
           onRefused={setRefusal}
-          onPlanAgain={() => plan.mutate()}
+          onPlanAgain={() => plan.mutate(patch)}
           planning={plan.isPending}
         />
       )}
@@ -241,6 +267,7 @@ function PreviewCard({
   nodeName,
   cluster,
   patch,
+  edited,
   refusal,
   onRefused,
   onPlanAgain,
@@ -251,6 +278,8 @@ function PreviewCard({
   nodeName: string
   cluster: string
   patch: string
+  /** The box no longer says what this preview was made from. */
+  edited: boolean
   refusal: string
   onRefused: (sentence: string) => void
   onPlanAgain: () => void
@@ -365,6 +394,13 @@ function PreviewCard({
               See what would change again
             </Button>
           </div>
+        )}
+
+        {edited && applied === '' && (
+          <p role="status" className="max-w-prose text-amber-700 dark:text-amber-300">
+            The patch has been edited since this preview. Apply sends the text this preview was made
+            from; to apply the new text, see what would change first.
+          </p>
         )}
 
         <div className="flex flex-wrap items-end gap-3">
