@@ -244,13 +244,13 @@ func problemFrom(status int, raw []byte) error {
 		} `json:"errors"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil || p.Detail == "" {
-		return fmt.Errorf("the server answered %d: %s", status, strings.TrimSpace(string(raw)))
+		return fmt.Errorf("the server answered %d: %s", status, cleanLine(strings.TrimSpace(string(raw))))
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (%s)", p.Detail, p.Code)
+	fmt.Fprintf(&b, "%s (%s)", cleanLine(p.Detail), cleanLine(p.Code))
 	for _, fe := range p.Errors {
-		fmt.Fprintf(&b, "\n  %s: %s", fe.Field, fe.Reason)
+		fmt.Fprintf(&b, "\n  %s: %s", cleanLine(fe.Field), cleanLine(fe.Reason))
 	}
 	return errors.New(b.String())
 }

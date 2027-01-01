@@ -274,7 +274,7 @@ func listNodes(ctx context.Context, c *Client, asJSON bool) error {
 	var body struct {
 		Machines []machineRow `json:"machines"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil {
+	if err := decode(raw, &body); err != nil {
 		return err
 	}
 
@@ -322,7 +322,7 @@ func listClusters(ctx context.Context, c *Client, asJSON bool) error {
 	var body struct {
 		Clusters []clusterRow `json:"clusters"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil {
+	if err := decode(raw, &body); err != nil {
 		return err
 	}
 
@@ -347,7 +347,7 @@ func listJobs(ctx context.Context, c *Client, asJSON bool) error {
 	var body struct {
 		Jobs []jobRow `json:"jobs"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil {
+	if err := decode(raw, &body); err != nil {
 		return err
 	}
 
@@ -377,7 +377,7 @@ func listClasses(ctx context.Context, c *Client, asJSON bool) error {
 	var body struct {
 		Classes []classRow `json:"classes"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil {
+	if err := decode(raw, &body); err != nil {
 		return err
 	}
 
@@ -414,7 +414,7 @@ func clusterScale(ctx context.Context, c *Client, args []string, asJSON bool) er
 		Plan   scaleRow `json:"plan"`
 		Notice string   `json:"notice"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil {
+	if err := decode(raw, &body); err != nil {
 		return err
 	}
 	p := body.Plan
@@ -491,7 +491,7 @@ func renewCertificate(ctx context.Context, c *Client, args []string, asJSON bool
 	}
 
 	var cluster clusterRow
-	if err := json.Unmarshal(raw, &cluster); err != nil {
+	if err := decode(raw, &cluster); err != nil {
 		return err
 	}
 	fmt.Printf("%s: renewed, expiring %s. No node was touched.\n",
@@ -537,7 +537,7 @@ func rotateAuthority(ctx context.Context, c *Client, args []string, asJSON bool)
 	}
 
 	var plan authorityPlan
-	if err := json.Unmarshal(raw, &plan); err != nil {
+	if err := decode(raw, &plan); err != nil {
 		return err
 	}
 
@@ -551,7 +551,13 @@ func rotateAuthority(ctx context.Context, c *Client, args []string, asJSON bool)
 	// The phrase is checked by the server too. It is compared here first so
 	// that a typo costs a line of output instead of a request that reads as a
 	// refusal from the cluster.
-	if typed != plan.ConfirmPhrase {
+	// Compared with the name as the server has it; the copy above is the one
+	// that may be printed.
+	var exact authorityPlan
+	if err := json.Unmarshal(raw, &exact); err != nil {
+		return err
+	}
+	if typed != exact.ConfirmPhrase {
 		return fmt.Errorf("%q is not this cluster's name, which is %q: rotating its certificate "+
 			"authority needs the name typed exactly", typed, plan.ConfirmPhrase)
 	}
@@ -605,7 +611,7 @@ func rotateAuthority(ctx context.Context, c *Client, args []string, asJSON bool)
 			} `json:"steps"`
 		} `json:"job"`
 	}
-	if err := json.Unmarshal(jobRaw, &accepted); err != nil {
+	if err := decode(jobRaw, &accepted); err != nil {
 		return err
 	}
 	fmt.Printf("rotation started: job %s, %d steps. Watch it with: holzkubectl jobs\n",
@@ -748,7 +754,7 @@ func template(ctx context.Context, c *Client, args []string, asJSON bool) error 
 		if err := c.Do(ctx, request{Method: http.MethodGet, Path: "/api/v1/clusters/" + args[1] + "/template"}, &raw); err != nil {
 			return err
 		}
-		_, err := os.Stdout.Write(raw)
+		_, err := os.Stdout.Write(cleanDocument(raw))
 		return err
 
 	default:
@@ -767,7 +773,7 @@ func printPlan(raw []byte) error {
 		Plan   planRow `json:"plan"`
 		Notice string  `json:"notice"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil {
+	if err := decode(raw, &body); err != nil {
 		return err
 	}
 
@@ -811,7 +817,7 @@ func configFile(ctx context.Context, c *Client, args []string, which string) err
 	if err := c.Do(ctx, request{Method: http.MethodGet, Path: "/api/v1/clusters/" + args[0] + "/" + which}, &raw); err != nil {
 		return err
 	}
-	_, err := os.Stdout.Write(raw)
+	_, err := os.Stdout.Write(cleanDocument(raw))
 	return err
 }
 
