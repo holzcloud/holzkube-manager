@@ -104,7 +104,9 @@ export function AccountTable({
   onChanged: () => void
   onOwnSessionEnded?: () => void
 }) {
-  const admins = users.filter((u) => u.role === 'admin')
+  // People only, as the server counts them: a service account that is an admin
+  // is nobody who can sign in.
+  const admins = users.filter((u) => u.role === 'admin' && u.kind !== 'service')
   // Only people count: this mirrors SinglePersonAccount in
   // internal/auth/identity.go, which first-use linking (bindFirstIdentity) uses.
   // A service account never signs in through the provider, so it never makes
@@ -168,7 +170,7 @@ export function AccountTable({
  * one, and nobody can remove the last one.
  */
 function roleReasonFor(user: User, adminCount: number): string | undefined {
-  if (user.role === 'admin' && adminCount === 1) {
+  if (user.role === 'admin' && user.kind !== 'service' && adminCount === 1) {
     return 'This is the only admin. Promote another account first, or nobody can manage this instance.'
   }
   if (user.self && user.role === 'admin') {
@@ -275,7 +277,7 @@ function AccountActions({
 
   const isService = user.kind === 'service'
   const linked = user.linked_identity
-  const lastAdmin = user.role === 'admin' && adminCount === 1
+  const lastAdmin = user.role === 'admin' && !isService && adminCount === 1
 
   const rotate = useMutation({
     mutationFn: () => api.serviceAccounts.rotate(user.id, user.username),
