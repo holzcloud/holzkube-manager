@@ -87,6 +87,10 @@ func (f *fakeFactory) asked() []string {
 	return append([]string(nil), f.answered...)
 }
 
+// testFingerprint stands for the certificate the operator confirmed. The
+// harness's maintenance credentials do not pin, so any value will do.
+const testFingerprint = "AA:BB"
+
 func newProvisionHarness(t *testing.T) *provisionHarness {
 	t.Helper()
 	return newProvisionHarnessWith(t, nil)
@@ -281,6 +285,7 @@ func TestAPlanNamingNoMachineIsRefusedBeforeAnythingIsAccepted(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",
 	})
@@ -314,6 +319,7 @@ func TestTheEvenControlPlaneWarningReachesTheScreen(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000bb",
 		"control_plane": true,
 		"install_disk":  "/dev/nvme0n1",
@@ -364,6 +370,7 @@ func TestTheApplyIsGatedLikeEveryOtherDestructiveRoute(t *testing.T) {
 	body := map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000bb",
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",
@@ -523,6 +530,7 @@ func TestAConfirmedApplyIsAcceptedAsAJob(t *testing.T) {
 	req := map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          string(candidate.UUID),
 		"control_plane": true,
 		"install_disk":  candidate.Disks[0].Device,
@@ -618,6 +626,7 @@ func TestAStockMachineGetsTalosOwnInstaller(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000cc",
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",
@@ -658,6 +667,7 @@ func TestASchematicWithNoFactoryIsRefusedRatherThanGuessed(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000dd",
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",
@@ -698,6 +708,7 @@ func TestASecureBootMachineGetsTheSecureBootInstaller(t *testing.T) {
 		resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 			"cluster":       string(testProvisionCluster),
 			"addr":          h.blank.Host(),
+			"fingerprint":   testFingerprint,
 			"uuid":          "00000000-0000-4000-8000-0000000000ee",
 			"install_disk":  "/dev/nvme0n1",
 			"talos_version": "v1.13.9",
@@ -759,6 +770,7 @@ func TestTheResolverIsAskedForThePreferredRepositoryFirst(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000ff",
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",
@@ -815,6 +827,7 @@ func TestASchematicFiledUnderAnotherClusterIsSaidSoOnThePlan(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000cc",
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",
@@ -873,6 +886,7 @@ func TestAnUnassignedSchematicIsOfferedEverywhere(t *testing.T) {
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/provision/plan", map[string]any{
 		"cluster":       string(testProvisionCluster),
 		"addr":          h.blank.Host(),
+		"fingerprint":   testFingerprint,
 		"uuid":          "00000000-0000-4000-8000-0000000000dd",
 		"install_disk":  "/dev/nvme0n1",
 		"talos_version": "v1.13.9",

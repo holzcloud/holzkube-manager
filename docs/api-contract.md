@@ -2340,6 +2340,10 @@ A node that will not say how it booted is **blocked**, not upgraded on an
 assumption — either assumption is wrong for half the fleet. So is a node whose
 installer cannot be resolved.
 
+`/plan`, `/confirm` and `/apply` require `fingerprint`, the SHA-256 of the
+machine's certificate as `/inspect` reports it; without it the answer is
+`400 validation.failed`, and the configuration is sent to no other certificate.
+
 ### Disk encryption
 
 `POST /api/v1/provision/plan` and `/apply` accept an `encryption` object:
