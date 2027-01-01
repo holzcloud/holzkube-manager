@@ -42,6 +42,15 @@ func configConfigured(d httpapi.Deps) *httpapi.Problem {
 	return nil
 }
 
+// seesSecretPlaces reports whether the caller reads configurations unmasked.
+// Only an Admin does: the free-text places hold passwords and tokens, and the
+// credentials of the cluster are an Admin's. A caller whose role cannot be read
+// is not one.
+func seesSecretPlaces(d httpapi.Deps, r *http.Request) bool {
+	u, ok := d.Auth.CurrentUser(r.Context())
+	return ok && u.Role.AtLeast(model.RoleAdmin)
+}
+
 // ConfigRoutes serves a node's configuration and the reusable patches.
 func ConfigRoutes(d httpapi.Deps) []httpapi.Route {
 	// The apply holds its cluster's lease while it runs; see JobKindExclusive.
@@ -112,6 +121,9 @@ func getConfig(d httpapi.Deps) http.HandlerFunc {
 		defer cancel()
 
 		view, err := d.Config.Get(ctx, model.MachineID(r.PathValue("id")))
+		if err == nil && !seesSecretPlaces(d, r) {
+			view, err = view.Masked()
+		}
 		if err != nil {
 			writeConfigError(w, r, d, err)
 			return
@@ -168,6 +180,9 @@ func planConfig(d httpapi.Deps) http.HandlerFunc {
 		defer cancel()
 
 		preview, err := d.Config.Plan(ctx, model.MachineID(r.PathValue("id")), patches)
+		if err == nil && !seesSecretPlaces(d, r) {
+			preview, err = preview.Masked()
+		}
 		if err != nil {
 			writeConfigError(w, r, d, err)
 			return
@@ -317,6 +332,11 @@ func listPatches(d httpapi.Deps) http.HandlerFunc {
 			}
 			return all[i].Name < all[j].Name
 		})
+		if !seesSecretPlaces(d, r) {
+			for i := range all {
+				all[i].Body = machineconfig.MaskPatch(all[i].Body)
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"patches": all})
 	}
 }
@@ -331,6 +351,9 @@ func getPatch(d httpapi.Deps) http.HandlerFunc {
 			}
 			httpapi.WriteInternal(w, r, d.Logger, err)
 			return
+		}
+		if !seesSecretPlaces(d, r) {
+			rec.Body = machineconfig.MaskPatch(rec.Body)
 		}
 		writeJSON(w, http.StatusOK, rec)
 	}

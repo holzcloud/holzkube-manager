@@ -189,3 +189,46 @@ func MaskDiff(d Diff) Diff {
 	d.Changes = changes
 	return d
 }
+
+// Masked is the view as somebody below Admin reads it.
+func (v View) Masked() (View, error) {
+	raw, err := Mask([]byte(v.Raw))
+	if err != nil {
+		return View{}, err
+	}
+	rendered, err := Mask([]byte(v.Rendered))
+	if err != nil {
+		return View{}, err
+	}
+	v.Raw, v.Rendered = string(raw), string(rendered)
+	return v, nil
+}
+
+// Masked is the plan as somebody below Admin reads it.
+func (p Preview) Masked() (Preview, error) {
+	result, err := Mask([]byte(p.Result))
+	if err != nil {
+		return Preview{}, err
+	}
+	p.Result, p.Diff = string(result), MaskDiff(p.Diff)
+	// The validator quotes what it objects to.
+	messages := make([]string, len(p.Validation))
+	for i, m := range p.Validation {
+		if secretValue(m) {
+			m = RedactedMarker
+		}
+		messages[i] = m
+	}
+	p.Validation = messages
+	return p, nil
+}
+
+// MaskPatch is a stored patch as somebody below Admin reads it. A body that
+// cannot be read is hidden as a whole.
+func MaskPatch(body string) string {
+	out, err := Mask([]byte(body))
+	if err != nil {
+		return RedactedMarker
+	}
+	return string(out)
+}
