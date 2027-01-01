@@ -62,8 +62,9 @@ just said, nothing cached or guessed.
   `EPHEMERAL` data is lost) and recovers the cluster from it.
 - **Certificates and security:** certificate expiry read from the cluster and
   warned about, SecureBoot and disk encryption, local account plus OIDC single
-  sign-on, roles, re-authentication before destructive actions, a hash-chained
-  audit log, and a `--dry-run` mode that refuses every change.
+  sign-on, roles, re-authentication before destructive actions and before
+  downloading credentials or backups, a hash-chained audit log, and a
+  `--dry-run` mode that refuses every change.
 - **Configuration drift:** the active configuration of every node is read every
   few hours and compared with what holzkube-manager last knew or set itself. A
   change made at the node (talosctl, another operator) shows up with its diff on
@@ -89,7 +90,7 @@ just said, nothing cached or guessed.
   self-update that rolls back if the service does not answer afterwards.
 - **What's new:** after every update the first start opens a screen with the
   notes of the new version, one tab per release; Settings, About opens it again.
-- **Around it:** a wall view for an office screen, a phone-friendly interface,
+- **Around it:** a wall view for an office screen (one link per cluster), a phone-friendly interface,
   Prometheus `/metrics`, a support bundle and the `holzkubectl` command line.
 - **Verifiable releases:** every archive comes with an SBOM and a signed
   checksum list, and the update refuses a release whose signature does not
