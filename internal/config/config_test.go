@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -172,6 +173,7 @@ func TestEveryOptionIsSettableByFlagAndByEnvironment(t *testing.T) {
 		"allowed-hosts":           "manager.example.com,192.168.1.10",
 		"sso-only-hosts":          "manager.example.com",
 		"show-local-sign-in":      "true",
+		"trusted-proxy":           "192.0.2.1/32,2001:db8::/64",
 		"data-dir":                "/data",
 		"update-status-file":      "/run/holzkube-manager-update/status.json",
 		"tls-cert":                "/tls/cert.pem",
@@ -777,5 +779,28 @@ func TestUpdateStatusDefaultMatchesTheScript(t *testing.T) {
 	}
 	if cfg.UpdateStatusFile != updatestatus.DefaultPath {
 		t.Errorf("the default is %q, updatestatus.DefaultPath is %q", cfg.UpdateStatusFile, updatestatus.DefaultPath)
+	}
+}
+
+// A proxy is named by address or by range, and nothing else.
+func TestTrustedProxy(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadWith(nil, envFrom(nil), testHome)
+	if err != nil || len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("default = %v, %v; want none", cfg.TrustedProxies, err)
+	}
+	cfg, err = LoadWith([]string{"--trusted-proxy=127.0.0.1, 10.1.0.7/24,::1"}, envFrom(nil), testHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(cfg.TrustedProxies); got != "[127.0.0.1/32 10.1.0.0/24 ::1/128]" {
+		t.Errorf("proxies = %s", got)
+	}
+	// A range that holds everybody makes the header the caller's choice again.
+	for _, bad := range []string{"proxy.example.com", "0.0.0.0/0", "::/0", "10.0.0.1:443"} {
+		if _, err := LoadWith([]string{"--trusted-proxy=" + bad}, envFrom(nil), testHome); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
 	}
 }

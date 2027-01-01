@@ -21,6 +21,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -73,6 +74,30 @@ func splitHosts(raw string) ([]string, error) {
 		}
 	}
 	return hosts, nil
+}
+
+// parseProxies reads a comma-separated list of addresses and ranges.
+func parseProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for part := range strings.SplitSeq(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(part)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(part)
+			if addrErr != nil {
+				return nil, fmt.Errorf("%q is not an address or a range such as 10.0.0.0/24", part)
+			}
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		if prefix.Bits() == 0 {
+			return nil, fmt.Errorf("%q trusts every caller, which makes the header theirs to choose", part)
+		}
+		out = append(out, prefix.Masked())
+	}
+	return out, nil
 }
 
 // EnvPrefix is prepended to every environment variable holzkube-manager reads.
@@ -162,6 +187,10 @@ type Config struct {
 	// back in when the identity provider is down; the same account reachable
 	// from the internet is a password on the public net guarding cluster PKI.
 	SSOOnlyHosts []string
+
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For names the
+	// client. Empty by default: the header is otherwise the caller's to write.
+	TrustedProxies []netip.Prefix
 
 	// ShowLocalSignIn lets the page on an SSO-only host name offer the address
 	// where the local account still works. Off by default: that address is
@@ -275,6 +304,25 @@ func optionTable(defaultDataDir string) []option {
 				return nil
 			},
 			render: func(c Config) string { return strings.Join(c.SSOOnlyHosts, ",") },
+		},
+		{
+			name: "trusted-proxy", env: "TRUSTED_PROXY", def: "",
+			usage: "reverse proxies whose X-Forwarded-For names the client, addresses or ranges, comma separated (env " + EnvPrefix + "TRUSTED_PROXY)",
+			apply: func(c *Config, raw string) error {
+				proxies, err := parseProxies(raw)
+				if err != nil {
+					return err
+				}
+				c.TrustedProxies = proxies
+				return nil
+			},
+			render: func(c Config) string {
+				out := make([]string, len(c.TrustedProxies))
+				for i, p := range c.TrustedProxies {
+					out[i] = p.String()
+				}
+				return strings.Join(out, ",")
+			},
 		},
 		{
 			name: "show-local-sign-in", env: "SHOW_LOCAL_SIGN_IN", def: "false", boolean: true,

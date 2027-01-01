@@ -343,6 +343,7 @@ flag > environment > default.
 | `--listen` | `HOLZKUBE_MANAGER_LISTEN` | `127.0.0.1:8443` |
 | `--allowed-hosts` | `HOLZKUBE_MANAGER_ALLOWED_HOSTS` | (none) |
 | `--sso-only-hosts` | `HOLZKUBE_MANAGER_SSO_ONLY_HOSTS` | (none) |
+| `--trusted-proxy` | `HOLZKUBE_MANAGER_TRUSTED_PROXY` | (none); see [Behind a reverse proxy](#wrong-passwords) |
 | `--show-local-sign-in` | `HOLZKUBE_MANAGER_SHOW_LOCAL_SIGN_IN` | `false` |
 | `--data-dir` | `HOLZKUBE_MANAGER_DATA_DIR` | `$XDG_DATA_HOME/holzkube-manager`, else `~/.local/share/holzkube-manager` |
 | `--update-status-file` | `HOLZKUBE_MANAGER_UPDATE_STATUS_FILE` | `/var/lib/holzkube-manager-update/status.json` |
@@ -1046,17 +1047,18 @@ the tenth**: whoever holds a session cookie but not the password stops being
 able to guess with it. The operator who mistyped ten times signs in again, and
 signing in clears the account's count.
 
-**Behind a reverse proxy, everybody is one address.** Every limit here counts
-by the address of the connection that reached the daemon, and a forwarded header
-is never believed: it is chosen by the caller, and believing it would let a
-guesser start every attempt with a fresh count. Behind a proxy that address is
-the proxy's, so every client arriving through it shares one count and one
-request bucket: a stranger guessing passwords on the public name slows the
-sign-in for everyone else coming through the same proxy, and the per-address
-counts tell nobody apart. There is no setting for trusted proxies. The local
-network address, which does not go through the proxy, is not affected; that is
-one more reason the public name is best kept to single sign-on
-(`--sso-only-hosts`), where no password is asked at all.
+**Behind a reverse proxy, everybody is one address** unless the proxy is named.
+Every limit here counts by the address of the connection that reached the
+daemon, and behind a proxy that is the proxy's: all clients coming through it
+share one count and one request bucket, so a stranger guessing passwords on the
+public name slows the sign-in for everyone else. `--trusted-proxy` takes the
+proxy's address or range, for example `127.0.0.1` or `10.0.0.0/24`. A connection
+from there is counted and logged under the client the proxy appended to
+`X-Forwarded-For`, read from the right past any other named proxy; what a caller
+wrote further left is never reached. It is off by default, because without a
+proxy in front the header is whatever the caller chose. Name only machines that
+run your proxy: whoever connects from such an address decides which address is
+written down.
 
 ## Data directory
 
