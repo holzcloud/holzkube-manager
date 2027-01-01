@@ -81,7 +81,7 @@ export function NodeDetailPage() {
   })
 
   const forget = useMutation({
-    mutationFn: () => api.machines.forget(uuid),
+    mutationFn: () => api.machines.forget(uuid, data?.hostname.value || undefined),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['machines'] })
       void navigate({ to: '/nodes' })

@@ -33,8 +33,9 @@ import { messageFor, ProblemError } from '@/lib/problem'
  * gated this way, it would be the password.
  *
  * A METHOD AND A PATH CARRY NOTHING SECRET, so since 2026-09-20 those are
- * remembered too, for requests that have no body. The banner then offers the
- * ACTION rather than a way back to the page it started on.
+ * remembered too, for a DELETE. The banner then offers the ACTION rather than a
+ * way back to the page it started on. A DELETE and nothing else: see
+ * SudoChallenge.replay in api.ts.
  *
  * That changed because of what the operator reported: they pressed a button to
  * forget a machine, were taken to their provider and back, and met a banner
@@ -44,8 +45,7 @@ import { messageFor, ProblemError } from '@/lib/problem'
  * The product knew what was wanted, had the window open, and asked them to go
  * and find the button again.
  *
- * An action WITH a body still asks them to repeat it, and the banner says so
- * rather than offering a button that would send an empty one.
+ * Every other action still asks them to repeat it, and the banner says so.
  */
 
 const KEY = 'holzkube.sudo-intent'
@@ -104,8 +104,10 @@ function readSudoIntent(): SudoIntent | null {
     const replay = intent.replay
     if (
       replay !== undefined &&
-      (typeof replay.method !== 'string' ||
-        typeof replay.path !== 'string' ||
+      (typeof replay.path !== 'string' ||
+        // Only a DELETE: anything else may answer with something that is shown
+        // once, and this banner throws the answer away.
+        replay.method !== 'DELETE' ||
         !replay.path.startsWith('/api/v1/'))
     ) {
       return { ...(intent as SudoIntent), replay: undefined }

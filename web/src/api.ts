@@ -587,12 +587,16 @@ export interface SudoChallenge {
   /**
    * How to run this action again, when it can be run again safely.
    *
-   * Present only for a request with NO BODY. The sign-in round trip unloads the
-   * page, so the waiting request cannot survive it -- and carrying a body across
-   * would mean putting it in sessionStorage, where for the password change that
-   * is gated the same way it would be the password itself (see
-   * ResumeAfterProvider). A method and a path carry nothing secret, so those are
-   * carried, and an action with a body still asks the operator to repeat it.
+   * Present only for a DELETE. The sign-in round trip unloads the page, so the
+   * waiting request cannot survive it -- and carrying a body across would mean
+   * putting it in sessionStorage, where for the password change that is gated
+   * the same way it would be the password itself (see ResumeAfterProvider).
+   *
+   * Only a DELETE, and not merely anything without a body: the banner throws the
+   * answer away, and rotating a service account's token answers with the new
+   * token, shown once. Replayed from the banner it stopped the old token and
+   * lost the new one, while the banner said the action had run. A DELETE answers
+   * nothing anybody has to keep; every other action is repeated by hand.
    *
    * It is what lets the banner after the round trip offer the action itself
    * instead of a way back to the page it was on. The operator pressed a button,
@@ -606,7 +610,7 @@ export interface SudoChallenge {
   settle: (granted: boolean) => void
 }
 
-/** A request that can be re-issued: no body, so nothing secret travels. */
+/** A request that can be re-issued: a DELETE, so nothing secret travels either way. */
 export interface SudoReplay {
   method: string
   path: string
@@ -676,6 +680,18 @@ const ACTION_LABELS: ReadonlyArray<{
   { match: /^\/api\/v1\/machines\/[^/]+\/reset$/, action: 'Reset this machine' },
   { match: /^\/api\/v1\/clusters\/[^/]+$/, action: 'Forget this cluster' },
   {
+    match: /^\/api\/v1\/service-accounts\/[^/]+\/token$/,
+    action: 'Rotate the token',
+    because:
+      'stops the old token working the moment the new one is made, so it asks for your password ' +
+      'again before it runs',
+  },
+  { match: /^\/api\/v1\/users\/[^/]+$/, action: 'Delete this account' },
+  {
+    match: /^\/api\/v1\/clusters\/[^/]+\/etcd\/members\/[^/]+$/,
+    action: 'Remove this etcd member',
+  },
+  {
     match: /^\/api\/v1\/users\/[^/]+\/identity$/,
     action: 'Unlink single sign-on for this account',
   },
@@ -717,10 +733,15 @@ const ACTION_LABELS: ReadonlyArray<{
   },
 ]
 
-function challengeFor(path: string): { action: string; because?: string } {
+/**
+ * The label of a refused action, with the name of what it acts on where the
+ * caller passed one. "Rotate the token" with no account is a question nobody can
+ * answer safely.
+ */
+function challengeFor(path: string, target?: string): { action: string; because?: string } {
   for (const { match, action, because } of ACTION_LABELS) {
     if (match.test(path)) {
-      return { action, because }
+      return { action: target ? `${action} (${target})` : action, because }
     }
   }
   return { action: 'This destructive action' }
@@ -779,6 +800,9 @@ interface RequestOptions {
    * route is a decision somebody makes here rather than a constant they raise.
    */
   unbounded?: boolean
+
+  /** The name of what the action acts on, for the sudo prompt. */
+  target?: string
 }
 
 /**
@@ -868,18 +892,15 @@ function ceilingError(): Error {
   )
 }
 
-async function askForSudo(path: string, init: RequestInit): Promise<boolean> {
+async function askForSudo(path: string, init: RequestInit, target?: string): Promise<boolean> {
   if (sudoHandler === null) {
     return false
   }
   const handler = sudoHandler
-  // Only a request with no body is offered as a replay. See SudoChallenge.replay.
-  const replay =
-    init.body === undefined || init.body === null
-      ? { method: init.method ?? 'GET', path }
-      : undefined
+  // Only a DELETE is offered as a replay. See SudoChallenge.replay.
+  const replay = init.method === 'DELETE' ? { method: 'DELETE', path } : undefined
   return new Promise<boolean>((resolve) => {
-    handler({ ...challengeFor(path), replay, settle: resolve })
+    handler({ ...challengeFor(path, target), replay, settle: resolve })
   })
 }
 
@@ -909,7 +930,7 @@ async function sendPrebuilt(
   init: RequestInit,
   options: RequestOptions = {},
 ): Promise<Response> {
-  const { interceptSudo = true, unbounded = false, bearer } = options
+  const { interceptSudo = true, unbounded = false, bearer, target } = options
   // A request carrying a bearer token has no session to expire, so its 401 is
   // an answer rather than an expiry -- and a wall redirected to a sign-in page
   // is the one failure this credential exists to prevent.
@@ -932,7 +953,7 @@ async function sendPrebuilt(
   let error = await toProblemError(response)
 
   if (interceptSudo && presentationFor(error.problem) === 'sudo-prompt') {
-    const granted = await askForSudo(path, init)
+    const granted = await askForSudo(path, init, target)
     if (!granted) {
       throw error
     }
@@ -3919,8 +3940,10 @@ export const api = {
      * has no confirmation of its own -- a second one would train the operator
      * to click past the first.
      */
-    remove: async (id: string): Promise<void> => {
-      await send('DELETE', `/api/v1/schematics/${encodeURIComponent(id)}`)
+    remove: async (id: string, name?: string): Promise<void> => {
+      await send('DELETE', `/api/v1/schematics/${encodeURIComponent(id)}`, undefined, {
+        target: name,
+      })
     },
   },
 
@@ -3997,8 +4020,10 @@ export const api = {
         locked,
       }),
 
-    forget: async (id: string): Promise<void> => {
-      await send('DELETE', `/api/v1/clusters/${encodeURIComponent(id)}`)
+    forget: async (id: string, name?: string): Promise<void> => {
+      await send('DELETE', `/api/v1/clusters/${encodeURIComponent(id)}`, undefined, {
+        target: name,
+      })
     },
   },
 
@@ -4039,8 +4064,10 @@ export const api = {
         historySchema,
       ),
 
-    forget: async (id: string): Promise<void> => {
-      await send('DELETE', `/api/v1/machines/${encodeURIComponent(id)}`)
+    forget: async (id: string, name?: string): Promise<void> => {
+      await send('DELETE', `/api/v1/machines/${encodeURIComponent(id)}`, undefined, {
+        target: name,
+      })
     },
 
     resetPreview: (id: string): Promise<ResetPreview> =>
@@ -4353,11 +4380,13 @@ export const api = {
         etcdMemberListSchema,
       ),
 
-    removeMember: async (cluster: string, id: string): Promise<void> => {
+    removeMember: async (cluster: string, id: string, name?: string): Promise<void> => {
       await sendJSON(
         'DELETE',
         `/api/v1/clusters/${encodeURIComponent(cluster)}/etcd/members/${encodeURIComponent(id)}`,
         z.unknown(),
+        undefined,
+        { target: name },
       )
     },
 
@@ -4470,14 +4499,22 @@ export const api = {
       })
     },
 
-    remove: async (id: string): Promise<void> => {
-      await sendJSON('DELETE', `/api/v1/users/${encodeURIComponent(id)}`, z.unknown())
+    remove: async (id: string, name?: string): Promise<void> => {
+      await sendJSON('DELETE', `/api/v1/users/${encodeURIComponent(id)}`, z.unknown(), undefined, {
+        target: name,
+      })
     },
 
     /** Removes the account's single sign-on link and answers with the account
      * as it now is. The account, its role and its password stay. */
-    unlinkIdentity: (id: string): Promise<User> =>
-      sendJSON('DELETE', `/api/v1/users/${encodeURIComponent(id)}/identity`, userSchema),
+    unlinkIdentity: (id: string, name?: string): Promise<User> =>
+      sendJSON(
+        'DELETE',
+        `/api/v1/users/${encodeURIComponent(id)}/identity`,
+        userSchema,
+        undefined,
+        { target: name },
+      ),
   },
 
   serviceAccounts: {
@@ -4496,11 +4533,13 @@ export const api = {
 
     /** Rotating is the only revocation this product has: the old token stops
      * working at the moment the new one is minted. */
-    rotate: (id: string): Promise<ServiceAccountToken> =>
+    rotate: (id: string, name?: string): Promise<ServiceAccountToken> =>
       sendJSON(
         'POST',
         `/api/v1/service-accounts/${encodeURIComponent(id)}/token`,
         serviceAccountTokenSchema,
+        undefined,
+        { target: name },
       ),
   },
 
