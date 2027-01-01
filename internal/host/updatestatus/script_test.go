@@ -1235,6 +1235,29 @@ func TestUpdateScriptAsRoot(t *testing.T) {
 		}
 	})
 
+	// A second --rollback finds the good version installed already. Marking
+	// it would replace the memory of the bad one, and the next hourly run
+	// would install that release again.
+	t.Run("a second rollback keeps the bad version remembered", func(t *testing.T) {
+		t.Parallel()
+		e := newScriptEnv(t, fakeRelease, true)
+		e.write(e.previous, fakeDaemon(fakeInstalled), 0o755)
+		for range 2 {
+			if rc := e.run(true, "--rollback"); rc != 0 {
+				t.Fatalf("--rollback exit = %d, want 0", rc)
+			}
+		}
+		if got := e.badVersion(); got != fakeRelease {
+			t.Errorf("bad-version = %q, want %q", got, fakeRelease)
+		}
+		if rc := e.run(true); rc != 0 {
+			t.Fatalf("exit = %d, want 0", rc)
+		}
+		if got := e.binVersion(); got != "holzkube-managerd "+fakeInstalled {
+			t.Errorf("installed binary answers %q: the release that was rolled back is installed again", got)
+		}
+	})
+
 	t.Run("status directory is a symlink", func(t *testing.T) {
 		t.Parallel()
 		e := newScriptEnv(t, fakeInstalled, true)
