@@ -762,8 +762,9 @@ nobody chose is not a permission anybody reviewed.
 **Two changes are refused, and for different reasons.** An account cannot take
 away its own admin role — another admin can, which is what stops this being one
 click from nobody being able to undo it. And nothing can leave the instance with
-no admin at all; the repair for that is a shell on the host. An account *may*
-delete itself as long as it is not the last admin: somebody leaving should not
+no admin who is a person -- a service account or a break-glass token does not
+count, since neither can sign in; the repair for that is a shell on the host. An account *may*
+delete itself as long as it is not the last such admin: somebody leaving should not
 have to ask a colleague, and a rule that made them is a rule people work around
 by sharing an account.
 

@@ -110,7 +110,7 @@ func (s *Service) SetRole(ctx context.Context, actor model.UserID, id model.User
 		if id == actor {
 			return model.User{}, ErrSelfDemotion
 		}
-		if err := s.refuseIfLastAdmin(ctx, id); err != nil {
+		if err := s.refuseIfLastAdmin(ctx, u); err != nil {
 			return model.User{}, err
 		}
 	}
@@ -135,7 +135,7 @@ func (s *Service) DeleteUser(ctx context.Context, id model.UserID) error {
 		return err
 	}
 	if u.Role.OrAdmin() == model.RoleAdmin {
-		if err := s.refuseIfLastAdmin(ctx, id); err != nil {
+		if err := s.refuseIfLastAdmin(ctx, u); err != nil {
 			return err
 		}
 	}
@@ -186,23 +186,30 @@ func (s *Service) SetPassword(ctx context.Context, id model.UserID, password str
 	return nil
 }
 
-// refuseIfLastAdmin fails when id is the only account that can manage this
+// refuseIfLastAdmin fails when target is the only person who can manage this
 // instance.
 //
-// "Can manage" means admin, and it deliberately does not ask whether the
-// account has a usable password: an admin bound to an identity provider and no
-// password is still an admin, and treating them as absent would delete the
-// account of the person who is about to sign in. The case that is genuinely
-// lost -- every admin bound to a provider that has gone away -- is a shell on
-// the host, and no rule here can prevent it without preventing single sign-on.
-func (s *Service) refuseIfLastAdmin(ctx context.Context, id model.UserID) error {
+// "Can manage" means an admin who is a person. A service account cannot sign
+// in, and the break-glass token is an admin that runs out within a day: counted
+// here, either let the last person be removed and left nobody. It deliberately
+// does not ask whether the person has a usable password: an admin bound to an
+// identity provider and no password is still an admin, and treating them as
+// absent would delete the account of the person who is about to sign in. The
+// case that is genuinely lost -- every admin bound to a provider that has gone
+// away -- is a shell on the host, and no rule here can prevent it without
+// preventing single sign-on.
+func (s *Service) refuseIfLastAdmin(ctx context.Context, target model.User) error {
+	// Taking a service account away takes nobody's way in with it.
+	if target.IsService() {
+		return nil
+	}
 	users, err := s.store.Users().List(ctx)
 	if err != nil {
 		return err
 	}
 
 	for _, u := range users {
-		if u.ID != id && u.Role.OrAdmin() == model.RoleAdmin {
+		if u.ID != target.ID && !u.IsService() && u.Role.OrAdmin() == model.RoleAdmin {
 			return nil
 		}
 	}

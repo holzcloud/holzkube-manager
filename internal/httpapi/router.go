@@ -704,7 +704,7 @@ func (d Deps) fallback(known *http.ServeMux) http.Handler {
 	})
 }
 
-// setupRequired reports whether the instance still has no operator account.
+// setupRequired reports whether the instance still has no account for a person.
 //
 // ctx is the request's, so a client that disconnects cancels the store read;
 // it used to be context.Background(), which made the read uncancellable by
@@ -730,7 +730,7 @@ func (d Deps) setupRequired(ctx context.Context, configured *atomic.Bool) bool {
 		// read must not present itself as configured.
 		return true
 	}
-	if len(users) == 0 {
+	if !model.HasPerson(users) {
 		return true
 	}
 	configured.Store(true)

@@ -357,10 +357,10 @@ var errBindBeforeSetup = errors.New("oidc: setup has not created an account yet"
 // errBindNoPerson is returned when accounts exist and none of them is a person:
 // only service accounts are left, which never sign in through the provider.
 //
-// It is not setup-required, because setup refuses to run once any account
-// exists (setup.already-completed). The remedy is an admin creating an account
-// for a person -- with an admin service account's token if no person is left,
-// since a token satisfies the sudo window.
+// It is not setup-required, which is the answer for an instance nothing has
+// ever been set up on. The remedy is the setup wizard on the local network,
+// which stays open while there is no person, or an admin service account's
+// token creating one.
 var errBindNoPerson = errors.New("oidc: there is no account for a person, only service accounts")
 
 // errBindAmbiguous is returned when this instance has more than one account
