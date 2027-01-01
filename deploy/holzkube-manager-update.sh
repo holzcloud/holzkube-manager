@@ -739,10 +739,15 @@ json.dump(max(published, key=key), sys.stdout)
 # das Archiv statt die Auswahl. Der Dienst wird dabei nicht angefasst, der
 # Schaden ist also ein Abend und kein Ausfall.
 #
-# Der Praefix ist das, was die beiden unterscheidet, und mehr als eine
-# Uebereinstimmung ist ein Fehler und keine Auswahl: lieber abbrechen und den
-# Grund nennen, als sich fuer eines von zweien zu entscheiden, ohne sagen zu
-# koennen warum.
+# Genommen wird darum genau der Name, den das Release mit diesem Tag haben muss:
+# holzkube-manager_<Version>_linux_<arch>.tar.gz. Das unterscheidet den Daemon
+# von holzkubectl, und es bindet das Archiv an die Release-Nummer. Die Signatur
+# sagt nur, dass checksums.txt irgendwann mit dem Release-Schluessel signiert
+# wurde, nicht fuer welche Version: wer an einem Release schreiben darf, koennte
+# sonst Archiv, checksums.txt und Signatur eines alten, echten Release unter
+# einem neuen Tag ablegen, und der Host installierte den alten Stand als neuen.
+# Der Name steht in der signierten checksums.txt, und unten muss das Binary
+# ausserdem selbst diese Version nennen.
 #
 # Neben jedem Archiv liegt ausserdem eine SBOM, <archiv>.tar.gz.sbom.json. Ihr
 # Name beginnt mit demselben Praefix, endet aber nicht auf .tar.gz; dass die
@@ -752,13 +757,12 @@ json.dump(max(published, key=key), sys.stdout)
 read -r TAG ASSET_ID ASSET_NAME SUMS_ID SIG_ID < <(printf '%s' "$LATEST_JSON" | python3 -I -c "
 import json,sys
 r = json.load(sys.stdin)
-want = 'linux_${ARCH}.tar.gz'
-hits = [a for a in r['assets']
-        if a['name'].startswith('holzkube-manager_') and a['name'].endswith(want)]
+want = 'holzkube-manager_' + r['tag_name'].removeprefix('v') + '_linux_${ARCH}.tar.gz'
+hits = [a for a in r['assets'] if a['name'] == want]
 sums = next((a for a in r['assets'] if a['name'] == 'checksums.txt'), None)
 sig = next((a for a in r['assets'] if a['name'] == 'checksums.txt.sig'), None)
 if not hits:
-    sys.exit('kein holzkube-manager-Archiv fuer ' + want + ' in ' + r['tag_name'])
+    sys.exit('kein Archiv ' + want + ' in ' + r['tag_name'] + ' (ein Archiv mit anderer Versionsnummer wird nicht genommen)')
 if len(hits) > 1:
     sys.exit('mehrdeutig: ' + ', '.join(a['name'] for a in hits))
 asset = hits[0]
@@ -888,6 +892,10 @@ chmod +x "$TMP/holzkube-managerd"
 # laeuft ohne Datenverzeichnis und ohne Netz und faengt die falsche
 # Architektur und ein kaputtes Archiv ab, bevor der Dienst angefasst wird.
 NEW_VERSION=$("$TMP/holzkube-managerd" --version 2>&1) || fail "das neue Binary laeuft hier nicht: $NEW_VERSION"
+# Und es muss die Version sein, unter der es angeboten wird, siehe die Auswahl
+# des Archivs oben.
+[[ $(awk '{print $NF}' <<<"$NEW_VERSION") == "$REMOTE_VERSION" ]] \
+  || fail "das Archiv von $TAG enthaelt \"$NEW_VERSION\", nicht Version $REMOTE_VERSION - nichts installiert."
 log "geladen: $NEW_VERSION"
 
 # --- Installieren -----------------------------------------------------------

@@ -208,8 +208,10 @@ release never replaces a newer installation unless you run
 `holzkube-manager-update --allow-downgrade`. It downloads the release, checks
 its checksum and the signature on it -- a release without `checksums.txt` or
 without `checksums.txt.sig`, or whose signature `ssh-keygen` (package
-`openssh-client`) does not accept, is refused -- and runs the new
-binary's `--version` before the service is touched. Then it installs the binary
+`openssh-client`) does not accept, is refused. The archive has to be the one
+named for that release, and the new binary's `--version`, run before the
+service is touched, has to answer that version: the files of an older release,
+signed as they are, are not accepted under a newer tag. Then it installs the binary
 (written next to its place and moved into it, so a power cut leaves the old or
 the new binary, never half of one), restarts the service and checks that it
 answers on `127.0.0.1:8443`: three answers in a row, with no restart of the
