@@ -49,7 +49,7 @@ func AuthorityRoutes(d httpapi.Deps) []httpapi.Route {
 			Method:          http.MethodPost,
 			Pattern:         "/api/v1/clusters/{id}/authority/confirm",
 			RequiresSession: true,
-			MinRole:         model.RoleOperator,
+			MinRole:         model.RoleAdmin,
 			Action:          "cluster.authority-confirm",
 			Handler:         handler(confirmAuthorityRotation(d)),
 		},
@@ -67,9 +67,11 @@ func AuthorityRoutes(d httpapi.Deps) []httpapi.Route {
 			Destructive:     true,
 			ClusterScope:    clusterIDFromPath,
 			RequiresSession: true,
-			MinRole:         model.RoleOperator,
-			Action:          ActionRotateAuthority,
-			Handler:         handler(startAuthorityRotation(d)),
+			// Admin, as every change of a certificate authority is: it decides
+			// who the whole cluster trusts.
+			MinRole: model.RoleAdmin,
+			Action:  ActionRotateAuthority,
+			Handler: handler(startAuthorityRotation(d)),
 		},
 	}
 }

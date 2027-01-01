@@ -2641,7 +2641,8 @@ the cluster's own Talos certificate authority, which this installation already
 holds — see *Certificates* below. It touches no node, because a node trusts the
 authority rather than any one certificate issued from it.
 
-**Rotating the authority** changes what every node trusts, and it is now built
+**Rotating the authority** changes what every node trusts, so it is an Admin's
+alone, like every change of a certificate authority. It is built
 too — as a job, in four passes, in this order:
 
 1. every node accepts the new authority as well as the one it uses now,
