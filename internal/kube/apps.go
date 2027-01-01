@@ -1111,7 +1111,7 @@ func (c *Client) nodeSummary(ctx context.Context, node string) (map[string]podSt
 
 	var summary summaryJSON
 	if err := json.Unmarshal(raw, &summary); err != nil {
-		return nil, fmt.Errorf("kube: decoding the usage summary of %s: %w", node, err)
+		return nil, fmt.Errorf("kube: decoding the usage summary of %s: %w", node, cutShort(ctx, err))
 	}
 
 	out := make(map[string]podStats, len(summary.Pods))
@@ -1128,6 +1128,17 @@ func (c *Client) nodeSummary(ctx context.Context, node string) (map[string]podSt
 		out[p.PodRef.Namespace+"/"+p.PodRef.Name] = stats
 	}
 	return out, nil
+}
+
+// cutShort says what a body that does not decode was, when the deadline has
+// passed by then: an answer that never arrived whole. client-go can hand back
+// an empty body and no error for it, and "unexpected end of JSON input" would
+// send the operator looking for a broken kubelet instead of a silent one.
+func cutShort(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %w", context.DeadlineExceeded, err)
+	}
+	return err
 }
 
 // shortReason is an error as one line a notice can carry.
