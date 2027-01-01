@@ -243,7 +243,9 @@ func steps(d Deps, req Request) []jobs.Step {
 				if err != nil {
 					return err
 				}
-				target := talos.Target{Cluster: req.Cluster, Machine: req.UUID, Addr: req.Addr}
+				target := talos.Target{
+					Cluster: req.Cluster, Machine: req.UUID, Addr: req.Addr, VerifyMachine: true,
+				}
 
 				cc, err := talos.NewClusterClient(ctx, d.Dialer, target, creds, d.Mode)
 				if err != nil {

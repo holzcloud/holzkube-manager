@@ -393,8 +393,19 @@ func (s *Service) Refresh(ctx context.Context, id model.MachineID) {
 		Cluster: rec.Cluster,
 		Machine: rec.ID,
 		Addr:    rec.Addr,
+
+		VerifyMachine: true,
 	}, creds, s.deps.Mode)
 	if err != nil {
+		// A node that answered and would not name itself is present, which is
+		// not the same finding as absent. A node that named itself as somebody
+		// else says nothing about this machine.
+		if errors.Is(err, talos.ErrUnverifiedMachine) {
+			if seenErr := s.persistSeen(ctx, rec, s.deps.Now().UTC()); seenErr != nil {
+				s.deps.Logger.Debug("could not record that the machine answered",
+					"machine", rec.ID, "error", seenErr)
+			}
+		}
 		if obs.fail(health.LevelNode, unreachableReason(err), certificateExpired(err)) {
 			// The ADDRESS is here on purpose. A record can be filed against an
 			// address the machine does not answer at -- adoption takes the
@@ -804,6 +815,12 @@ func (o *observation) fail(level health.Level, reason string, expired bool) bool
 // act on. A wrapped gRPC status string in a dashboard cell is noise that
 // pushes the actionable part off the edge.
 func unreachableReason(err error) string {
+	switch {
+	case errors.Is(err, talos.ErrWrongMachine):
+		return "another machine answers at this address"
+	case errors.Is(err, talos.ErrUnverifiedMachine):
+		return "the node answered and did not say which machine it is"
+	}
 	if certificateExpired(err) {
 		return "the client certificate for this cluster has expired"
 	}

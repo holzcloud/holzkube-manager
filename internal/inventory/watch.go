@@ -163,6 +163,8 @@ func (s *Service) watchOnce(ctx context.Context, id model.MachineID) bool {
 		Cluster: rec.Cluster,
 		Machine: rec.ID,
 		Addr:    rec.Addr,
+
+		VerifyMachine: true,
 	}, creds, s.deps.Mode)
 	if err != nil {
 		s.setWatch(id, false, unreachableReason(err))

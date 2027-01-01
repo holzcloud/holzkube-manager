@@ -389,6 +389,8 @@ func (s *Service) Connect(ctx context.Context, id model.MachineID) (*talos.Clust
 		Cluster: rec.Cluster,
 		Machine: rec.ID,
 		Addr:    rec.Addr,
+
+		VerifyMachine: true,
 	}, creds, s.deps.Mode)
 	if err != nil {
 		return nil, err

@@ -64,7 +64,7 @@ func TestDryRunBootstrapsNoEtcd(t *testing.T) {
 	}
 	all := steps(d, Request{
 		Addr:         sim.Host(),
-		UUID:         "00000000-0000-4000-8000-000000000001",
+		UUID:         uuidOf(t, sim),
 		Cluster:      "homelab-id",
 		ControlPlane: true,
 	})
@@ -83,4 +83,22 @@ func TestDryRunBootstrapsNoEtcd(t *testing.T) {
 	if got := sim.Calls("Bootstrap"); got != 0 {
 		t.Errorf("the node heard %d bootstraps in dry-run, want 0", got)
 	}
+}
+
+// uuidOf is the UUID the simulated node reports.
+func uuidOf(t *testing.T, sim *talossim.Server) model.MachineID {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cc, err := talos.NewClusterClient(ctx, sim.Dialer(),
+		talos.Target{Machine: "probe", Addr: sim.Host()}, sim.ClientCreds(), talos.Mode{})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer cc.Close() //nolint:errcheck // a test client
+	facts, err := cc.NodeFacts(ctx)
+	if err != nil {
+		t.Fatalf("facts: %v", err)
+	}
+	return facts.UUID
 }
