@@ -5,11 +5,13 @@ package handlers
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
 	"github.com/holzcloud/holzkube-manager/internal/model"
+	"github.com/holzcloud/holzkube-manager/internal/support"
 )
 
 // The support bundle's route.
@@ -60,16 +62,15 @@ func supportBundle(d httpapi.Deps) http.HandlerFunc {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 
 		// The collector never fails on a node; it records gaps and carries on,
-		// so the only error that can reach here is the inventory read. That is
-		// before a byte has been written, which is why a problem document is
-		// still the right answer at this point and would not be a few lines
-		// further down -- appending JSON to a gzip stream would produce a file
-		// that unpacks until it does not.
-		man, err := d.Support.Write(r.Context(), cluster, w)
-		if err != nil {
-			httpapi.WriteInternal(w, r, d.Logger, err)
-			return
-		}
+		// so what can reach fail below is the inventory read, before a byte has
+		// been written. Anything later breaks the download off.
+		var man support.Manifest
+		//nolint:contextcheck // both closures run within the request and use its context
+		streamDownload(w, r, d, func(out io.Writer) error {
+			var err error
+			man, err = d.Support.Write(r.Context(), cluster, out)
+			return err
+		}, func(err error) { httpapi.WriteInternal(w, r, d.Logger, err) })
 
 		// The gaps are logged rather than sent: the response body is the
 		// archive, and the manifest inside it already carries them for whoever

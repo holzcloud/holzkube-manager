@@ -662,25 +662,19 @@ func etcdSnapshot(d httpapi.Deps) http.HandlerFunc {
 		cluster := model.ClusterID(r.PathValue("id"))
 
 		// The headers go out before the first byte is read from the node,
-		// which means a failure part-way through arrives as a truncated body
-		// rather than as a problem document. That is unavoidable for a stream
-		// and it is why the byte count matters: a caller must check the length
-		// against Content-Length or check the file, and the notice says so.
+		// which means a failure part-way through cannot arrive as a problem
+		// document; streamDownload tears the connection down instead.
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition",
 			fmt.Sprintf("attachment; filename=%q", "etcd-"+string(cluster)+".snapshot"))
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Holzkube-Snapshot-Notice", "an incomplete download is a truncated file, not an error page")
 
-		if _, err := d.Upgrade.Snapshot(r.Context(), cluster, w); err != nil {
-			// Nothing was written yet only if the failure was the call itself.
-			// Writing a problem document after bytes have gone out would
-			// append JSON to a database file.
-			if rw, ok := w.(interface{ Written() bool }); !ok || !rw.Written() {
-				writeUpgradeError(w, r, d, err)
-			}
-			return
-		}
+		//nolint:contextcheck // both closures run within the request and use its context
+		streamDownload(w, r, d, func(out io.Writer) error {
+			_, err := d.Upgrade.Snapshot(r.Context(), cluster, out)
+			return err
+		}, func(err error) { writeUpgradeError(w, r, d, err) })
 	}
 }
 

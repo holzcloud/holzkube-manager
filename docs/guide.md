@@ -1509,6 +1509,9 @@ What it does and does not do:
   `sha256sum -c` reads, so you can check a copy you moved. A download needs an
   administrator and is recorded in the audit log although it is only a read:
   **a snapshot holds every Kubernetes secret of the cluster.**
+  A download takes as long as the link needs. One that breaks off on the way --
+  the live snapshot and the support bundle too -- is reported by the browser or
+  client as failed; what it saved is not a usable file.
 
 **The honest limit: the backups stay on the same device as the manager.** On a
 Raspberry Pi that is its SD card or disk. They protect against a bad upgrade, a

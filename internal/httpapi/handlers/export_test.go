@@ -18,3 +18,6 @@ func UseLimiterClock(t *testing.T, now func() time.Time) {
 	newLimiter = func() *auth.Limiter { return auth.NewLimiterWithClock(now) }
 	t.Cleanup(func() { newLimiter = prev })
 }
+
+// StreamDownload is streamDownload, for the test of how a download ends.
+var StreamDownload = streamDownload
