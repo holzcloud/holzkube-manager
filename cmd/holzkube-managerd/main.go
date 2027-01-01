@@ -337,11 +337,13 @@ func run(args []string) error {
 		return err
 	}
 
-	// A machine in maintenance mode has no cluster PKI, so there is nothing to
-	// verify against and the connection verifies nothing. The fingerprint the
-	// operator read off the machine's console is carried on Creds for the pin
-	// the transport seam performs; MaintenanceWarning is what the screen says
-	// about what this is and is not worth.
+	// A machine in maintenance mode has no cluster PKI, so there is no chain to
+	// verify. What the connection can be held to is the certificate's
+	// fingerprint: provisioning requires one, and the transport refuses any
+	// other certificate. Inspecting may go without. The fingerprint is the one
+	// read from the machine over the network, so it is only as good as the
+	// operator's comparison with the machine's console; MaintenanceWarning is
+	// what the screen says about that.
 	maintenanceCreds := func(fingerprint string) talos.Creds {
 		return talos.Creds{
 			Kind:        talos.CredMaintenance,

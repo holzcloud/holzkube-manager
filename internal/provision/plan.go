@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/holzcloud/holzkube-manager/internal/diskencryption"
@@ -157,7 +158,7 @@ type Request struct {
 	// image is built for.
 	TalosVersion string `json:"talos_version"`
 
-	// Fingerprint, when set, pins the machine's certificate.
+	// Fingerprint pins the machine's certificate. A plan without it is refused.
 	Fingerprint string `json:"fingerprint,omitempty"`
 
 	// Hostname is what the node will call itself.
@@ -220,6 +221,11 @@ func (r Request) Validate(controlPlaneCount int) (warnings []string, err error) 
 	if r.UUID == "" {
 		return nil, errors.New("provision: the plan must name the machine's UUID; " +
 			"it is what the check immediately before the apply compares against")
+	}
+	if strings.TrimSpace(r.Fingerprint) == "" {
+		return nil, errors.New("provision: the plan must carry the fingerprint of the machine's " +
+			"certificate. The configuration holds the cluster's CA keys, and without it they " +
+			"would be sent to whatever answers at the address")
 	}
 	if r.Cluster == "" {
 		return nil, errors.New("provision: name the cluster this machine joins")

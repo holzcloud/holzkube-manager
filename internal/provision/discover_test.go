@@ -190,6 +190,7 @@ func TestAnEvenControlPlaneCountIsWarnedAbout(t *testing.T) {
 		Cluster:        testCluster,
 		InstallDisk:    "/dev/nvme0n1",
 		TalosVersion:   "v1.13.9",
+		Fingerprint:    "AA:BB",
 		SchematicID:    "abc",
 		InstallerImage: "factory.example/metal-installer/abc:v1.13.9",
 		ControlPlane:   true,
@@ -238,6 +239,7 @@ func TestAPlanWithoutAnInstallerReferenceIsRefused(t *testing.T) {
 		Cluster:      testCluster,
 		InstallDisk:  "/dev/nvme0n1",
 		TalosVersion: "v1.13.9",
+		Fingerprint:  "AA:BB",
 		SchematicID:  "abc",
 	}
 	_, err := req.Validate(0)
@@ -262,10 +264,10 @@ func TestAPlanWithoutItsIdentityIsRefused(t *testing.T) {
 
 	incomplete := []provision.Request{
 		{Addr: "10.0.0.5", Cluster: testCluster, InstallDisk: "/dev/sda", TalosVersion: "v1.13.9", InstallerImage: "i"},
-		{UUID: testMachine, Cluster: testCluster, InstallDisk: "/dev/sda", TalosVersion: "v1.13.9", InstallerImage: "i"},
-		{Addr: "10.0.0.5", UUID: testMachine, InstallDisk: "/dev/sda", TalosVersion: "v1.13.9", InstallerImage: "i"},
-		{Addr: "10.0.0.5", UUID: testMachine, Cluster: testCluster, TalosVersion: "v1.13.9"},
-		{Addr: "10.0.0.5", UUID: testMachine, Cluster: testCluster, InstallDisk: "/dev/sda"},
+		{UUID: testMachine, Fingerprint: "AA:BB", Cluster: testCluster, InstallDisk: "/dev/sda", TalosVersion: "v1.13.9", InstallerImage: "i"},
+		{Addr: "10.0.0.5", UUID: testMachine, Fingerprint: "AA:BB", InstallDisk: "/dev/sda", TalosVersion: "v1.13.9", InstallerImage: "i"},
+		{Addr: "10.0.0.5", UUID: testMachine, Fingerprint: "AA:BB", Cluster: testCluster, TalosVersion: "v1.13.9"},
+		{Addr: "10.0.0.5", UUID: testMachine, Fingerprint: "AA:BB", Cluster: testCluster, InstallDisk: "/dev/sda"},
 	}
 	for i, req := range incomplete {
 		if _, err := req.Validate(0); err == nil {
@@ -349,5 +351,27 @@ func TestAMachineStillInMaintenanceNeverResolvesByWaiting(t *testing.T) {
 	}
 	if !strings.Contains(r.Sentence, "will not change") {
 		t.Errorf("the sentence %q does not say that waiting will not help", r.Sentence)
+	}
+}
+
+// TestAPlanWithoutAFingerprintIsRefused: a machine in maintenance mode proves
+// nothing about itself, and what it is sent holds the cluster's CA keys.
+func TestAPlanWithoutAFingerprintIsRefused(t *testing.T) {
+	t.Parallel()
+
+	req := provision.Request{
+		Addr:           "192.168.1.10",
+		UUID:           testMachine,
+		Cluster:        testCluster,
+		InstallDisk:    "/dev/nvme0n1",
+		TalosVersion:   "v1.13.9",
+		InstallerImage: "factory.example/metal-installer/abc:v1.13.9",
+	}
+	if _, err := req.Validate(1); err == nil || !strings.Contains(err.Error(), "fingerprint") {
+		t.Fatalf("Validate = %v, want a refusal naming the fingerprint", err)
+	}
+	req.Fingerprint = "AA:BB"
+	if _, err := req.Validate(1); err != nil {
+		t.Errorf("a complete plan was refused: %v", err)
 	}
 }

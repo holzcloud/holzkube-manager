@@ -728,6 +728,12 @@ machine in maintenance mode has no certificate authority that would tell it apar
 from a server set up to receive them. An operator may scan, inspect and plan; the
 confirmation and the button are shown only to admins.
 
+A plan and an apply must carry the fingerprint of the machine's certificate, and
+the connection that sends the configuration is refused if the machine presents
+any other. The screens fill it in from the inspection; a client of the API sends
+the one `POST /api/v1/provision/inspect` answered with. Compare it with the
+machine's console: that comparison is what makes it mean something.
+
 **What an operator can change on a node.** An operator may apply a change to a
 node's machine configuration only if every changed path is one of these, in the
 first document:
