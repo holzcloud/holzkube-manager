@@ -742,7 +742,9 @@ type auditAdapter struct {
 	deps Deps
 }
 
-func (a auditAdapter) Attempt(ctx context.Context, action, srcIP string, params map[string]any) (uint64, error) {
+func (a auditAdapter) Attempt(
+	ctx context.Context, action, srcIP string, target audit.Target, params map[string]any,
+) (uint64, error) {
 	if a.deps.Audit == nil {
 		return 0, errors.New("httpapi: audit log is not configured")
 	}
@@ -764,11 +766,13 @@ func (a auditAdapter) Attempt(ctx context.Context, action, srcIP string, params 
 	// reaches this call with raw input. The session token is shortened inside
 	// the audit package, where no caller can forget to do it.
 	return a.deps.Audit.Attempt(ctx, audit.Record{
-		Actor:   actor,
-		Session: a.deps.Auth.SessionID(ctx),
-		SrcIP:   srcIP,
-		Action:  action,
-		Params:  params,
+		Actor:     actor,
+		Session:   a.deps.Auth.SessionID(ctx),
+		SrcIP:     srcIP,
+		ClusterID: target.ClusterID,
+		MachineID: target.MachineID,
+		Action:    action,
+		Params:    params,
 	})
 }
 

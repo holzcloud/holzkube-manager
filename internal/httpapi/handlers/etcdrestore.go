@@ -131,6 +131,8 @@ func recordStoredSnapshot(
 	}
 	seq, err := d.Audit.Attempt(r.Context(), audit.Record{
 		Actor: actor, SrcIP: middleware.ClientIP(r), Action: action, Params: params,
+		ClusterID: string(cluster),
+		MachineID: audit.TargetFromPath(r.Pattern, r.PathValue).MachineID,
 	})
 	if err != nil {
 		return err

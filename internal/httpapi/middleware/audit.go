@@ -42,7 +42,7 @@ const (
 // it here rather than depending on the concrete logger keeps the middleware
 // testable and the dependency graph flat.
 type AuditRecorder interface {
-	Attempt(ctx context.Context, action, srcIP string, params map[string]any) (uint64, error)
+	Attempt(ctx context.Context, action, srcIP string, target audit.Target, params map[string]any) (uint64, error)
 	Outcome(ctx context.Context, seq uint64, outcome string, cause error) error
 }
 
@@ -76,8 +76,13 @@ func Audit(
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			params := captureParams(r, action)
+			// After the redaction, like everything the server writes itself.
+			target := audit.TargetFromPath(r.Pattern, r.PathValue)
+			for k, v := range target.Params {
+				params[k] = v
+			}
 
-			seq, err := rec.Attempt(r.Context(), action, ClientIP(r), params)
+			seq, err := rec.Attempt(r.Context(), action, ClientIP(r), target, params)
 			if err != nil {
 				if deny != nil {
 					deny(w, r, fmt.Errorf("record audit intent: %w", err))
