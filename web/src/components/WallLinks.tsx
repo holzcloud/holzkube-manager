@@ -32,15 +32,19 @@ import { Input } from '@/components/ui/input'
  * saying on the screen rather than leaving somebody to infer it, because the
  * thing they are about to do is put a URL on a television.
  */
-export function WallLinks({ clusterID }: { clusterID: string }) {
+export function WallLinks({ clusters }: { clusters: { id: string; name: string }[] }) {
   const queryClient = useQueryClient()
   const [label, setLabel] = useState('')
+  // The first cluster until somebody picks another: the list arrives after the
+  // card does, so this cannot be the initial state.
+  const [picked, setPicked] = useState('')
+  const clusterID = picked === '' ? (clusters[0]?.id ?? '') : picked
   const [minted, setMinted] = useState<{ url: string; notice: string } | null>(null)
 
   const links = useQuery({ queryKey: ['wall-links'], queryFn: () => api.wallLinks.list() })
 
   const create = useMutation({
-    mutationFn: (name: string) => api.wallLinks.create(name),
+    mutationFn: (name: string) => api.wallLinks.create(name, clusterID),
     onSuccess: (result) => {
       // Built here rather than on the server: the address a screen reaches this
       // installation on is the browser's, and the server knows only the Host
@@ -48,9 +52,9 @@ export function WallLinks({ clusterID }: { clusterID: string }) {
       // administrator and wrong for the wall often enough to be a trap.
       // The token rides in the fragment: a fragment is never sent to the
       // server, so it stays out of access logs, proxies and Referer headers.
-      const url = `${window.location.origin}/wall${
-        clusterID === '' ? '' : `?cluster=${encodeURIComponent(clusterID)}`
-      }#k=${encodeURIComponent(result.token)}`
+      const url = `${window.location.origin}/wall?cluster=${encodeURIComponent(
+        result.link.cluster_id,
+      )}#k=${encodeURIComponent(result.token)}`
       setMinted({ url, notice: result.notice })
       setLabel('')
       void queryClient.invalidateQueries({ queryKey: ['wall-links'] })
@@ -65,17 +69,17 @@ export function WallLinks({ clusterID }: { clusterID: string }) {
   return (
     <div className="space-y-4">
       <p className="text-muted-foreground text-sm">
-        A link opens the wall and nothing else: it reads, it can never change anything, and it
-        cannot see the audit archive, a Secret’s key names or a cluster’s configuration. Anybody
-        holding it can see the wall, so treat it as the credential it is — and revoke it here when
-        the screen comes down.
+        A link opens the wall of one cluster and nothing else: it reads, it can never change
+        anything, and it cannot see the audit archive, a Secret’s key names or a cluster’s
+        configuration. Anybody holding it can see the wall, so treat it as the credential it is —
+        and revoke it here when the screen comes down.
       </p>
 
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault()
-          if (label.trim() !== '') create.mutate(label.trim())
+          if (label.trim() !== '' && clusterID !== '') create.mutate(label.trim())
         }}
       >
         <div className="space-y-1">
@@ -90,10 +94,29 @@ export function WallLinks({ clusterID }: { clusterID: string }) {
             placeholder="The screen in the IT office"
           />
         </div>
+        {clusters.length > 1 && (
+          <div className="space-y-1">
+            <label className="block text-sm" htmlFor="wall-link-cluster">
+              Cluster
+            </label>
+            <select
+              id="wall-link-cluster"
+              className="h-8 rounded-md border border-border bg-background px-2 text-sm max-md:h-11"
+              value={clusterID}
+              onChange={(event) => setPicked(event.target.value)}
+            >
+              {clusters.map((cluster) => (
+                <option key={cluster.id} value={cluster.id}>
+                  {cluster.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <Button
           type="submit"
           className="max-md:h-11"
-          disabled={label.trim() === '' || create.isPending}
+          disabled={label.trim() === '' || clusterID === '' || create.isPending}
         >
           {create.isPending ? 'Making…' : 'Make a link'}
         </Button>
@@ -142,6 +165,21 @@ export function WallLinks({ clusterID }: { clusterID: string }) {
             label: 'Screen',
             role: 'identity',
             render: (link) => <span className="break-all text-xs">{link.label}</span>,
+          },
+          {
+            key: 'cluster',
+            label: 'Cluster',
+            render: (link) =>
+              link.cluster_id === '' ? (
+                <span className="text-amber-700 text-xs dark:text-amber-400">
+                  none, so it opens nothing: revoke it and make a new one
+                </span>
+              ) : (
+                <span className="break-all text-xs">
+                  {clusters.find((cluster) => cluster.id === link.cluster_id)?.name ??
+                    link.cluster_id}
+                </span>
+              ),
           },
           {
             key: 'used',

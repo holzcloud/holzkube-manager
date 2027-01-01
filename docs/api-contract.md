@@ -1100,7 +1100,7 @@ operator counts in the form.
 ### Wall links
 
     GET    /api/v1/wall-links
-    POST   /api/v1/wall-links      {"label":"The screen in the IT office"}
+    POST   /api/v1/wall-links      {"label":"The screen in the IT office","cluster":"<cluster id>"}
     DELETE /api/v1/wall-links/{id}
 
 A wall link is what a screen in a corridor is left open on. A session expires,
@@ -1108,7 +1108,13 @@ and a television showing a sign-in page at three in the morning is worse than no
 wall at all: it stopped answering the one question it was put up for, and nobody
 notices until somebody needs it.
 
-**It opens ONE route.** Not a role, not a session, not a service account. A
+**It opens ONE route, for ONE cluster.** `cluster` is required when a link is
+made, each listed link carries it as `cluster_id`, and the wall of any other
+cluster refuses the token. A link stored without a cluster, made before this,
+is refused everywhere: nothing records which cluster it was meant for. It stays
+listed with an empty `cluster_id`, to be revoked and replaced.
+
+Not a role, not a session, not a service account. A
 reader may read the audit archive, every Secret's key names and every cluster's
 configuration; this URL lives on a television and gets bookmarked, photographed
 and forwarded. The wall route carries `WallLink: true` and nothing else in the

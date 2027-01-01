@@ -25,6 +25,7 @@ import (
 type wallLinkView struct {
 	ID         string `json:"id"`
 	Label      string `json:"label"`
+	ClusterID  string `json:"cluster_id"`
 	CreatedAt  string `json:"created_at"`
 	CreatedBy  string `json:"created_by"`
 	LastUsedAt string `json:"last_used_at"`
@@ -93,6 +94,7 @@ func listWallLinks(d httpapi.Deps) http.HandlerFunc {
 			out = append(out, wallLinkView{
 				ID:         link.ID,
 				Label:      link.Label,
+				ClusterID:  string(link.ClusterID),
 				CreatedAt:  stamp(link.CreatedAt),
 				CreatedBy:  link.CreatedBy,
 				LastUsedAt: stamp(link.LastUsedAt),
@@ -105,7 +107,8 @@ func listWallLinks(d httpapi.Deps) http.HandlerFunc {
 func createWallLink(d httpapi.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Label string `json:"label"`
+			Label   string `json:"label"`
+			Cluster string `json:"cluster"`
 		}
 		if err := decodeJSON(w, r, &body); err != nil {
 			httpapi.WriteProblem(w, r, decodeProblem(err))
@@ -125,8 +128,22 @@ func createWallLink(d httpapi.Deps) http.HandlerFunc {
 			return
 		}
 
+		cluster := model.ClusterID(strings.TrimSpace(body.Cluster))
+		if cluster == "" {
+			httpapi.WriteProblem(w, r, httpapi.Validation(
+				"The wall link details are not valid.",
+				httpapi.FieldError{Field: "cluster", Reason: "say which cluster the screen shows"}))
+			return
+		}
+		if d.Inventory != nil {
+			if _, err := d.Inventory.Cluster(r.Context(), cluster); err != nil {
+				writeInventoryError(w, r, d, err)
+				return
+			}
+		}
+
 		me, _ := d.Auth.CurrentUser(r.Context())
-		link, token, err := d.Auth.CreateWallLink(r.Context(), label, me.Username)
+		link, token, err := d.Auth.CreateWallLink(r.Context(), label, cluster, me.Username)
 		if err != nil {
 			writeWallLinkError(w, r, d, err)
 			return
@@ -136,6 +153,7 @@ func createWallLink(d httpapi.Deps) http.HandlerFunc {
 			"link": wallLinkView{
 				ID:        link.ID,
 				Label:     link.Label,
+				ClusterID: string(link.ClusterID),
 				CreatedAt: stamp(link.CreatedAt),
 				CreatedBy: link.CreatedBy,
 			},

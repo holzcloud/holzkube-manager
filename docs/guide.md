@@ -2157,6 +2157,11 @@ the screen once and bookmark it. It is long-lived, so the screen keeps answering
 after a session would have expired, and it is revocable, so the screen is turned
 off from across the building when it comes down.
 
+A link belongs to one cluster, chosen when it is made, and shows no other. A
+link made by an earlier version names no cluster and **no longer opens
+anything**: the list under Settings marks it, so revoke it, make a new one and
+open that on the screen.
+
 The link opens the wall and nothing else. Not a role, not a session: one named
 route in the route table accepts it, which is a property you can check by reading
 that table rather than one you have to reason about. It reads, it can never

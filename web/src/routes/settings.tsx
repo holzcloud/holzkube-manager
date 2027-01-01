@@ -108,7 +108,7 @@ export function WallLinksCard() {
         <CardTitle className="text-base">Wall links</CardTitle>
       </CardHeader>
       <CardContent>
-        <WallLinks clusterID={clusters.data?.[0]?.id ?? ''} />
+        <WallLinks clusters={clusters.data ?? []} />
       </CardContent>
     </Card>
   )

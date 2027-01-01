@@ -334,9 +334,10 @@ type Deps struct {
 	// what is left out and why.
 	LocalSignInURL func() string
 
-	// WallLinkValid reports whether a bearer token is a live wall link. Nil
+	// WallLinkValid reports whether a bearer token is a live wall link for the
+	// cluster the request names. Nil
 	// means no request is ever opened by one.
-	WallLinkValid func(ctx context.Context, token string) bool
+	WallLinkValid func(ctx context.Context, token, cluster string) bool
 
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed.
 	// Empty, the default, believes none.
@@ -420,7 +421,7 @@ func (d Deps) wallLinkOpens(rt Route, r *http.Request) bool {
 	if token == "" {
 		return false
 	}
-	return d.WallLinkValid(r.Context(), token)
+	return d.WallLinkValid(r.Context(), token, r.PathValue("id"))
 }
 
 // LocalSignIn is the address to offer when this one refuses the local account.

@@ -580,7 +580,7 @@ var allowlist = map[string][]string{
 	// body of any of the three -- it is minted on the server and returned once --
 	// so there is nothing here for the archive to leak.
 	"wall-link.list":                {},
-	"wall-link.create":              {"label"},
+	"wall-link.create":              {"label", "cluster"},
 	"wall-link.revoke":              {},
 	"cluster.kubernetes-stop":       {},
 	"cluster.kubernetes-start":      {},

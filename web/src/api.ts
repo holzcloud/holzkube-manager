@@ -2938,6 +2938,9 @@ export const wallSchema = z.object({
 export const wallLinkSchema = z.object({
   id: z.string(),
   label: z.string().default(''),
+  /** The one cluster whose wall it opens. Empty for a link made before links
+   * named one, which opens nothing. */
+  cluster_id: z.string().default(''),
   created_at: z.string().default(''),
   created_by: z.string().default(''),
   /** Empty for a link no screen has ever used. That is the question the list
@@ -4570,8 +4573,8 @@ export const api = {
    */
   wallLinks: {
     list: () => sendJSON('GET', '/api/v1/wall-links', wallLinksSchema),
-    create: (label: string) =>
-      sendJSON('POST', '/api/v1/wall-links', createdWallLinkSchema, { label }),
+    create: (label: string, cluster: string) =>
+      sendJSON('POST', '/api/v1/wall-links', createdWallLinkSchema, { label, cluster }),
     revoke: (id: string) =>
       send('DELETE', `/api/v1/wall-links/${encodeURIComponent(id)}`).then(() => undefined),
   },

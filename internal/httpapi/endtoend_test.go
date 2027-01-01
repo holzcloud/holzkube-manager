@@ -359,8 +359,8 @@ func newHarness(t *testing.T, opts ...harnessOpt) *harness {
 		AllowedHosts: cfg.allowedHosts,
 		// Wired exactly as the composition root wires it, so the end-to-end
 		// tests exercise the real gate rather than a stand-in.
-		WallLinkValid: func(ctx context.Context, token string) bool {
-			_, err := au.AuthenticateWallLink(ctx, token)
+		WallLinkValid: func(ctx context.Context, token, cluster string) bool {
+			_, err := au.AuthenticateWallLink(ctx, token, model.ClusterID(cluster))
 			return err == nil
 		},
 	}
