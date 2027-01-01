@@ -68,17 +68,22 @@ var (
 	ErrInvalidWallLink = errors.New("auth: that link is not valid")
 )
 
-// CreateWallLink mints one and returns its token once.
+// CreateWallLink mints one for the wall of one cluster and returns its token
+// once.
 //
 // The token is returned here and never again: only its hash is stored. A lost
 // link is replaced, not recovered, which is the whole reason the signature is
 // shaped this way.
-func (s *Service) CreateWallLink(ctx context.Context, label, createdBy string) (model.WallLink, string, error) {
+func (s *Service) CreateWallLink(ctx context.Context, label string, cluster model.ClusterID, createdBy string) (model.WallLink, string, error) {
 	label = strings.TrimSpace(label)
 	if label == "" {
 		// A list of links with no labels is a list nobody can revoke safely:
 		// the whole question at revocation time is WHICH screen this was.
 		return model.WallLink{}, "", fmt.Errorf("%w: a wall link needs a label saying which screen it is for", ErrInvalidWallLink)
+	}
+
+	if cluster == "" {
+		return model.WallLink{}, "", fmt.Errorf("%w: a wall link needs the cluster it shows", ErrInvalidWallLink)
 	}
 
 	settings, err := s.currentSettings(ctx)
@@ -105,6 +110,7 @@ func (s *Service) CreateWallLink(ctx context.Context, label, createdBy string) (
 		ID:        strings.TrimPrefix(id, WallTokenPrefix)[:16],
 		Label:     label,
 		TokenHash: hash,
+		ClusterID: cluster,
 		CreatedAt: s.now().UTC(),
 		CreatedBy: createdBy,
 	}
@@ -157,13 +163,14 @@ func (s *Service) RevokeWallLink(ctx context.Context, id string) error {
 	return err
 }
 
-// AuthenticateWallLink resolves a token to the link that holds it.
+// AuthenticateWallLink resolves a token to the link that holds it, and refuses
+// it for any cluster but the one the link was made for.
 //
 // Every link is compared and the comparison is constant-time, so how long this
 // takes does not depend on which one matched or how far down the list it was --
 // the same reasoning AuthenticateToken carries, and for the same reason it can
 // afford a scan: these are counted in single digits.
-func (s *Service) AuthenticateWallLink(ctx context.Context, token string) (model.WallLink, error) {
+func (s *Service) AuthenticateWallLink(ctx context.Context, token string, cluster model.ClusterID) (model.WallLink, error) {
 	want := hashWallToken(token)
 	if want == "" {
 		return model.WallLink{}, ErrInvalidWallLink
@@ -184,7 +191,7 @@ func (s *Service) AuthenticateWallLink(ctx context.Context, token string) (model
 			found, matched = link, true
 		}
 	}
-	if !matched {
+	if !matched || found.ClusterID == "" || found.ClusterID != cluster {
 		return model.WallLink{}, ErrInvalidWallLink
 	}
 

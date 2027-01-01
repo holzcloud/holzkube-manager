@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -100,7 +101,7 @@ func TestTheWallCarriesTheHost(t *testing.T) {
 		}
 
 		// A wall link sees the same host.
-		token := mintWallLink(t, h)
+		token := mintWallLink(t, h, strings.Split(path, "/")[4])
 		status, screenRaw := asTheScreen(t, h, http.MethodGet, path, token, nil)
 		if status != http.StatusOK {
 			t.Fatalf("the wall link: %d (%s)", status, screenRaw)

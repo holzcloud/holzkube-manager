@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/holzcloud/holzkube-manager/internal/model"
 )
 
 // The link a screen in a corridor is left open on (2026-09-20).
@@ -24,7 +26,7 @@ func TestTheLinkIsShownOnceAndNeverStored(t *testing.T) {
 	svc, _ := newTestService(t, time.Hour)
 	ctx := context.Background()
 
-	link, token, err := svc.CreateWallLink(ctx, "The screen in the IT office", "admin")
+	link, token, err := svc.CreateWallLink(ctx, "The screen in the IT office", "c-1", "admin")
 	if err != nil {
 		t.Fatalf("CreateWallLink: %v", err)
 	}
@@ -63,16 +65,16 @@ func TestOnlyTheRightTokenOpensIt(t *testing.T) {
 	svc, _ := newTestService(t, time.Hour)
 	ctx := context.Background()
 
-	_, token, err := svc.CreateWallLink(ctx, "The office screen", "admin")
+	_, token, err := svc.CreateWallLink(ctx, "The office screen", "c-1", "admin")
 	if err != nil {
 		t.Fatalf("CreateWallLink: %v", err)
 	}
 
-	if _, err := svc.AuthenticateWallLink(ctx, token); err != nil {
+	if _, err := svc.AuthenticateWallLink(ctx, token, "c-1"); err != nil {
 		t.Errorf("the token that was just minted does not authenticate: %v", err)
 	}
 	for _, wrong := range []string{"", "hkw_", token + "x", strings.ToUpper(token)} {
-		if _, err := svc.AuthenticateWallLink(ctx, wrong); !errors.Is(err, ErrInvalidWallLink) {
+		if _, err := svc.AuthenticateWallLink(ctx, wrong, "c-1"); !errors.Is(err, ErrInvalidWallLink) {
 			t.Errorf("%q authenticated, or failed for the wrong reason: %v", wrong, err)
 		}
 	}
@@ -115,11 +117,11 @@ func TestRevokingOneStopsTheScreenAtItsNextRefresh(t *testing.T) {
 	svc, _ := newTestService(t, time.Hour)
 	ctx := context.Background()
 
-	kept, keptToken, err := svc.CreateWallLink(ctx, "Kept", "admin")
+	kept, keptToken, err := svc.CreateWallLink(ctx, "Kept", "c-1", "admin")
 	if err != nil {
 		t.Fatalf("CreateWallLink: %v", err)
 	}
-	gone, goneToken, err := svc.CreateWallLink(ctx, "Revoked", "admin")
+	gone, goneToken, err := svc.CreateWallLink(ctx, "Revoked", "c-1", "admin")
 	if err != nil {
 		t.Fatalf("CreateWallLink: %v", err)
 	}
@@ -128,12 +130,12 @@ func TestRevokingOneStopsTheScreenAtItsNextRefresh(t *testing.T) {
 		t.Fatalf("RevokeWallLink: %v", err)
 	}
 
-	if _, err := svc.AuthenticateWallLink(ctx, goneToken); !errors.Is(err, ErrInvalidWallLink) {
+	if _, err := svc.AuthenticateWallLink(ctx, goneToken, "c-1"); !errors.Is(err, ErrInvalidWallLink) {
 		t.Error("a revoked link still authenticates")
 	}
 	// And revoking one does not touch the others, which is the thing somebody
 	// pressing the button in a list of eight is trusting.
-	if _, err := svc.AuthenticateWallLink(ctx, keptToken); err != nil {
+	if _, err := svc.AuthenticateWallLink(ctx, keptToken, "c-1"); err != nil {
 		t.Errorf("revoking one link broke another: %v", err)
 	}
 	if err := svc.RevokeWallLink(ctx, gone.ID); !errors.Is(err, ErrNoSuchWallLink) {
@@ -150,7 +152,7 @@ func TestALinkNeedsALabel(t *testing.T) {
 	svc, _ := newTestService(t, time.Hour)
 	ctx := context.Background()
 
-	if _, _, err := svc.CreateWallLink(ctx, "   ", "admin"); !errors.Is(err, ErrInvalidWallLink) {
+	if _, _, err := svc.CreateWallLink(ctx, "   ", "c-1", "admin"); !errors.Is(err, ErrInvalidWallLink) {
 		t.Errorf("an unlabelled link was accepted: %v", err)
 	}
 }
@@ -166,11 +168,11 @@ func TestThereIsACapOnHowManyExist(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < MaxWallLinks; i++ {
-		if _, _, err := svc.CreateWallLink(ctx, "screen", "admin"); err != nil {
+		if _, _, err := svc.CreateWallLink(ctx, "screen", "c-1", "admin"); err != nil {
 			t.Fatalf("CreateWallLink %d: %v", i, err)
 		}
 	}
-	if _, _, err := svc.CreateWallLink(ctx, "one too many", "admin"); !errors.Is(err, ErrTooManyWallLinks) {
+	if _, _, err := svc.CreateWallLink(ctx, "one too many", "c-1", "admin"); !errors.Is(err, ErrTooManyWallLinks) {
 		t.Errorf("the cap did not hold: %v", err)
 	}
 }
@@ -182,7 +184,7 @@ func TestUsingOneIsNoted(t *testing.T) {
 	svc, _ := newTestService(t, time.Hour)
 	ctx := context.Background()
 
-	_, token, err := svc.CreateWallLink(ctx, "The office screen", "admin")
+	_, token, err := svc.CreateWallLink(ctx, "The office screen", "c-1", "admin")
 	if err != nil {
 		t.Fatalf("CreateWallLink: %v", err)
 	}
@@ -195,7 +197,7 @@ func TestUsingOneIsNoted(t *testing.T) {
 		t.Error("a link nothing has used carries a last-used time")
 	}
 
-	if _, err := svc.AuthenticateWallLink(ctx, token); err != nil {
+	if _, err := svc.AuthenticateWallLink(ctx, token, "c-1"); err != nil {
 		t.Fatalf("AuthenticateWallLink: %v", err)
 	}
 
@@ -205,5 +207,39 @@ func TestUsingOneIsNoted(t *testing.T) {
 	}
 	if after[0].LastUsedAt.IsZero() {
 		t.Error("using a link was not noted, so the list cannot say which are still on a wall")
+	}
+}
+
+// A screen shows one cluster. Its link must not show the others, and a link
+// stored before links named a cluster shows none.
+func TestAWallLinkOpensOnlyItsOwnCluster(t *testing.T) {
+	t.Parallel()
+
+	svc, st := newTestService(t, time.Hour)
+	ctx := context.Background()
+
+	if _, _, err := svc.CreateWallLink(ctx, "The office screen", "", "admin"); !errors.Is(err, ErrInvalidWallLink) {
+		t.Errorf("a link for no cluster: %v", err)
+	}
+	_, token, err := svc.CreateWallLink(ctx, "The office screen", "c-1", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AuthenticateWallLink(ctx, token, "c-2"); !errors.Is(err, ErrInvalidWallLink) {
+		t.Errorf("another cluster's wall: %v, want ErrInvalidWallLink", err)
+	}
+
+	settings, err := st.Settings().Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.WallLinks[0].ClusterID = ""
+	if _, err := st.Settings().Put(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	for _, cluster := range []model.ClusterID{"c-1", ""} {
+		if _, err := svc.AuthenticateWallLink(ctx, token, cluster); !errors.Is(err, ErrInvalidWallLink) {
+			t.Errorf("an unbound link on %q: %v, want ErrInvalidWallLink", cluster, err)
+		}
 	}
 }

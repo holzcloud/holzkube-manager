@@ -880,8 +880,8 @@ func run(args []string) error {
 		IsSSOOnly:      ssoOnly(cfg),
 		TrustedProxies: cfg.TrustedProxies,
 		LocalSignInURL: localSignInIfEnabled(cfg),
-		WallLinkValid: func(ctx context.Context, token string) bool {
-			_, err := authSvc.AuthenticateWallLink(ctx, token)
+		WallLinkValid: func(ctx context.Context, token, cluster string) bool {
+			_, err := authSvc.AuthenticateWallLink(ctx, token, model.ClusterID(cluster))
 			return err == nil
 		},
 	}

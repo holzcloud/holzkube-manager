@@ -79,7 +79,7 @@ var permittedShapes = map[string]map[string]string{
 	"cluster.kubernetes-scale-workload": {"replicas": wantNumber},
 	"cluster.kubernetes-delete-object":  objectShapes,
 	"cluster.kubernetes-exec":           {"container": wantString, "command": wantNothing},
-	"wall-link.create":                  {"label": wantString},
+	"wall-link.create":                  {"label": wantString, "cluster": wantString},
 	"cluster.kubernetes-sweep":          {"items": wantNothing},
 	"cluster.backup-schedule":           {"interval": wantString, "keep": wantNumber},
 	"config.drift-confirm":              {"digest": wantString},

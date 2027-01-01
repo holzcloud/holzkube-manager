@@ -24,7 +24,7 @@ import (
 	"testing"
 )
 
-func mintWallLink(t *testing.T, h *harness) string {
+func mintWallLink(t *testing.T, h *harness, cluster string) string {
 	t.Helper()
 
 	// Creating one is Destructive, so the window has to be open: handing out a
@@ -36,7 +36,7 @@ func mintWallLink(t *testing.T, h *harness) string {
 	}
 
 	resp, raw := h.do(t, http.MethodPost, "/api/v1/wall-links",
-		map[string]string{"label": "The screen in the IT office"})
+		map[string]string{"label": "The screen in the IT office", "cluster": cluster})
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("creating a wall link: %d (%s)", resp.StatusCode, raw)
 	}
@@ -119,7 +119,7 @@ func TestAWallLinkOpensTheWallAndNothingElse(t *testing.T) {
 
 	h := newHarness(t)
 	h.setupAndLogin(t)
-	token := mintWallLink(t, h)
+	token := mintWallLink(t, h, "c-1")
 
 	// The wall itself. This harness has no inventory, so the route answers a
 	// 502 or a 404 for the cluster -- which is the route saying "I got past the
@@ -166,7 +166,7 @@ func TestAWallLinkChangesNothing(t *testing.T) {
 
 	h := newHarness(t)
 	h.setupAndLogin(t)
-	token := mintWallLink(t, h)
+	token := mintWallLink(t, h, "c-1")
 
 	for _, call := range []struct {
 		method, path string
@@ -193,7 +193,7 @@ func TestARevokedLinkStopsWorkingAtTheBoundary(t *testing.T) {
 
 	h := newHarness(t)
 	h.setupAndLogin(t)
-	token := mintWallLink(t, h)
+	token := mintWallLink(t, h, "c-1")
 
 	var listed struct {
 		Links []struct {
@@ -234,7 +234,7 @@ func TestTheListNeverHandsBackTheLink(t *testing.T) {
 
 	h := newHarness(t)
 	h.setupAndLogin(t)
-	token := mintWallLink(t, h)
+	token := mintWallLink(t, h, "c-1")
 
 	_, raw := h.do(t, http.MethodGet, "/api/v1/wall-links", nil)
 	if string(raw) == "" {
@@ -266,7 +266,7 @@ func TestASessionCannotBorrowAWallLinkToSkipItsRole(t *testing.T) {
 
 	h := newHarness(t)
 	h.setupAndLogin(t)
-	token := mintWallLink(t, h)
+	token := mintWallLink(t, h, "c-1")
 
 	if resp, raw := h.do(t, http.MethodPost, "/api/v1/users", map[string]string{
 		"username": "reader-account", "password": newAccountPass, "role": "reader",
@@ -297,6 +297,26 @@ func TestASessionCannotBorrowAWallLinkToSkipItsRole(t *testing.T) {
 				"A wall link opens the wall. It must not lift the role gate on anything else, "+
 				"least of all for somebody who already has a session.", carry.what, status, raw)
 		}
+	}
+}
+
+// The wall route names a cluster, and the link opens the one it was made for.
+func TestAWallLinkShowsNoOtherCluster(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	h.setupAndLogin(t)
+	token := mintWallLink(t, h, "c-1")
+
+	if status, raw := asTheScreen(t, h, http.MethodGet, "/api/v1/clusters/c-2/wall", token, nil); !refused(status) {
+		t.Errorf("another cluster's wall: %d (%s)", status, raw)
+	}
+	if status, raw := asTheScreen(t, h, http.MethodGet, "/api/v1/clusters/c-1/wall", token, nil); refused(status) {
+		t.Errorf("its own wall: %d (%s)", status, raw)
+	}
+	resp, raw := h.do(t, http.MethodPost, "/api/v1/wall-links", map[string]string{"label": "no cluster"})
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("a link for no cluster: %d (%s)", resp.StatusCode, raw)
 	}
 }
 

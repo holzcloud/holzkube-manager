@@ -690,7 +690,7 @@ func TestTheWallCarriesNoConfigDrift(t *testing.T) {
 	}
 
 	path := "/api/v1/clusters/" + id + "/wall"
-	token := mintWallLink(t, h)
+	token := mintWallLink(t, h, id)
 	status, raw := asTheScreen(t, h, http.MethodGet, path, token, nil)
 	if status != http.StatusOK {
 		t.Fatalf("the wall answered %d (%s); the observation needs the real answer", status, raw)

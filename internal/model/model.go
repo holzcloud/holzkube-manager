@@ -351,6 +351,12 @@ type WallLink struct {
 	// replaced rather than recovered.
 	TokenHash string `json:"token_hash,omitempty"`
 
+	// ClusterID is the one cluster whose wall this link opens. A link stored
+	// without one, made before links were bound, opens nothing: it cannot be
+	// told which cluster was meant, and opening all of them is what the binding
+	// is there to stop.
+	ClusterID ClusterID `json:"cluster_id,omitempty"`
+
 	CreatedAt time.Time `json:"created_at"`
 
 	// CreatedBy is the account that made it, so the archive and the list agree
