@@ -695,6 +695,14 @@ accounts are created from **Settings → Accounts**, which only an admin sees.
 | `operator` | run the fleet: configure, upgrade, reboot, reset, remove a node; find, inspect and plan a machine to provision. |
 | `admin` | everything, plus the two things whose blast radius is this instance rather than a node — managing accounts, and downloading the credentials that make this instance unnecessary. |
 
+Only an Admin reads a configuration as it is (with Talos's own secrets
+removed). For everybody below, the free-text places are hidden whole in the
+config view, the plan and its diff, the drift diff and the stored patches:
+`machine.files` contents, environment variables, extra arguments, inline
+manifests, manifest headers, static pods, extension configuration, free-form
+component settings, and any URL that carries a user or a query string. The
+paths still show, so an Operator sees that something changed and where.
+
 Admin-only reads are the ones that hand over a credential or the contents of a
 cluster: the talosconfig, the kubeconfig, the etcd snapshot and its restore, the
 support bundle, the audit archive, and the cluster lock — unlocking is what

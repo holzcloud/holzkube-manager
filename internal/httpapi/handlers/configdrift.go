@@ -10,6 +10,7 @@ import (
 
 	"github.com/holzcloud/holzkube-manager/internal/configdrift"
 	"github.com/holzcloud/holzkube-manager/internal/httpapi"
+	"github.com/holzcloud/holzkube-manager/internal/machineconfig"
 	"github.com/holzcloud/holzkube-manager/internal/model"
 )
 
@@ -84,6 +85,10 @@ func getConfigDrift(d httpapi.Deps) http.HandlerFunc {
 		if err != nil {
 			writeDriftError(w, r, d, err)
 			return
+		}
+		if detail.Diff != nil && !seesSecretPlaces(d, r) {
+			masked := machineconfig.MaskDiff(*detail.Diff)
+			detail.Diff = &masked
 		}
 		writeJSON(w, http.StatusOK, detail)
 	}

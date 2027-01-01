@@ -118,6 +118,11 @@ be complete (see "What an operator can still reach" in the guide), so an
 operator is a trusted role and not a sandboxed one. Most controls below are about
 keeping a stranger out.
 
+Passwords and tokens that somebody wrote into a free-text place of a
+configuration are shown to admins only, and are hidden in the support bundle.
+This goes by where a value stands and what it looks like; a secret written
+somewhere else, as a node label for instance, is shown.
+
 ### What holzkube-manager defends against
 
 **Being on the network at all.** The listener binds `127.0.0.1:8443`. A wider
