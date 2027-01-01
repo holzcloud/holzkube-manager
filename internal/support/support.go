@@ -16,8 +16,8 @@
 // **It must be sendable.** A bundle is by definition an archive of everything,
 // and everything includes secrets: a machine configuration carries the
 // cluster's certificate-authority private key. So every configuration in the
-// bundle goes through internal/machineconfig's redaction -- the same two passes
-// the config screen uses -- and the acceptance test walks entropy over *every
+// bundle goes through internal/machineconfig's strict redaction -- the two passes
+// the config screen uses and the free-text places hidden whole -- and the acceptance test walks entropy over *every
 // file in the archive* rather than over the one the author was thinking about.
 // A bundle you cannot send is not a support bundle.
 //
@@ -133,6 +133,8 @@ const RedactionNotice = "Every machine configuration in this bundle was passed t
 	"holzkube-manager's redaction before it was written: machinery's own RedactSecrets, which " +
 	"knows the schema this build was compiled against, and then a sweep for PEM private-key " +
 	"blocks, which knows no schema and catches a key in a field this build has never seen. " +
+	"Files, environment variables, manifests, process arguments and other free-text places are " +
+	"hidden whole, as are URLs that carry credentials. " +
 	"Audit records were redacted by the audit allowlist, which is fail-closed: a parameter not " +
 	"explicitly permitted is written as <redacted>. Nothing here has been checked by hand, and " +
 	"the entropy walk that checks it runs over every file in this archive rather than over the " +
@@ -349,7 +351,7 @@ func (c *Collector) collectConfig(
 //     the redaction, the file is not written. A bundle that leaks a
 //     certificate authority is worse than one that is missing a configuration.
 func configForBundle(raw []byte) (redacted []byte, reason string) {
-	redacted, err := machineconfig.Redact(raw)
+	redacted, err := machineconfig.RedactStrict(raw)
 	if err != nil {
 		return nil, "the node's configuration did not parse with this build of holzkube-manager, " +
 			"so it could not be redacted and was left out. A node on a newer Talos than this " +
