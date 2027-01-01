@@ -296,14 +296,19 @@ func (m *Manager) release(topic streamhub.Topic) {
 	})
 }
 
-// discard forgets a topic whose reader has stopped: the hub's buffer and the
-// memory of what it carried. Both would otherwise stay for every name anybody
-// ever asked for. Reopening it reads the node's log from its start again.
+// discard forgets a topic whose reader has stopped without it ever carrying a
+// line: the hub's buffer and the replay memory would otherwise stay for every
+// name anybody ever asked for. A topic that did carry lines keeps both. A
+// panel reopened later still holds them, and numbering that started again
+// would hide new lines behind old ones or show the old ones twice.
 func (m *Manager) discard(topic streamhub.Topic) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if _, again := m.readers[topic]; again {
+		return
+	}
+	if seen := m.replays[topic]; seen != nil && !seen.empty() {
 		return
 	}
 	delete(m.replays, topic)

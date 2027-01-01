@@ -4,19 +4,22 @@
 package nodestream_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/holzcloud/holzkube-manager/internal/nodestream"
 )
 
-// TestAStoppedTopicIsForgotten: every name ever asked for would otherwise keep
-// its buffer until the daemon restarts.
-func TestAStoppedTopicIsForgotten(t *testing.T) {
+// TestOnlyATopicThatCarriedNothingIsForgotten: every invented name would
+// otherwise keep its buffer until the daemon restarts. A topic that carried
+// lines keeps it: a panel reopened later counts on the numbering going on, and
+// numbers starting again would hide new lines behind the ones it still holds.
+func TestOnlyATopicThatCarriedNothingIsForgotten(t *testing.T) {
 	t.Parallel()
 
-	m, hub, _ := newManager(t)
-	for _, service := range []string{"kubelet", "invented-service"} {
+	m, hub, sim := newManager(t)
+	watch := func(service string) {
 		release, err := m.Acquire(t.Context(), nodestream.Source{
 			Machine: machineID, Kind: nodestream.KindLogs, Service: service,
 		})
@@ -26,12 +29,20 @@ func TestAStoppedTopicIsForgotten(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 		release()
 	}
+	watch("kubelet")
+	// With the node gone nothing arrives, which is what an invented name gets.
+	// The simulator itself serves lines for any name.
+	_ = sim.Close()
+	watch("invented-service")
 
-	deadline := time.Now().Add(10 * time.Second)
-	for len(hub.Topics()) > 0 {
-		if time.Now().After(deadline) {
-			t.Fatalf("topics left behind: %v", hub.Topics())
-		}
-		time.Sleep(20 * time.Millisecond)
+	// Past the linger, so both readers have stopped.
+	time.Sleep(3 * time.Second)
+
+	var left []string
+	for _, topic := range hub.Topics() {
+		left = append(left, string(topic))
+	}
+	if len(left) != 1 || !strings.HasSuffix(left[0], ":kubelet") {
+		t.Fatalf("topics left: %v, want only the one that carried lines", left)
 	}
 }
