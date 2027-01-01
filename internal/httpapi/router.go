@@ -504,6 +504,18 @@ func New(d Deps) http.Handler {
 	return outer(mux)
 }
 
+// withoutWriteDeadline lifts the process-wide write timeout for a Streaming
+// route. That timeout is sized for a login; a database of a few hundred
+// megabytes over a slow link takes longer, and was cut off at its age.
+//
+// Best effort: a writer with no deadline to lift has none to be cut off by.
+func withoutWriteDeadline(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+		next.ServeHTTP(w, r)
+	})
+}
+
 // wrapRoute applies the per-route half of the chain: csrf -> authn -> audit ->
 // sudo, outermost first.
 //
@@ -629,6 +641,9 @@ func (d Deps) wrapRoute(rt Route) http.Handler {
 				WriteProblem(w, r, SudoRequired())
 			}),
 	)
+	if rt.Streaming {
+		return inner(withoutWriteDeadline(rt.Handler))
+	}
 	return inner(rt.Handler)
 }
 

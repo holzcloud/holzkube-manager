@@ -240,6 +240,9 @@ func backupDownload(d httpapi.Deps) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition",
 			fmt.Sprintf("attachment; filename=%q", "etcd-"+string(cluster)+"-"+name))
-		_, _ = io.Copy(w, f)
+		streamDownload(w, r, d, func(out io.Writer) error {
+			_, err := io.Copy(out, f)
+			return err
+		}, func(err error) { httpapi.WriteInternal(w, r, d.Logger, err) })
 	}
 }

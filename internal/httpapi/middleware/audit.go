@@ -86,6 +86,23 @@ func Audit(
 			}
 
 			sniffer := &problemSniffer{ResponseWriter: w, status: http.StatusOK}
+
+			// An aborted response is not a crash: a download gave up part-way
+			// and says so by tearing its connection down. The outcome is known
+			// and recorded, and the panic travels on. The request's context may
+			// be what ended the download, so the record does not hang on it.
+			//nolint:contextcheck // the record is written with the request's values and without its cancellation
+			defer func() {
+				v := recover()
+				if v == nil {
+					return
+				}
+				if v == http.ErrAbortHandler { //nolint:errorlint // a panic value, compared by identity
+					_ = rec.Outcome(context.WithoutCancel(r.Context()), seq, audit.OutcomeError,
+						errors.New("response.aborted"))
+				}
+				panic(v)
+			}()
 			next.ServeHTTP(sniffer, r)
 
 			// A panic never reaches this line. That is deliberate: the intent

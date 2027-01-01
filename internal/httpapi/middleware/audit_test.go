@@ -319,3 +319,22 @@ func TestAuditHandlesAnUnparsableBody(t *testing.T) {
 		}
 	}
 }
+
+// TestAnAbortedResponseHasAnOutcome: a download that breaks off tears its
+// connection down with a panic; that is a known failure, not a crash.
+func TestAnAbortedResponseHasAnOutcome(t *testing.T) {
+	rec := &recorder{}
+	func() {
+		defer func() {
+			if v := recover(); v != http.ErrAbortHandler { //nolint:errorlint // a panic value
+				t.Errorf("the abort did not travel on: %v", v)
+			}
+		}()
+		serve(t, rec, "etcd.snapshot", http.MethodPost, "", func(http.ResponseWriter, *http.Request) {
+			panic(http.ErrAbortHandler)
+		})
+	}()
+	if len(rec.results) != 1 || rec.results[0].outcome != audit.OutcomeError {
+		t.Errorf("outcomes = %+v, want one error", rec.results)
+	}
+}
