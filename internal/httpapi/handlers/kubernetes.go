@@ -5,7 +5,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -1450,14 +1449,10 @@ func kubernetesManifestApply(d httpapi.Deps) http.HandlerFunc {
 
 // manifestFrom reads the pasted document out of the request.
 func manifestFrom(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxManifestBytes)
-
 	var body struct {
 		Manifest string `json:"manifest"`
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&body); err != nil {
+	if err := decodeStrict(w, r, &body, maxManifestBytes); err != nil {
 		httpapi.WriteProblem(w, r, decodeProblem(err))
 		return nil, false
 	}
