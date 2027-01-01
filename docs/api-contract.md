@@ -1025,6 +1025,11 @@ not the first one — fixing a form should cost one round trip, not three.
 `U+FFFD` itself is accepted, and so are `U+FDD0`–`U+FDEF` — non-characters below
 the ceiling round-trip, so the rule is the ceiling and not "non-characters".
 
+**Field names in a JSON body are exact, and each appears once.** A name in
+another case (`Role` for `role`) or a name given twice in one object is a `400`,
+like any unknown field. The audit log records the keys as they were sent, so
+what it shows has to be what was carried out.
+
 **An unpaired surrogate in the request body is a `400`, and is never repaired.**
 This one is checked on the raw bytes, before the JSON decoder runs, and it is the
 only check on this route that is. `encoding/json` rewrites an escaped unpaired

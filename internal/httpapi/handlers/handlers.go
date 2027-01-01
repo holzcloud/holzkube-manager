@@ -32,17 +32,7 @@ const maxBodyBytes = 64 << 10
 // decodeJSON reads a JSON body under a hard size cap and rejects unknown fields
 // so a typo in a client is a loud 400 rather than a silently ignored setting.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-
-	if err := dec.Decode(dst); err != nil {
-		return err
-	}
-	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return errors.New("body must contain exactly one JSON object")
-	}
-	return nil
+	return decodeStrict(w, r, dst, maxBodyBytes)
 }
 
 // writeJSON encodes a success response.
