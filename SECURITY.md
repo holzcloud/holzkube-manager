@@ -178,8 +178,10 @@ window stands in front of the downloads that hand out something a thief would
 keep after the session is gone: the talosconfig, the kubeconfig, etcd snapshots
 (live and stored) and the support bundle. A service-account token satisfies it,
 as it does on destructive routes, so whoever holds an admin token can fetch
-them. Changing the
-password destroys every other session but keeps the one making the change.
+them. Changing the password destroys every other session but keeps the one
+making the change, and an admin's reset destroys the account's sessions. Each
+account also counts its password changes, and a session from before the latest
+one is refused even if a request that was still running writes it back.
 
 **Cross-site request forgery.** Every mutating request must satisfy three
 conditions at once: `Content-Type: application/json`, an `X-Holzkube-Manager-CSRF: 1`

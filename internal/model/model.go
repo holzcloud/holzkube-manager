@@ -45,6 +45,12 @@ type User struct {
 	PasswordHash string    `json:"password_hash"`
 	CreatedAt    time.Time `json:"created_at"`
 
+	// SessionEpoch is raised by every password change. A session carries the
+	// epoch it was signed in under and is refused once the account has moved on,
+	// which holds even for a session record that is written back after it was
+	// deleted.
+	SessionEpoch uint64 `json:"session_epoch,omitempty"`
+
 	// Kind separates a person from a machine.
 	//
 	// It is empty on every account created before service accounts existed,

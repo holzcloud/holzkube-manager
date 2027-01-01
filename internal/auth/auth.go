@@ -150,7 +150,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (model.U
 	if err := s.sm.RenewToken(ctx); err != nil {
 		return model.User{}, fmt.Errorf("auth: rotate session: %w", err)
 	}
-	s.markAuthenticated(ctx, string(u.ID))
+	s.markAuthenticated(ctx, u)
 
 	u = s.rehashIfOutdated(ctx, u, password)
 	return u, nil
@@ -195,7 +195,7 @@ func (s *Service) StartSession(ctx context.Context, u model.User) error {
 	if err := s.sm.RenewToken(ctx); err != nil {
 		return fmt.Errorf("auth: rotate session: %w", err)
 	}
-	s.markAuthenticated(ctx, string(u.ID))
+	s.markAuthenticated(ctx, u)
 	return nil
 }
 
@@ -252,9 +252,11 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		return err
 	}
 	u.PasswordHash = hash
+	u.SessionEpoch++
 	if _, err := s.store.Users().Put(ctx, u); err != nil {
 		return fmt.Errorf("auth: store new password: %w", err)
 	}
+	s.keepOwnSession(ctx, u)
 
 	if err := s.InvalidateUser(ctx, u.ID, s.sm.Token(ctx)); err != nil {
 		// The password write above is the operation, and it is already
@@ -298,6 +300,10 @@ func (s *Service) CurrentUser(ctx context.Context) (model.User, bool) {
 	// earlier one did: its sign-in through the provider honoured a binding on a
 	// service account. Such a session is not one.
 	if u.IsService() {
+		return model.User{}, false
+	}
+	// A password change ends every session signed in before it.
+	if uint64(s.sm.GetInt64(ctx, sessionKeyEpoch)) != u.SessionEpoch { //nolint:gosec // never negative
 		return model.User{}, false
 	}
 	// A session through the provider ends with the link it came in through.

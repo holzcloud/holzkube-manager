@@ -773,7 +773,8 @@ change defends against a stolen session, and a reset exists precisely because
 nobody has the old password any more.
 
 Either way, the account's other sessions end: whoever was signed in with the old
-password has to sign in again. A reset keeps the admin's own session, and an own
+password has to sign in again, including a browser that had a request running at
+the moment of the change. A reset keeps the admin's own session, and an own
 change keeps the session that made it. Other accounts stay signed in. A service
 account has no password to reset; it gets a new token instead.
 

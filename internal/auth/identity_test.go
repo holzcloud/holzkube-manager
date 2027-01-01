@@ -173,7 +173,7 @@ func TestASessionNeverCarriesAServiceAccount(t *testing.T) {
 		if err := svc.sm.RenewToken(ctx); err != nil {
 			t.Fatalf("renew: %v", err)
 		}
-		svc.markAuthenticated(ctx, string(u.ID))
+		svc.markAuthenticated(ctx, u)
 	})
 	if authenticatedIn(t, svc, legacy) {
 		t.Errorf("a session naming a service account is treated as signed in")

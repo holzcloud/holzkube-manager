@@ -165,10 +165,12 @@ func (s *Service) SetPassword(ctx context.Context, id model.UserID, password str
 		return fmt.Errorf("auth: hash the password: %w", err)
 	}
 	u.PasswordHash = hash
+	u.SessionEpoch++
 
 	if _, err := s.store.Users().Put(ctx, u); err != nil {
 		return err
 	}
+	s.keepOwnSession(ctx, u)
 
 	// A reset is what an admin does about an account they no longer trust,
 	// and a session opened with the old password is the thing not trusted. It
