@@ -785,5 +785,10 @@ func (a auditAdapter) Outcome(ctx context.Context, seq uint64, outcome string, c
 	if a.deps.Audit == nil {
 		return errors.New("httpapi: audit log is not configured")
 	}
-	return a.deps.Audit.Outcome(ctx, seq, outcome, cause)
+	err := a.deps.Audit.Outcome(ctx, seq, outcome, cause)
+	if err != nil && a.deps.Logger != nil {
+		a.deps.Logger.ErrorContext(ctx, "the outcome of a request could not be recorded",
+			slog.Uint64("seq", seq), slog.String("outcome", outcome), slog.Any("error", err))
+	}
+	return err
 }

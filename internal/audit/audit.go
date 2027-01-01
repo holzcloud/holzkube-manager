@@ -21,8 +21,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -257,38 +260,28 @@ func (l *Logger) Attempt(_ context.Context, rec Record) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	l.evictStalePending(written.TS)
 	l.pending[written.Seq] = written
+	l.boundPending()
 	return written.Seq, nil
 }
 
-// pendingTTL is how long an attempt waits for its outcome before the in-memory
-// correlation entry is dropped.
+// maxPending bounds the attempts still waiting for their outcome.
 //
-// An outcome arrives within one request, so anything older than this is not
-// going to be completed: the panic path deliberately never writes one, which is
-// the shape a post-mortem looks for. Generous enough that no live request is
-// ever evicted, short enough that the map cannot grow for the life of a
-// process.
-const pendingTTL = 5 * time.Minute
+// They do not expire: a request may run for as long as it runs, and dropping
+// its entry lost its result without a word. Only a handler that panicked leaves
+// one behind, on purpose, and this is what keeps those from growing for the
+// life of the process -- far above what can be in flight at once.
+const maxPending = 4096
 
-// evictStalePending drops correlation entries no outcome will ever claim.
-//
-// The audit middleware does not defer the outcome write, on purpose, so a
-// handler panic leaves the entry behind -- and each one holds a whole Record
-// including its Params map. The Recover link exists because panics are expected
-// to happen, which makes that a repeatable allocation a caller with a session
-// can drive. store.EntityLocks refcounts the same shape for the same reason.
-//
-// Dropping the entry costs nothing the design wanted: the un-outcomed intent is
-// already durable on disk, and that record is the signal, not this map.
+// boundPending drops the oldest entries beyond maxPending.
 //
 // The caller holds l.mu.
-func (l *Logger) evictStalePending(now time.Time) {
-	for seq, rec := range l.pending {
-		if now.Sub(rec.TS) > pendingTTL {
-			delete(l.pending, seq)
-		}
+func (l *Logger) boundPending() {
+	for len(l.pending) > maxPending {
+		oldest := slices.Min(slices.Collect(maps.Keys(l.pending)))
+		slog.Error("audit: too many attempts without an outcome; the oldest will not get one",
+			slog.Uint64("seq", oldest), slog.String("action", l.pending[oldest].Action))
+		delete(l.pending, oldest)
 	}
 }
 

@@ -10,50 +10,53 @@ import (
 	"time"
 )
 
-// TestPendingDoesNotGrowForever covers the panic path. The audit middleware
-// deliberately does not defer the outcome write, so an attempt whose handler
-// panicked never gets one and its correlation entry stays behind holding a
-// whole Record. Every panic-triggering input is then a repeatable allocation a
-// caller with a session can drive.
-func TestPendingDoesNotGrowForever(t *testing.T) {
-	dir := t.TempDir()
+// A request can run for longer than anybody guessed: a large upload, a slow
+// cluster. Its result still has to reach the log.
+func TestAnOutcomeIsRecordedHoweverLateItComes(t *testing.T) {
 	clk := newClock(t)
-	l := openAt(t, dir, clk)
+	l := openAt(t, t.TempDir(), clk)
 	defer l.Close()
 
-	// Ten attempts nobody ever completes, as ten panicking requests would
-	// leave behind.
-	for i := range 10 {
-		if _, err := l.Attempt(context.Background(), Record{
-			Actor:  "holz",
-			Action: fmt.Sprintf("account.password%d", i),
-		}); err != nil {
-			t.Fatalf("attempt: %v", err)
-		}
-	}
-	if got := len(l.pending); got != 10 {
-		t.Fatalf("pending = %d, want the 10 un-outcomed attempts", got)
-	}
-
-	// Well past the TTL, one more request arrives.
-	clk.t = clk.t.Add(pendingTTL + time.Minute)
-	seq, err := l.Attempt(context.Background(), Record{Actor: "holz", Action: "auth.login"})
+	seq, err := l.Attempt(context.Background(), Record{Actor: "operator", Action: "etcd.restore"})
 	if err != nil {
 		t.Fatalf("attempt: %v", err)
 	}
-
-	if got := len(l.pending); got != 1 {
-		t.Errorf("pending = %d after the TTL elapsed, want only the live attempt", got)
+	clk.t = clk.t.Add(3 * time.Hour)
+	// Other requests in the meantime, which is what used to drop it.
+	if _, err := l.Attempt(context.Background(), Record{Action: "auth.login"}); err != nil {
+		t.Fatalf("attempt: %v", err)
 	}
-	if _, ok := l.pending[seq]; !ok {
-		t.Error("the live attempt was evicted; its outcome can no longer be correlated")
-	}
-
-	// The live one still pairs up.
 	if err := l.Outcome(context.Background(), seq, OutcomeSuccess, nil); err != nil {
-		t.Errorf("Outcome on the live attempt: %v", err)
+		t.Fatalf("the outcome was lost: %v", err)
 	}
-	if got := len(l.pending); got != 0 {
-		t.Errorf("pending = %d after the outcome, want 0", got)
+}
+
+// The middleware deliberately writes no outcome for a handler that panicked, so
+// those entries stay. Their number is bounded, and the oldest goes first.
+func TestPendingIsBounded(t *testing.T) {
+	SkipRecordSyncForTest()
+	defer skipRecordSync.Store(false)
+	l := openAt(t, t.TempDir(), newClock(t))
+	defer l.Close()
+
+	var first, last uint64
+	for i := range maxPending + 10 {
+		seq, err := l.Attempt(context.Background(), Record{Action: fmt.Sprintf("action%d", i)})
+		if err != nil {
+			t.Fatalf("attempt: %v", err)
+		}
+		if i == 0 {
+			first = seq
+		}
+		last = seq
+	}
+	if got := len(l.pending); got != maxPending {
+		t.Errorf("pending = %d, want %d", got, maxPending)
+	}
+	if _, ok := l.pending[first]; ok {
+		t.Error("the oldest entry was kept")
+	}
+	if _, ok := l.pending[last]; !ok {
+		t.Error("the newest entry was dropped")
 	}
 }
