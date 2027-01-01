@@ -365,6 +365,10 @@ pod, a job, an etcd member -- are in `params` as `path_namespace`, `path_pod`,
 after redaction, so a body cannot decide them. Records written before this have
 the two columns empty.
 
+On `auth.login` the `username` is written only when it names an account; any
+other string is `"<redacted>"`, since that box also receives passwords by
+mistake. The peer address says where an unknown name came from.
+
 `params` also carries `request_id`, the same id as `X-Request-Id` and as the
 `instance` of any problem response — the record's field set is closed, so
 server-side context belongs in `params` rather than in a new column.

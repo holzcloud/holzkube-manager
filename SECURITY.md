@@ -159,6 +159,10 @@ counter that survives the wait — with exactly one account, any state that can
 refuse the operator is a state they can be stranded in, and every way out of it
 is a second way in for somebody else.
 
+**Secrets typed into the wrong box.** The audit log names the account of a
+sign-in, and only an account: a username that matches none is written as
+`<redacted>`, so a password typed there does not stay in the log for ever.
+
 **Account enumeration.** An unknown username is verified against a decoy hash, so
 the cost of "no such user" matches the cost of "wrong password". The 401 response
 is byte-identical for both, and for a malformed login body as well; the error

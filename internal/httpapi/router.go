@@ -778,6 +778,14 @@ func (a auditAdapter) Attempt(
 			params[audit.AccountUsernameParam] = u.Username
 		}
 	}
+	// The name typed at a sign-in is written only when it is an account's. The
+	// box also receives passwords, by a slip or a password manager, and this
+	// archive is never emptied. A store that cannot be asked masks it too.
+	if name, ok := params["username"].(string); ok && action == "auth.login" {
+		if _, err := a.deps.Auth.FindByUsername(ctx, name); err != nil {
+			params["username"] = audit.RedactedMarker
+		}
+	}
 	// params arrives already redacted: the middleware runs every captured body
 	// through the allowlist before it gets here, and there is no path that
 	// reaches this call with raw input. The session token is shortened inside
