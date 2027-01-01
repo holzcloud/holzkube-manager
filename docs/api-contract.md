@@ -349,7 +349,10 @@ A field that is not explicitly permitted for that action appears as the literal
 does not. An unknown nested object is replaced whole rather than walked. A
 permitted field is written only when its value has the JSON type the field is
 declared to hold; anything else is the same `"<redacted>"`, also when the request
-is refused for it. `null` stays `null`. Records written before this check are
+is refused for it. `null` stays `null`. An object in
+`params` holds at most 32 names of at most 64 bytes each: a longer name is cut,
+the rest are left out and counted in `_dropped_keys`, and the names the route
+permits are kept first. Records written before this check are
 read and verified as they stand. The
 allowlist lives in `internal/audit/redact.go`; adding a parameter to a later
 action requires adding it there on purpose. There is no list of forbidden

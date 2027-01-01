@@ -21,7 +21,9 @@ package audit
 // guarded more carefully than the things it is meant to keep an eye on.
 
 import (
+	"cmp"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -45,6 +47,16 @@ const (
 	// hundred of them is not a longer record, it is somebody using an
 	// allowlisted name as storage in an archive nothing removes.
 	maxParamItems = 32
+
+	// maxParamKeys and maxKeyLen bound the names in one object. A name is
+	// written as the client sent it, whether or not its value is, and a login
+	// needs no account: without a bound one request put tens of kilobytes into
+	// an archive nothing removes.
+	maxParamKeys = 32
+	maxKeyLen    = 64
+
+	// DroppedKeysParam says how many names of an object were left out.
+	DroppedKeysParam = "_dropped_keys"
 )
 
 // allowlist maps an action token to the parameter paths that may appear in
@@ -755,11 +767,56 @@ func Params(action string, raw map[string]any) map[string]any {
 		permitted = append(permitted, parseRule(f))
 	}
 
-	out := make(map[string]any, len(raw))
-	for k, v := range raw {
-		out[k] = redactValue([]string{k}, permitted, v)
+	return redactObject(nil, permitted, raw)
+}
+
+// redactObject redacts every member of one object, and writes a bounded number
+// of names of bounded length. The names the table knows come first, so that
+// padding cannot push out what the record is for, and short names before long
+// ones.
+func redactObject(segments []string, permitted []leafRule, m map[string]any) map[string]any {
+	keys := slices.Sorted(maps.Keys(m))
+	known := func(k string) int {
+		child := append(segments[:len(segments):len(segments)], k)
+		if _, ok := permittedLeaf(child, permitted); ok || leadsToPermitted(child, permitted) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(keys, func(a, b string) int {
+		return cmp.Or(known(a)-known(b), len(a)-len(b))
+	})
+
+	out := make(map[string]any, min(len(keys), maxParamKeys))
+	dropped := 0
+	for _, k := range keys {
+		// Full slice expression: without capping the capacity, every key of
+		// this object would append into the same backing array and siblings
+		// would overwrite each other's segment.
+		child := append(segments[:len(segments):len(segments)], k)
+		name := capKey(k)
+		if _, taken := out[name]; taken || len(out) == maxParamKeys {
+			dropped++
+			continue
+		}
+		out[name] = redactValue(child, permitted, m[k])
+	}
+	if dropped > 0 {
+		out[DroppedKeysParam] = dropped
 	}
 	return out
+}
+
+// capKey shortens a name the way capLength shortens a value.
+func capKey(k string) string {
+	if len(k) <= maxKeyLen {
+		return k
+	}
+	cut := maxKeyLen
+	for cut > 0 && !utf8.RuneStart(k[cut]) {
+		cut--
+	}
+	return k[:cut] + truncationMarker
 }
 
 // leafRule is one allowlist entry, parsed.
@@ -827,15 +884,7 @@ func redactValue(segments []string, permitted []leafRule, v any) any {
 	}
 
 	if m, ok := v.(map[string]any); ok && leadsToPermitted(segments, permitted) {
-		out := make(map[string]any, len(m))
-		for k, vv := range m {
-			// Full slice expression: without capping the capacity, every key
-			// of this object would append into the same backing array and
-			// siblings would overwrite each other's segment.
-			child := append(segments[:len(segments):len(segments)], k)
-			out[k] = redactValue(child, permitted, vv)
-		}
-		return out
+		return redactObject(segments, permitted, m)
 	}
 
 	// An unknown branch is replaced whole, keys included. Walking it would
