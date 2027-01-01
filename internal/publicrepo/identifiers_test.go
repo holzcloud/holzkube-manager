@@ -28,6 +28,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -194,7 +195,8 @@ func TestNoIdentifierOfTheRealInstallationIsInTheTree(t *testing.T) {
 }
 
 // TestNoIdentifierOfTheRealInstallationIsInTheHistory scans every commit, on
-// every branch and tag: the message and every line a commit touched.
+// every branch and tag: author, committer, message and every line a commit
+// touched, and every tag's name, tagger and message.
 //
 // The tree test above is not enough, and the repository learned that twice. A
 // value that was committed and removed in the next commit is gone from the
@@ -207,40 +209,76 @@ func TestNoIdentifierOfTheRealInstallationIsInTheHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("git", "-C", root, "log", "--all", "-p", "--no-color", "--format=@@COMMIT %h %s%n%b")
-	out, err := cmd.StdoutPipe()
+	findings, lines, err := scanHistory(root, forbidden)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("git log: %v", err)
-	}
-	scanner := bufio.NewScanner(out)
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	commit, lines := "?", 0
-	reported := map[string]bool{}
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.HasPrefix(line, "@@COMMIT ") {
-			commit = strings.Fields(line)[1]
-		}
-		lines++
-		for _, c := range candidates(line) {
-			if h := hashOf(c); forbidden[h] && !reported[commit+h] {
-				reported[commit+h] = true
-				t.Errorf("commit %s carries an identifier of the real installation (sha256 %s) in its "+
-					"message or in a line it touched; it is in the history for good once pushed -- "+
-					"amend the commit before it leaves this machine", commit, h[:12])
-			}
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		t.Errorf("reading git log: %v", err)
-	}
-	if err := cmd.Wait(); err != nil {
-		t.Fatalf("git log: %v", err)
+	for _, f := range findings {
+		t.Errorf("%s carries an identifier of the real installation (sha256 %s) in its %s; "+
+			"it is in the history for good once pushed -- amend the commit, or make the "+
+			"tag again, before it leaves this machine", f.object, f.hash[:12], f.where)
 	}
 	if lines < 1000 {
 		t.Fatalf("scanned only %d lines of history; the log is not seeing the repository", lines)
 	}
+}
+
+// finding is one forbidden value in the history of a repository.
+type finding struct {
+	object, where, hash string
+}
+
+// scanHistory reads every commit of every ref in root and reports each value
+// whose hash is in banned, once per object. It also counts the lines it read.
+func scanHistory(root string, banned map[string]bool) ([]finding, int, error) {
+	var out []finding
+	lines := 0
+	reported := map[string]bool{}
+	// read runs one git command whose output marks the start of each object
+	// with a line "@@OBJECT <hash> ...".
+	read := func(kind, where string, args ...string) error {
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		pipe, err := cmd.StdoutPipe()
+		if err != nil {
+			return err
+		}
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("git %s: %w", args[0], err)
+		}
+		scanner := bufio.NewScanner(pipe)
+		scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+		object := kind + " ?"
+		for scanner.Scan() {
+			line := scanner.Text()
+			if rest, ok := strings.CutPrefix(line, "@@OBJECT "); ok {
+				object = kind + " " + strings.Fields(rest)[0]
+			}
+			lines++
+			for _, c := range candidates(line) {
+				if h := hashOf(c); banned[h] && !reported[object+h] {
+					reported[object+h] = true
+					out = append(out, finding{object, where, h})
+				}
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			return fmt.Errorf("reading git %s: %w", args[0], err)
+		}
+		if err := cmd.Wait(); err != nil {
+			return fmt.Errorf("git %s: %w", args[0], err)
+		}
+		return nil
+	}
+	if err := read("commit", "author, committer, message or in a line it touched",
+		"log", "--all", "-p", "--no-color", "--format=@@OBJECT %h %s%n%an %ae%n%cn %ce%n%b"); err != nil {
+		return nil, 0, err
+	}
+	// An annotated tag is an object of its own, with a tagger and a message no
+	// log prints. It is named by its hash: its name may be the leak.
+	if err := read("tag", "name, tagger or message",
+		"for-each-ref", "refs/tags",
+		"--format=@@OBJECT %(objectname:short)%0a%(refname:short)%0a%(taggername) %(taggeremail)%0a%(contents)"); err != nil {
+		return nil, 0, err
+	}
+	return out, lines, nil
 }
