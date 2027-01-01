@@ -139,6 +139,9 @@ func (s *Service) DeleteUser(ctx context.Context, id model.UserID) error {
 			return err
 		}
 	}
+	if err := s.refuseIfLastPerson(ctx, u); err != nil {
+		return err
+	}
 	return s.store.Users().Delete(ctx, id)
 }
 
@@ -214,4 +217,24 @@ func (s *Service) refuseIfLastAdmin(ctx context.Context, target model.User) erro
 		}
 	}
 	return fmt.Errorf("%w: promote another account to admin first", ErrLastAdmin)
+}
+
+// refuseIfLastPerson fails when target is the only account a person holds,
+// whatever its role. First-run setup opens when there is no person, and a
+// daemon that started with one has no setup token to guard it, so removing the
+// last one would let anybody who can reach the port make themselves the admin.
+func (s *Service) refuseIfLastPerson(ctx context.Context, target model.User) error {
+	if target.IsService() {
+		return nil
+	}
+	users, err := s.store.Users().List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if u.ID != target.ID && !u.IsService() {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: it is the only account of a person", ErrLastAdmin)
 }

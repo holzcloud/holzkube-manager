@@ -36,3 +36,19 @@ func TestAServiceAccountIsNotTheOtherAdmin(t *testing.T) {
 		t.Errorf("delete the service account: %v", err)
 	}
 }
+
+// With a service account as the only admin, the last person need not be one.
+// Removing them would reopen first-run setup while the daemon is running, with
+// no setup token to stand in front of it.
+func TestTheLastPersonCannotBeDeletedWhateverTheirRole(t *testing.T) {
+	svc, st := newTestService(t, time.Hour)
+	ctx := context.Background()
+	reader := seedAccount(t, st, "r1", "only-person", model.RoleReader)
+	if _, _, err := svc.MintBreakGlass(ctx, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.DeleteUser(ctx, reader.ID); !errors.Is(err, ErrLastAdmin) {
+		t.Errorf("delete the only person: %v, want ErrLastAdmin", err)
+	}
+}
