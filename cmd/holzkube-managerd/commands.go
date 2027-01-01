@@ -342,13 +342,8 @@ func cmdVerifyAudit(args []string) error {
 
 // reportChain verifies the chain and prints what it found.
 func reportChain(dir string) error {
-	al, err := audit.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer al.Close() //nolint:errcheck // the verdict is Verify's
-
-	ok, file, line, err := al.Verify(context.Background())
+	// Read only: this runs beside a live server as often as not.
+	ok, file, line, err := audit.VerifyDir(dir)
 	if err != nil {
 		return err
 	}
@@ -363,8 +358,9 @@ func reportChain(dir string) error {
 	// nobody can act on.
 	return fmt.Errorf("the audit hash chain is broken at %s line %d. Every record before that "+
 		"line still verifies; the record at it and everything after are not covered by a chain "+
-		"this build can check. That is either tampering or a restore of a partial file, and both "+
-		"are worth finding out about before anything else is done to this installation",
+		"this build can check. That is tampering, a restore of a partial file, or a write cut short "+
+		"by a power loss or a full disk (then the cut bytes are beside the file, as .torn-<line>), "+
+		"and all are worth finding out about before anything else is done to this installation",
 		file, line)
 }
 

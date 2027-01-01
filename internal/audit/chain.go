@@ -3,7 +3,10 @@
 
 package audit
 
-import "context"
+import (
+	"context"
+	"path/filepath"
+)
 
 // Chain computation and verification.
 //
@@ -63,6 +66,21 @@ func ComputeHash(prev string, r Record) (string, error) {
 // affected file has been dealt with by hand.
 func Verify(paths []string) (ok bool, file string, line int, err error) {
 	return VerifyContext(context.Background(), paths)
+}
+
+// VerifyDir checks the window the server checks at startup, in the data
+// directory dir, and writes nothing. It is what a check run beside a live
+// server uses: Open repairs what it finds at the end of a file, and beside a
+// writer that could be a line still being written.
+func VerifyDir(dir string) (ok bool, file string, line int, err error) {
+	files, err := allFiles(filepath.Join(dir, DirName))
+	if err != nil {
+		return false, "", 0, err
+	}
+	if len(files) > 2 {
+		files = files[len(files)-2:]
+	}
+	return Verify(files)
 }
 
 // cancelCheckEvery is how many records pass between cancellation checks. A
@@ -127,6 +145,16 @@ func VerifyContext(ctx context.Context, paths []string) (ok bool, file string, l
 				return false, p, at, nil
 			}
 			prev = rec.Hash
+		}
+	}
+	// The records add up, but something was cut out of the end of one of these
+	// files at a start. That stays a finding for as long as the file is looked
+	// at: what the line would have said is not in the chain.
+	for _, p := range paths {
+		if at, err := tornAt(p); err != nil {
+			return false, p, 0, err
+		} else if at > 0 {
+			return false, p, at, nil
 		}
 	}
 	return true, "", 0, nil

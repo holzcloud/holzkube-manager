@@ -1223,6 +1223,11 @@ chain catches is an edit, a deletion or a truncation by somebody who did not
 recompute every hash after it. Shipping records off-box is the only real answer
 and is not in this version.
 
+A power loss or a full disk can leave the last line half written. The server
+then starts all the same: it moves that line into `audit-<day>.jsonl.torn-<line>`
+beside the file, and the chain check reports the file and line for as long as it
+looks at that day.
+
 `holzkube-managerd verify-audit` runs the same check on demand and exits
 non-zero on a break, so a cron entry or a monitoring check can use it without
 parsing output.
