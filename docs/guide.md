@@ -2052,6 +2052,13 @@ blank. That is the API's `Field[T]` read model reaching the terminal intact: a
 node that has not answered has an address that is *unknown*, which is not the
 same statement as a node with no address.
 
+Text from the server is printed with its control characters replaced by `?`: a
+node chooses its own hostname, and a terminal would obey an escape sequence or a
+newline in it. The same goes for refusals and for the `kubeconfig`, `talosconfig`
+and template files, which keep their line breaks and tabs. `--json` prints the
+server's answer byte for byte, so treat it as data rather than reading it in a
+terminal.
+
 **A token, and never a password.** A CLI that took a password would be a second
 sign-in path holding a session, and sessions are for browsers: they are ambient,
 they are what the CSRF checks and the re-authentication window exist against,
