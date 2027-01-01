@@ -21,7 +21,7 @@ var privatePath = regexp.MustCompile(`(^|/)(\.planning|\.gsd|\.claude)(/|$)|(^|/
 
 // firstCommit is the one commit this repository starts from. A second commit
 // without a parent means history from somewhere else was brought in.
-const firstCommit = "d25642e"
+const firstCommit = "c1edc77"
 
 // everyRef is all branches and tags. The stash is left out: `git stash -u`
 // keeps untracked files in a commit without a parent, and it is never pushed.
