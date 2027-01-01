@@ -56,7 +56,7 @@ func redirectCodes(t *testing.T) (signIn, sudo []string) {
 			switch fn.Name {
 			case "failSignIn", "refuseCallback":
 				signIn = append(signIn, code)
-			case "failSudo":
+			case "failSudo", "refuseSudo":
 				sudo = append(sudo, code)
 			}
 		case *ast.FuncDecl:

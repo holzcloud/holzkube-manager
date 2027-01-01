@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -232,6 +233,7 @@ func oidcCallback(d httpapi.Deps, w http.ResponseWriter, r *http.Request) {
 	// Authentik arrives with error=access_denied and no code at all.
 	if e := r.URL.Query().Get("error"); e != "" {
 		d.Logger.WarnContext(r.Context(), "the identity provider refused the sign-in", "error", e)
+		recordProviderRefusal(d, r, providerAction(flow.Sudo), signedInName(d, r), "denied")
 		failSignIn(w, r, "denied")
 		return
 	}
@@ -248,12 +250,14 @@ func oidcCallback(d httpapi.Deps, w http.ResponseWriter, r *http.Request) {
 	identity, err := d.OIDC.Exchange(r.Context(), flow, code)
 	if err != nil {
 		if errors.Is(err, oidc.ErrProviderUnreachable) {
+			recordProviderRefusal(d, r, providerAction(flow.Sudo), signedInName(d, r), "provider-unreachable")
 			writeProviderProblem(d, w, r, flow.Sudo, err)
 			return
 		}
 		// The detail stays generic. The error text names token contents and
 		// provider internals, and this response is rendered in a browser.
 		d.Logger.WarnContext(r.Context(), "oidc callback failed", "error", err)
+		recordProviderRefusal(d, r, providerAction(flow.Sudo), signedInName(d, r), "exchange-failed")
 		failSignIn(w, r, "exchange-failed")
 		return
 	}
@@ -286,6 +290,11 @@ func refuseCallback(d httpapi.Deps, w http.ResponseWriter, r *http.Request, flow
 		slog.Bool("signed_in", d.Auth.IsAuthenticated(r.Context())),
 		slog.Bool("state_present", r.URL.Query().Get("state") != ""),
 		slog.Bool("code_present", r.URL.Query().Get("code") != ""))
+	// Without a flow nobody started a sign-in: that is a bare request to the
+	// callback, which anybody can send, and not a refusal of anything.
+	if flow.State != "" && flow.Verifier != "" {
+		recordProviderRefusal(d, r, providerAction(flow.Sudo), signedInName(d, r), code)
+	}
 	failSignIn(w, r, code)
 }
 
@@ -301,13 +310,26 @@ func completeLogin(d httpapi.Deps, w http.ResponseWriter, r *http.Request, ident
 	case errors.Is(err, auth.ErrNoIdentityBinding):
 		bound, bindErr := bindFirstIdentity(d, r, issuer, identity)
 		if bindErr != nil {
+			code := bindCode(bindErr)
+			if code == "" {
+				code = "internal.unexpected"
+			}
+			recordProviderRefusal(d, r, actionProviderLogin, "", code)
 			writeBindProblem(d, w, r, bindErr)
 			return
 		}
 		u = bound
 
 	default:
+		recordProviderRefusal(d, r, actionProviderLogin, "", "internal.unexpected")
 		httpapi.WriteInternal(w, r, d.Logger, err)
+		return
+	}
+
+	// A sign-in that cannot be recorded is not made.
+	seq, err := recordProviderAttempt(d, r, actionProviderLogin, u.Username)
+	if err != nil {
+		httpapi.WriteInternal(w, r, d.Logger, fmt.Errorf("record audit intent: %w", err))
 		return
 	}
 
@@ -315,10 +337,12 @@ func completeLogin(d httpapi.Deps, w http.ResponseWriter, r *http.Request, ident
 	// this session at its next request, while the account's password sessions
 	// go on.
 	if err := d.Auth.StartProviderSession(r.Context(), u, issuer, identity.Subject); err != nil {
+		recordProviderOutcome(r.Context(), d, seq, "internal.unexpected")
 		httpapi.WriteInternal(w, r, d.Logger, err)
 		return
 	}
 	d.Auth.Sessions().Put(r.Context(), sessionKeyIDToken, identity.RawIDToken)
+	recordProviderOutcome(r.Context(), d, seq, "")
 
 	http.Redirect(w, r, afterAuth, http.StatusFound)
 }
@@ -522,8 +546,13 @@ func sudoIdentityRefusal(u model.User, issuer, subject string) string {
 func completeSudo(d httpapi.Deps, w http.ResponseWriter, r *http.Request, identity oidc.Identity) {
 	u, ok := d.Auth.CurrentUser(r.Context())
 	if !ok {
+		recordProviderRefusal(d, r, actionProviderSudo, "", "auth.unauthenticated")
 		httpapi.WriteProblem(w, r, httpapi.Unauthenticated())
 		return
+	}
+	refuseSudo := func(code string) {
+		recordProviderRefusal(d, r, actionProviderSudo, u.Username, code)
+		failSudo(w, r, code)
 	}
 
 	// The returning identity must be the one already signed in. Without this,
@@ -534,12 +563,12 @@ func completeSudo(d httpapi.Deps, w http.ResponseWriter, r *http.Request, identi
 		d.Logger.Warn("a sudo re-authentication through the provider for an account that is not linked to it, "+
 			"so the provider cannot confirm anything for it",
 			slog.String("signed-in", u.Username))
-		failSudo(w, r, "oidc.not-linked")
+		refuseSudo("oidc.not-linked")
 		return
 	case "oidc.other-identity":
 		d.Logger.Warn("a sudo re-authentication came back as a different account than the one signed in",
 			slog.String("signed-in", u.Username))
-		failSudo(w, r, "oidc.other-identity")
+		refuseSudo("oidc.other-identity")
 		return
 	}
 
@@ -563,7 +592,7 @@ func completeSudo(d httpapi.Deps, w http.ResponseWriter, r *http.Request, identi
 			slog.String("issuer", d.OIDC.Issuer()),
 			slog.String("remedy", "the provider must emit the auth_time claim in its ID token; "+
 				"it is optional in OIDC Core and this gate cannot work without it"))
-		failSudo(w, r, "oidc.no-auth-time")
+		refuseSudo("oidc.no-auth-time")
 		return
 	}
 	if !identity.FreshlyAuthenticated(time.Now()) {
@@ -573,7 +602,7 @@ func completeSudo(d httpapi.Deps, w http.ResponseWriter, r *http.Request, identi
 			slog.Duration("age", time.Since(identity.AuthTime)),
 			slog.String("remedy", "the provider reused an existing session despite prompt=login; "+
 				"sign out there first, or allow it to re-prompt"))
-		failSudo(w, r, "oidc.not-fresh")
+		refuseSudo("oidc.not-fresh")
 		return
 	}
 
@@ -584,7 +613,13 @@ func completeSudo(d httpapi.Deps, w http.ResponseWriter, r *http.Request, identi
 		slog.String("signed-in", u.Username),
 		slog.Duration("auth_time_age", time.Since(identity.AuthTime)))
 
+	seq, err := recordProviderAttempt(d, r, actionProviderSudo, u.Username)
+	if err != nil {
+		httpapi.WriteInternal(w, r, d.Logger, fmt.Errorf("record audit intent: %w", err))
+		return
+	}
 	d.Auth.OpenSudoWindow(r.Context())
+	recordProviderOutcome(r.Context(), d, seq, "")
 	d.Auth.Sessions().Put(r.Context(), sessionKeyIDToken, identity.RawIDToken)
 	http.Redirect(w, r, afterAuth, http.StatusFound)
 }

@@ -35,6 +35,8 @@ var permittedShapes = map[string]map[string]string{
 	"cluster.lock":           {"locked": wantBool},
 	"user.create":            {"username": wantString, "role": wantString},
 	"user.role":              {"role": wantString},
+	"auth.oidc.login":        {"provider": wantString},
+	"auth.oidc.sudo":         {"provider": wantString},
 	"user.identity-link":     {"account": wantString, "account_username": wantString, "provider": wantString},
 	"service-account.create": {"username": wantString, "role": wantString},
 	"machine.labels":         {"labels": wantNothing},

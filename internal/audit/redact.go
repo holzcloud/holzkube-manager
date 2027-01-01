@@ -178,6 +178,12 @@ var allowlist = map[string][]string{
 	// the fail-closed default rather than kept forever.
 	"user.identity-unlink": {},
 
+	// A sign-in and a re-authentication through the provider. The OIDC
+	// callback writes both itself, being a GET; the provider's host is all
+	// they hold beyond the account, which is the actor.
+	"auth.oidc.login": {"provider"},
+	"auth.oidc.sudo":  {"provider"},
+
 	// Service accounts. The username and the role, for the same
 	// reason user.create permits them: "a machine identity was created"
 	// without them cannot answer who can reach this cluster and since when.

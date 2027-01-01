@@ -3799,6 +3799,16 @@ intent record cannot be written is not made (`sso_error=link-unrecorded`). It
 happens only on an address that accepts the password: on an SSO-only address the
 callback links nothing (`sso_error=bind-host`).
 
+**A sign-in and a re-authentication through the provider are audited**, as
+`auth.oidc.login` and `auth.oidc.sudo`, written by the callback: actor the
+account's username (`anonymous` when none is known), `provider` (the issuer's
+host) in `params`, the caller's address in `src_ip`, never the subject. The
+outcome is `success`, or `error` with the reason: the `sso_error` or
+`sudo_error` code, or `auth.unauthenticated` for a re-authentication that came
+back without a session. A callback with no flow behind it is not recorded, since
+nothing was started. A sign-in or a sudo window whose intent record cannot be
+written is refused.
+
 **`GET /api/v1/auth/oidc/start` answers every caller the same way**, whatever
 accounts this instance holds: it sends the browser to the provider, and the
 callback decides. It used to refuse early on an address that accepts only single
