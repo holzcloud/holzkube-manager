@@ -78,6 +78,12 @@ type Target struct {
 	// Addr is the last known host, without a port. The port belongs to the
 	// Dialer, because it is a property of the transport and not of the node.
 	Addr string
+
+	// VerifyMachine makes NewClusterClient read the node's UUID and refuse any
+	// other than Machine. Every node of a cluster accepts the same
+	// credentials, so after two nodes swap addresses nothing else notices. It
+	// is off only where Machine is not a UUID yet.
+	VerifyMachine bool
 }
 
 // CredKind distinguishes the two credential worlds a Talos node lives in. They

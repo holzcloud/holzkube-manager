@@ -1990,6 +1990,12 @@ A machine belongs to one cluster at a time. Adopting a cluster, adding a node
 by address and provisioning all refuse a machine another stored cluster has,
 whatever the node says about itself: forget the machine, or that cluster, first.
 
+An address is only where a machine was last seen. Before a node is observed or
+anything is done to it, it is asked for its UUID, and another machine at that
+address is refused: the record shows "another machine answers at this address"
+and nothing is filed under it or sent to it. Refreshing the cluster reads the
+addresses again.
+
 ### Cluster templates
 
 A cluster described in one file, with its nodes chosen by machine class rather

@@ -487,6 +487,12 @@ func NewClusterClient(ctx context.Context, d Dialer, t Target, c Creds, m Mode) 
 	if err := n.proveAnswering(ctx, cc.Version); err != nil {
 		return nil, err
 	}
+	if t.VerifyMachine {
+		if err := verifyMachine(ctx, cc); err != nil {
+			_ = n.c.Close()
+			return nil, err
+		}
+	}
 	return cc, nil
 }
 

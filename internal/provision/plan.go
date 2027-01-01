@@ -416,7 +416,7 @@ func Probe(
 	elapsed := time.Since(since)
 	r := Reappearance{Elapsed: elapsed, Budget: ReappearBudget}
 
-	target := talos.Target{Cluster: "", Machine: uuid, Addr: addr}
+	target := talos.Target{Cluster: "", Machine: uuid, Addr: addr, VerifyMachine: true}
 
 	// The cluster credentials first: answering under them is the outcome that
 	// was wanted, and asking about it first means the good case is not behind

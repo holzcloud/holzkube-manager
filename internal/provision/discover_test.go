@@ -294,9 +294,20 @@ func TestTheReappearanceProbeReportsTimeAgainstABudget(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
+	first, err := talos.NewClusterClient(ctx, sim.Dialer(),
+		talos.Target{Machine: "probe", Addr: sim.Host()}, sim.ClientCreds(), talos.Mode{})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	facts, err := first.NodeFacts(ctx)
+	_ = first.Close()
+	if err != nil {
+		t.Fatalf("facts: %v", err)
+	}
+
 	// The machine is answering as a configured node, which is the outcome that
 	// was wanted.
-	r := provision.Probe(ctx, d, sim.Host(), testMachine,
+	r := provision.Probe(ctx, d, sim.Host(), facts.UUID,
 		sim.ClientCreds(), sim.MaintenanceCreds(), time.Now().Add(-30*time.Second), talos.Mode{})
 	if r.State != provision.ReappearBack {
 		t.Fatalf("a node that answers under cluster credentials was reported as %q", r.State)
