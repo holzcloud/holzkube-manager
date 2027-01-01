@@ -124,7 +124,8 @@ func Audit(
 			}
 			if err := rec.Outcome(r.Context(), seq, outcome, cause); err != nil {
 				// The response is already on the wire; the missing outcome is
-				// itself detectable in the log, which is the designed signal.
+				// itself detectable in the log, which is the designed signal,
+				// and the recorder says why in the journal.
 				_ = err
 			}
 		})
